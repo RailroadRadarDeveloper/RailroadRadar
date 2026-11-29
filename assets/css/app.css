@@ -7651,3 +7651,68 @@ html.rr-mytrips-page #trip-log-save{min-width:132px}
 .rr-sighting-location-option:last-child { border-bottom: 0; }
 .rr-sighting-location-option:hover,
 .rr-sighting-location-option[aria-selected="true"] { background: #f0f2f8; }
+
+
+/* MyTrips dark theme: black header and railroad-coloured trip cards. */
+html.rr-mytrips-page.rr-theme-dark .header {
+  background: #000 !important;
+  border-bottom: 1px solid #222 !important;
+}
+html.rr-mytrips-page.rr-theme-dark .header .rr-site-nav a,
+html.rr-mytrips-page.rr-theme-dark .header .header-auth-btn,
+html.rr-mytrips-page.rr-theme-dark .header .header-tools button {
+  color: #fff !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] {
+  background: var(--rr-trip-rail, var(--mt-navy)) !important;
+  color: #fff !important;
+  border-color: rgba(255,255,255,.28) !important;
+  border-left-color: rgba(255,255,255,.8) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row:hover,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent]:hover {
+  border-color: rgba(255,255,255,.55) !important;
+  border-left-color: #fff !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-route,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-route,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-route-station,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-route-to,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-relative,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-relative,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-meta,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-meta,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-miles,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-stock,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-live,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-live-place,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-actual {
+  color: rgba(255,255,255,.94) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-rail-badge {
+  background: rgba(0,0,0,.24) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,.38) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-train-chip {
+  background: rgba(0,0,0,.22) !important;
+  color: #fff !important;
+  border-color: rgba(255,255,255,.45) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-map {
+  border-color: rgba(255,255,255,.35) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > * {
+  color: #fff !important;
+  border-color: rgba(255,255,255,.55) !important;
+  background: rgba(0,0,0,.16) !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .trip-track-btn {
+  background: #fff !important;
+  border-color: #fff !important;
+  color: #111 !important;
+}
+html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .danger {
+  color: #ffe0e0 !important;
+}
