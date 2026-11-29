@@ -4,7 +4,7 @@
   var cache=Object.create(null), observer=null, lastId='';
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function normAgency(s){s=String(s||'').toLowerCase();var m={mta:'mnr',metronorth:'mnr',metro_north:'mnr',lirr:'lirr',njt:'njt',njtransit:'njt',mbta:'mbta',amtrak:'amtrak',ctrail:'ctrail',marc:'marc'};return m[s]||s;}
-  function train(s){return String(s||'').split('/')[0].replace(/^#/,'').trim().toLowerCase();}
+  function train(s){return String(s||'').split('/')[0].replace(/^#/,'').trim();} function trainNorm(s){return train(s).toLowerCase();}
   function dateOf(s){var t=s&& (s.departTime||s.actualDepartTime||s.startTime);if(!t)return '';var d=new Date(t);return isNaN(d)?'':d.toISOString().slice(0,10);}
   function reportDate(r){return String(r.serviceDate||'').slice(0,10);}
   function reportId(r){return r.id||'';}
@@ -16,7 +16,7 @@
   }
   function speedHtml(samples){
     if(samples.length<2)return '<section class="rr-trip-speed"><h3>Speed</h3><p class="rr-trip-muted">No recorded speed data is available for this trip. Live-location speed is temporary and is not stored in trip history.</p></section>';
-    var minT=samples[0].t,maxT=samples[samples.length-1].t,minV=0,maxV=Math.max(10,Math.ceil(Math.max.apply(null,samples.map(function(p){return p.v}))/10)*10);
+    var minT=samples[0].t,maxT=Math.max(samples[samples.length-1].t,minT+1),minV=0,maxV=Math.max(10,Math.ceil(Math.max.apply(null,samples.map(function(p){return p.v}))/10)*10);
     var w=640,h=180,pts=samples.map(function(p){return ((p.t-minT)/(maxT-minT)*w)+','+(h-(p.v-minV)/(maxV-minV)*h);}).join(' ');
     return '<section class="rr-trip-speed"><h3>Recorded speed</h3><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Recorded speed graph"><polyline points="'+pts+'" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="rr-trip-speed-foot">Recorded samples · max '+Math.max.apply(null,samples.map(function(p){return p.v})).toFixed(1)+' mph</div></section>';
   }
@@ -27,7 +27,7 @@
     keys=keys.filter(function(k,i){return keys.findIndex(function(x){return x.a===k.a&&x.n===k.n&&x.dt===k.dt;})===i;});
     return Promise.all(keys.map(function(k){
       var ck=k.a+'|'+k.n+'|'+k.dt;if(cache[ck])return Promise.resolve(cache[ck]);
-      return firebase.firestore().collection('trainReports').where('agency','==',k.a).where('trainNumber','==',k.n).limit(25).get().then(function(snap){var rows=[];snap.forEach(function(doc){var r=doc.data()||{};r.id=doc.id;var rd=reportDate(r),match=rd===k.dt?'confirmed':(k.dt&&rd&&Math.abs(Date.parse(rd+'T12:00:00Z')-Date.parse(k.dt+'T12:00:00Z'))<=86400000?'possible':'none');if(match!=='none')rows.push({r:r,match:match,k:k});});cache[ck]=rows;return rows;}).catch(function(){cache[ck]=[];return [];});
+      return firebase.firestore().collection('trainReports').where('agency','==',k.a).where('trainNumber','==',k.n).limit(25).get().then(function(snap){var rows=[];snap.forEach(function(doc){var r=doc.data()||{};r.id=doc.id;if(trainNorm(r.trainNumber)!==trainNorm(k.n))return;var rd=reportDate(r),match=rd===k.dt?'confirmed':(k.dt&&rd&&Math.abs(Date.parse(rd+'T12:00:00Z')-Date.parse(k.dt+'T12:00:00Z'))<=86400000?'possible':'none');if(match!=='none')rows.push({r:r,match:match,k:k});});cache[ck]=rows;return rows;}).catch(function(){cache[ck]=[];return [];});
     })).then(function(x){return [].concat.apply([],x);});
   }
   function render(data,id){
@@ -38,7 +38,7 @@
       var unique=Object.create(null);rows=rows.filter(function(x){if(unique[x.r.id])return false;unique[x.r.id]=1;return true;});
       var html='<section class="rr-trip-report"><h3>RailroadRadar sightings</h3>';
       if(!rows.length)html+='<p class="rr-trip-muted">No matching equipment reports found.</p>';
-      else html+='<ul>'+rows.map(function(x){var r=x.r,confirmed=x.match==='confirmed',equipment=[r.unitName,r.locomotiveId,r.locomotiveId2,r.unitName2].filter(Boolean).join(' · '),when=r.createdAt&&r.createdAt.toDate?r.createdAt.toDate().toLocaleString():String(r.createdAt||r.serviceDate||'');return '<li><span class="rr-trip-match '+(confirmed?'confirmed':'possible')+'">'+(confirmed?'Date match':'Possible date match')+'</span><strong>'+esc(equipment||'Equipment reported')+'</strong><span>'+esc(r.agency.toUpperCase()+' · Train '+(r.trainNumber||'—'))+'</span><span>'+esc(when)+'</span>'+(r.comment?'<p>'+esc(r.comment)+'</p>':'')+'</li>';}).join('')+'</ul>';
+      else html+='<ul>'+rows.map(function(x){var r=x.r,confirmed=x.match==='confirmed',equipment=[r.unitName,r.locomotiveId,r.locomotiveId2,r.unitName2].filter(Boolean).join(' · '),when=r.createdAt&&r.createdAt.toDate?r.createdAt.toDate().toLocaleString():String(r.createdAt||r.serviceDate||'');return '<li><span class="rr-trip-match '+(confirmed?'confirmed':'possible')+'">'+(confirmed?'Date match':'Possible date match')+'</span><strong>'+esc(equipment||'Equipment reported')+'</strong><span>'+esc(String(r.agency||'').toUpperCase()+' · Train '+(r.trainNumber||'—'))+'</span><span>'+esc(when)+'</span>'+(r.comment?'<p>'+esc(r.comment)+'</p>':'')+'</li>';}).join('')+'</ul>';
       html+='</section>'+speedHtml(samples);panel.innerHTML=html;
     });
   }
