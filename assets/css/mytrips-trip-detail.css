@@ -1,0 +1,15 @@
+/* MyTrips detail enrichment */
+html.rr-mytrips-page .rr-trip-enrichment{display:grid;gap:14px;margin:16px 0 4px}
+html.rr-mytrips-page .rr-trip-enrichment section{border:1px solid var(--mt-line,#d8deea);border-radius:8px;padding:14px;background:var(--mt-surface,#fff);color:var(--mt-ink,#151b2e)}
+html.rr-mytrips-page .rr-trip-enrichment h3{font-size:15px;margin:0 0 10px}
+html.rr-mytrips-page .rr-trip-muted{font-size:13px;line-height:1.5;color:var(--mt-muted,#697386);margin:0}
+html.rr-mytrips-page .rr-trip-report ul{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+html.rr-mytrips-page .rr-trip-report li{display:grid;gap:4px;font-size:13px;padding:10px;border:1px solid var(--mt-line,#d8deea);border-radius:6px}
+html.rr-mytrips-page .rr-trip-report li strong{font-size:14px}
+html.rr-mytrips-page .rr-trip-match{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+html.rr-mytrips-page .rr-trip-match.confirmed{color:#18733b}
+html.rr-mytrips-page .rr-trip-match.possible{color:#a36500}
+html.rr-mytrips-page .rr-trip-speed svg{width:100%;height:auto;max-height:220px;overflow:visible}
+html.rr-mytrips-page .rr-trip-speed polyline{vector-effect:non-scaling-stroke}
+html.rr-mytrips-page .rr-trip-speed-foot{font-size:12px;color:var(--mt-muted,#697386);margin-top:6px}
+html.rr-mytrips-page.rr-theme-dark .rr-trip-enrichment section{background:var(--mt-surface,#10152d)}
