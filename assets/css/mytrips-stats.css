@@ -145,3 +145,12 @@ html.rr-mytrips-page.rr-theme-dark .tms-map .tms-map-all { background: #151a52; 
 @media (max-width: 900px) { html.rr-mytrips-page .tms-map { height: 260px; } }
 html.rr-mytrips-page .tms-map .leaflet-control-container { display: block !important; }
 html.rr-mytrips-page.rr-theme-dark .tms-key.is-end { background: #8fd3ff; box-shadow: 0 0 0 2px var(--mt-surface, #151a52), 0 0 0 3px var(--mt-line); }
+
+/* MyTrips dark-mode page canvas: true black, while cards keep their existing surfaces. */
+html.rr-mytrips-page.rr-theme-dark,
+html.rr-mytrips-page.rr-theme-dark body {
+  background-color: #000 !important;
+}
+html.rr-mytrips-page.rr-theme-dark {
+  --mt-bg: #000;
+}
