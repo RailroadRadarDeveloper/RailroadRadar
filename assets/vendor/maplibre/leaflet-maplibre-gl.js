@@ -178,10 +178,9 @@
 			});
 		},
 		_pinchZoom: function(e) {
-			this._glMap.jumpTo({
-				zoom: this._map.getZoom() - 1,
-				center: this._map.getCenter()
-			});
+			// Pinch and wheel zoom scale the canvas. Rendering the style on each
+			// zoom event repeats symbol placement for every frame of the gesture.
+			// _zoomEnd does the one jumpTo when the gesture finishes.
 		},
 		_animateZoom: function(e) {
 			var scale = this._map.getZoomScale(e.zoom);
@@ -193,8 +192,12 @@
 		},
 		_zoomStart: function(e) {
 			this._zooming = true;
+			this._zoomSerial = (this._zoomSerial || 0) + 1;
 		},
 		_zoomEnd: function() {
+			if (!this._map || !this._glMap) return;
+			if (this._zoomSerial != null && this._endSerial === this._zoomSerial) return;
+			this._endSerial = this._zoomSerial;
 			var scale = this._map.getZoomScale(this._map.getZoom());
 			L.DomUtil.setTransform(this._glMap._actualCanvas, null, scale);
 			this._zooming = false;
@@ -202,21 +205,16 @@
 		},
 		_transitionEnd: function(e) {
 			L.Util.requestAnimFrame(function() {
-				var zoom = this._map.getZoom();
-				var center = this._map.getCenter();
+				if (!this._map || !this._glMap) return;
 				var offset = this._map.latLngToContainerPoint(this._map.getBounds().getNorthWest());
 				this._resizeContainer();
 				L.DomUtil.setTransform(this._glMap._actualCanvas, offset, 1);
-				this._glMap.once("moveend", L.Util.bind(function() {
-					this._zoomEnd();
-				}, this));
-				this._glMap.jumpTo({
-					center,
-					zoom: zoom - 1
-				});
+				// Leaflet also fires zoomend, which calls _zoomEnd. One jumpTo is enough.
+				this._zoomEnd();
 			}, this);
 		},
 		_resize: function(e) {
+			this._zoomSerial = (this._zoomSerial || 0) + 1;
 			this._transitionEnd(e);
 		}
 	});

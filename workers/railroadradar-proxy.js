@@ -2192,7 +2192,7 @@ async function osmRailways(url, cors) {
   const upstream = "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query);
   let res;
   try {
-    res = await fetch(upstream, { headers: { "Accept": "application/json", "User-Agent": "RailroadRadar/osm-pilot (https://railroadradar.com)" } });
+    res = await fetch(upstream, { headers: { "Accept": "application/json", "User-Agent": "RailroadRadar/osm-pilot (https://railroadradar.com)" }, signal: AbortSignal.timeout(8000) });
   } catch (_) {
     res = null;
   }
