@@ -1212,6 +1212,7 @@
     }
     // No Firestore TTL on the free plan, so admins delete expired live-location shares here.
     async function rrPurgeExpiredShares() {
+      return 0;
       if (!db) return 0;
       const now = Date.now();
       const STALE_MS = 6 * 60 * 60 * 1000;
@@ -4221,14 +4222,28 @@
       if (btn) btn.disabled = true;
       if (status) status.textContent = 'Updating trip logs...';
       try {
-        const snap = await db.collection('tripLogs').get();
-        const missing = snap.docs.filter(function(doc) { return (doc.data() || {}).hiddenPublic === undefined; });
-        for (let i = 0; i < missing.length; i += 400) {
-          const batch = db.batch();
-          missing.slice(i, i + 400).forEach(function(doc) { batch.update(doc.ref, { hiddenPublic: false }); });
-          await batch.commit();
+        let last = null;
+        let scanned = 0;
+        let updated = 0;
+        for (let page = 0; page < 200; page++) {
+          let q = db.collection('tripLogs').orderBy(firebase.firestore.FieldPath.documentId()).limit(200);
+          if (last) q = q.startAfter(last);
+          const snap = await q.get();
+          const docs = snap.docs || [];
+          if (!docs.length) break;
+          scanned += docs.length;
+          const missing = docs.filter(function(doc) { return (doc.data() || {}).hiddenPublic === undefined; });
+          for (let i = 0; i < missing.length; i += 400) {
+            const batch = db.batch();
+            missing.slice(i, i + 400).forEach(function(doc) { batch.update(doc.ref, { hiddenPublic: false }); });
+            if (missing.slice(i, i + 400).length) await batch.commit();
+          }
+          updated += missing.length;
+          last = docs[docs.length - 1];
+          if (docs.length < 200) break;
+          if (status) status.textContent = 'Checked ' + scanned + ' trip logs…';
         }
-        if (status) status.textContent = 'Set hiddenPublic on ' + missing.length + ' of ' + snap.size + ' trip log(s).';
+        if (status) status.textContent = 'Set hiddenPublic on ' + updated + ' of ' + scanned + ' trip log(s).';
       } catch (e) {
         console.error('[admin] hiddenPublic backfill failed', e);
         if (status) status.textContent = 'Backfill failed: ' + ((e && e.message) || String(e));
@@ -5464,7 +5479,7 @@
     });
 
   </script>
-<script src="/assets/js/live-share-bar.js?v=259478673a" defer></script>
+<script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
 <script src="/assets/js/site-nav.js?v=holiday20261128fix1" defer></script>
   <script src="/assets/js/yard-reports.js"></script>
 </body>

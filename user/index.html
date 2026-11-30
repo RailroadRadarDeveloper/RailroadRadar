@@ -240,6 +240,18 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
       const dt = asDate(raw);
       return dt ? dt.getTime() : 0;
     }
+    function tripIsInProgress(d) {
+      const start = tripStartMs(d);
+      if (!start) return false;
+      const now = Date.now();
+      if (now < start - 15 * 60 * 1000) return false;
+      const segs = Array.isArray(d.segments) ? d.segments : [];
+      const rawEnd = (segs.length && (segs[segs.length - 1].arriveTime || segs[segs.length - 1].endTime)) || d.endTime;
+      const endDate = asDate(rawEnd);
+      let end = endDate ? endDate.getTime() : NaN;
+      if (!isFinite(end) || end - start < 60 * 1000) end = start + 3 * 60 * 60 * 1000;
+      return now <= end;
+    }
     function formatMiles(n) {
       const x = Number(n);
       if (!isFinite(x)) return '';
@@ -833,19 +845,24 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
       return '<section class="section"><h2>' + esc(title) + '</h2>' +
         trips.map(tripCard).join('') + '</section>';
     }
-    function renderProfile(profile, trips) {
+    function renderProfile(profile, trips, onOlder) {
+      maps.forEach(function (m) { try { m.remove(); } catch (_) {} });
+      maps.length = 0;
       const name = profile.displayName || profile.username || 'Railfan';
       document.title = name + ' | MyTrips';
       window.__rrProfileShare = location.href.split('#')[0];
-      const upcoming = trips.filter(function (t) { return tripStartMs(t) >= Date.now(); }).sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
-      const past = trips.filter(function (t) { return tripStartMs(t) < Date.now(); });
+      const now = Date.now();
+      const inProgress = trips.filter(tripIsInProgress).sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
+      const upcoming = trips.filter(function (t) { return !tripIsInProgress(t) && tripStartMs(t) >= now; }).sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
+      const past = trips.filter(function (t) { return !tripIsInProgress(t) && tripStartMs(t) < now; });
       const photo = profile.photoURL
         ? '<img class="avatar" src="' + esc(profile.photoURL) + '" alt="' + esc(name) + '" referrerpolicy="no-referrer">'
         : '<div class="avatar-fallback">' + esc(String(name).charAt(0).toUpperCase()) + '</div>';
-      const list = (upcoming.length || past.length)
-        ? sectionHtml('Upcoming trips', upcoming) + sectionHtml('Past trips', past)
+      const list = (inProgress.length || upcoming.length || past.length)
+        ? sectionHtml('In Progress', inProgress) + sectionHtml('Upcoming Trips', upcoming) + sectionHtml('Past Trips', past)
         : '<p class="empty-trips">No public trips yet.</p>';
-      document.getElementById('app').innerHTML =
+      const app = document.getElementById('app');
+      app.innerHTML =
         '<div class="profile-head">' + photo +
         '<div class="profile-meta">' +
         '<h1>' + esc(name) + '</h1>' +
@@ -853,11 +870,19 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
         '<div class="brand-note">MyTrips</div>' +
         '</div></div>' + list +
         '<p class="footer-note">Public trip log on <a href="/mytrips/">MyTrips</a></p>';
-      const ordered = upcoming.concat(past);
+      const ordered = inProgress.concat(upcoming, past);
       Array.prototype.forEach.call(document.querySelectorAll('[data-trip-map]'), function (el, i) {
         const trip = ordered[i];
         if (trip) scheduleTripLogMiniMap(el, trip);
       });
+      if (typeof onOlder === 'function') {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.textContent = 'Older Trips';
+        more.style.cssText = 'display:block;margin:4px auto 28px;padding:10px 16px;border:1px solid #07093e;background:#fff;color:#07093e;font-weight:700;cursor:pointer;';
+        app.appendChild(more);
+        more.addEventListener('click', function () { onOlder(more); });
+      }
     }
     async function main() {
       const username = usernameFromLoc();
@@ -897,14 +922,31 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
       const profile = Object.assign({ uid: uid }, profileSnap.data() || {});
       if (!profile.username) profile.username = unameData.username || username;
       let trips = [];
+      let tripCursor = null;
+      let tripOrdered = true;
+      let morePages = false;
+      async function loadTripPage() {
+        if (tripOrdered) {
+          let q = db.collection('tripLogs').where('userId', '==', uid).where('hiddenPublic', '==', false).orderBy('startTime', 'desc').limit(50);
+          if (tripCursor) q = q.startAfter(tripCursor);
+          const tripSnap = await q.get();
+          tripCursor = tripSnap.docs.length ? tripSnap.docs[tripSnap.docs.length - 1] : null;
+          return { rows: tripSnap.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data() || {}); }), full: tripSnap.size === 50 };
+        }
+        const tripSnap = await db.collection('tripLogs').where('userId', '==', uid).where('hiddenPublic', '==', false).limit(50).get();
+        const rows = tripSnap.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data() || {}); });
+        rows.sort(function (a, b) { return tripStartMs(b) - tripStartMs(a); });
+        return { rows: rows, full: false };
+      }
       try {
-        const tripSnap = await db.collection('tripLogs').where('userId', '==', uid).where('hiddenPublic', '==', false).orderBy('startTime', 'desc').limit(50).get();
-        trips = tripSnap.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data() || {}); });
+        const page = await loadTripPage();
+        trips = page.rows;
+        morePages = page.full;
       } catch (e) {
+        tripOrdered = false;
         try {
-          const tripSnap = await db.collection('tripLogs').where('userId', '==', uid).where('hiddenPublic', '==', false).limit(50).get();
-          trips = tripSnap.docs.map(function (doc) { return Object.assign({ id: doc.id }, doc.data() || {}); });
-          trips.sort(function (a, b) { return tripStartMs(b) - tripStartMs(a); });
+          const page = await loadTripPage();
+          trips = page.rows;
         } catch (e2) { trips = []; }
       }
       // Amtrak miles saved before the stop-chain fix are shown corrected (assets/js/trip-miles.js).
@@ -922,14 +964,35 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
           trips = trips.map(function (t) { const c = fix.correctedTrip(t); return c ? Object.assign({}, t, c) : t; });
         }
       } catch (_) {}
-      renderProfile(profile, trips);
+      function correctMiles(rows) {
+        const fix = window.rrTripMilesFix;
+        if (!fix) return rows;
+        return rows.map(function (t) { const c = fix.correctedTrip(t); return c ? Object.assign({}, t, c) : t; });
+      }
+      trips = correctMiles(trips);
+      function showTrips() {
+        renderProfile(profile, trips, morePages && tripOrdered ? async function (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Loading…';
+          try {
+            const page = await loadTripPage();
+            morePages = page.full;
+            trips = trips.concat(correctMiles(page.rows));
+            showTrips();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Could not load older trips';
+          }
+        } : null);
+      }
+      showTrips();
     }
     main();
   })();
   </script>
-<script src="/assets/js/live-share-bar.js?v=259478673a" defer></script>
+<script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
 <script src="/assets/js/site-nav.js?v=holiday20261128fix1" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
-<script src="/assets/js/trip-notify.js?v=8a6cfdca0c"></script>
+<script src="/assets/js/trip-notify.js?v=58dbbfe809"></script>
 </body>
 </html>

@@ -166,18 +166,18 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="/assets/css/app.css?v=mytripscardsnoborder1">
+  <link rel="stylesheet" href="/assets/css/app.css?v=8aeb284dbb">
   <!-- Load fonts and feature-panel styles without blocking the map's first paint. -->
   <link rel="stylesheet" href="/assets/fonts/roboto.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="/assets/css/mytrips-stats.css?v=darkcanvasblack1" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/assets/css/mytrips-stats.css?v=5de7cdad31" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/settings.css?v=243d5a8d85" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/acela-equipment.css?v=20fb38ac98" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/train-replay.css?v=c533c1afbd" media="print" onload="this.media='all'">
   <noscript>
     <link rel="stylesheet" href="/assets/fonts/roboto.css">
     <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e">
-    <link rel="stylesheet" href="/assets/css/mytrips-stats.css?v=darkcanvasblack1">
+    <link rel="stylesheet" href="/assets/css/mytrips-stats.css?v=5de7cdad31">
     <link rel="stylesheet" href="/assets/css/settings.css?v=243d5a8d85">
     <link rel="stylesheet" href="/assets/css/acela-equipment.css?v=20fb38ac98">
     <link rel="stylesheet" href="/assets/css/train-replay.css?v=c533c1afbd">
@@ -363,7 +363,7 @@
         'Guys where is the Readville Switcher??',
         'Worcester Line on time? Screenshot that.',
         'Booking a ticket on the concert train.',
-        'Share a live trip with your family and friends using the share button on train pop-ups!'
+        'In Progress, Upcoming, and Past Trips are on your MyTrips dashboard.'
       ];
       (function () {
         var t = window.RR_LOADING_TIPS;
@@ -604,7 +604,7 @@
         <h1>Your rides, in one place.</h1>
         <p class="mytrips-guest-lead">Log trains, keep your miles, and share trips with a public MyTrips page.</p>
         <ul class="mytrips-guest-points">
-          <li>Upcoming and past trips on one dashboard</li>
+          <li>In Progress, Upcoming, and Past Trips on one dashboard</li>
           <li>Route maps, miles, and train stats on every card</li>
           <li>Share a trip image or your public profile</li>
         </ul>
@@ -653,13 +653,6 @@
         <div class="trip-detail-facts" id="trip-detail-meta" hidden></div>
         <div class="trip-detail-stock" id="trip-detail-stock" hidden></div>
         <div class="trip-detail-notes" id="trip-detail-notes" hidden></div>
-        <section class="trip-detail-special-share" id="trip-detail-special-share" hidden>
-          <strong id="trip-detail-special-title"></strong>
-          <p>Share your live location for this special move.</p>
-          <button type="button" class="rr-btn" id="trip-detail-share-loc">Share location</button>
-          <button type="button" class="rr-btn secondary" id="trip-detail-stop-share" hidden>Stop sharing</button>
-          <div class="trip-detail-share-status" id="trip-detail-share-status" aria-live="polite"></div>
-        </section>
         <h2 class="trip-detail-seg-title" id="trip-detail-seg-heading" hidden></h2>
         <div class="trip-detail-segs" id="trip-detail-segs"></div>
         <img id="trip-detail-share-logo" src="/assets/brand/railroadradar-logo.png" alt="" hidden>
@@ -675,7 +668,6 @@
         <a class="rr-modal-hint" style="margin-left:auto;" href="/report-issue/?category=feature">Report an issue</a>
         <div class="trip-log-page-actions">
           <button type="button" class="rr-btn" id="trip-log-primary-log" hidden>Log a trip</button>
-          <button type="button" class="rr-btn secondary" id="trip-log-live" hidden>Create live trip</button>
           <div class="trip-public-wrap" id="trip-public-wrap" hidden>
             <button type="button" class="rr-btn secondary" id="trip-log-public-profile" aria-expanded="false" aria-controls="trip-public-panel">Public profile</button>
             <div class="trip-public-panel" id="trip-public-panel" hidden role="dialog" aria-label="Public profile">
@@ -714,7 +706,7 @@
           <p class="trip-log-approx-note">Miles are approximate station-to-station estimates.</p>
           <div class="trip-notify-row" id="trip-notify-row" hidden>
             <label class="trip-notify-toggle"><input type="checkbox" id="trip-notify-toggle"> Boarding track alerts</label>
-            <p class="trip-notify-hint">Get a notification when your upcoming MBTA trip's train is boarding on its track. Works in desktop browsers and the Home Screen app, including when RailroadRadar is closed.</p>
+            <p class="trip-notify-hint">Alerts for upcoming MBTA, Amtrak, and CTrail trips. On a phone, alerts while RailroadRadar is closed need the installed Home Screen app.</p>
             <p class="trip-notify-status" id="trip-notify-status" aria-live="polite"></p>
           </div>
           <div id="trip-nearby-banner" class="trip-nearby-banner" data-rr-nearby-trip="1" hidden aria-live="polite">
@@ -774,7 +766,6 @@
                 </select>
                 <label for="trip-log-train-title">Service name</label>
                 <input type="text" id="trip-log-train-title" maxlength="80" placeholder="Service name" autocomplete="off">
-                <p class="trip-special-loc" id="trip-special-loc">Going live asks for your location and shares it on the map for up to 5 hours.</p>
               </div>
             </div>
             <p class="trip-log-quick-hint">Start with the railroad and the stations you traveled between. Train details, transfers, and notes are optional.</p>
@@ -792,7 +783,6 @@
             <div class="rr-lightbox-actions" style="margin-top:12px;">
               <button type="button" class="rr-btn" id="trip-log-save">Save trip</button>
               <button type="button" class="rr-btn secondary" id="trip-log-cancel-edit" hidden>Cancel edit</button>
-              <button type="button" class="rr-btn" id="trip-log-go-live" hidden>Go live</button>
               <button type="button" class="rr-btn secondary" id="trip-log-goto-list" hidden>View MyTrips</button>
             </div>
           </div>
@@ -809,7 +799,6 @@
             <p class="trip-log-empty-title">No trips yet</p>
             <p class="trip-log-empty-copy">Log a ride to start your miles and see routes on the map.</p>
             <button type="button" class="trip-log-empty-cta" id="trip-log-empty-cta">Log a trip</button>
-            <button type="button" class="trip-log-empty-cta trip-log-empty-live" id="trip-log-empty-live">Create live trip</button>
           </div>
           <p class="trip-log-status" id="trip-log-list-status"></p>
           <div class="rr-lightbox-actions">
@@ -1115,7 +1104,7 @@
   <!-- Jotform script removed to prevent console errors in sandboxed viewers -->
   <script src="/assets/js/trip-stations.js"></script>
   <script src="/assets/js/trip-miles.js?v=16ff83d4dd"></script>
-  <script src="/assets/js/trip-notify.js?v=8a6cfdca0c"></script>
+  <script src="/assets/js/trip-notify.js?v=58dbbfe809"></script>
   <script src="/assets/js/trip-connections.js?v=496c6c0bac"></script>
   <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
   <script src="/assets/js/mbta-locomotives.js?v=1e33c319e2"></script>
@@ -1125,14 +1114,14 @@
   <script src="/assets/js/facility-map-markers.js?v=5774b1acbc"></script>
   <script src="/assets/js/free-light-map.js?v=35404fc781"></script>
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
-  <script src="/assets/js/app-main.js?v=sightingtown1"></script>
+  <script src="/assets/js/app-main.js?v=75e4f91866"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>
   <script src="/assets/js/live-popup-report-prefill.js?v=1"></script>
   <script src="/assets/js/yard-reports.js?v=20261115b"></script>
-  <script src="/assets/js/main-live-trip-marker.js?v=b314f7a694"></script>
+  <script src="/assets/js/main-live-trip-marker.js?v=8655aa952b"></script>
   <script src="/assets/js/acela-equipment.js?v=234df39043"></script>
   <script src="/assets/js/train-replay.js?v=eb9ee5bf72"></script>
-  <script src="/assets/js/mytrips-stats.js?v=ae86c850e7"></script>
+  <script src="/assets/js/mytrips-stats.js?v=d3dddc130c"></script>
   <script>
     try {
       if (window.navigator && 'serviceWorker' in window.navigator && window.navigator.serviceWorker) {
@@ -1165,8 +1154,8 @@
 
 
 
-<script src="/assets/js/live-share-bar.js?v=259478673a" defer></script>
-<script src="/assets/js/app-go-live.js?v=09d69b1716"></script>
+<script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
+<script src="/assets/js/app-go-live.js?v=fefd91785b"></script>
 <!-- First-visit tutorial temporarily disabled. -->
 <script src="/assets/js/site-nav.js?v=holiday20261128fix1" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>

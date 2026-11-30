@@ -1,7 +1,5 @@
-/* MyTrips boarding-track alerts (MBTA South/North Station and any stop with a live track).
-   Runs while a RailroadRadar page or the installed web app is open: polls live predictions
-   for the user's upcoming trip and shows one notification per trip when its track is assigned.
-   Offered only on desktop browsers and installed Home Screen web apps. */
+/* MyTrips boarding alerts for MBTA, Amtrak, and CTrail.
+   Polls while a RailroadRadar page is open. Push while the site is closed works in the installed Home Screen app. */
 (function () {
   'use strict';
   var API = 'https://railroadradar-proxy.railroadradar.workers.dev';
@@ -135,7 +133,7 @@
       if (!sub) return;
       var f = fired();
       // Flags tell the worker which alerts this page already showed, so the push doesn't repeat them.
-      var trips = on ? readJson(K_Q, []).filter(function (it) { return !f[it.key + '-cx'] && tripEnd(it) > Date.now(); }).map(function (it) {
+      var trips = on ? readJson(K_Q, []).filter(function (it) { return it.railroad === 'mbta' && !f[it.key + '-cx'] && tripEnd(it) > Date.now(); }).map(function (it) {
         var t = { tripKey: it.key, trainNum: it.train, line: it.lineName || '', depTimeISO: new Date(it.dep).toISOString(), originStopId: it.originId, originName: it.originName || '', destination: it.destName || '' };
         if (it.arr) t.arrTimeISO = new Date(it.arr).toISOString();
         if (it.routeId) t.routeId = it.routeId;
@@ -212,9 +210,47 @@
     ls(K_ALERTS, JSON.stringify(all));
   }
 
+  var amtrakFeed = { at: 0, body: null };
+  async function amtrakTrains() {
+    if (amtrakFeed.body && Date.now() - amtrakFeed.at < 40000) return amtrakFeed.body;
+    var res = await fetch(API + '/api/amtrak/trains', { cache: 'no-store' });
+    if (!res.ok) return null;
+    amtrakFeed = { at: Date.now(), body: await res.json() };
+    return amtrakFeed.body;
+  }
+  async function amtrakHit(item) {
+    var body = await amtrakTrains();
+    if (!body) return null;
+    var num = String(item.train), code = String(item.originId || '').toUpperCase(), hit = null;
+    Object.keys(body).forEach(function (k) {
+      var bucket = body[k], t = Array.isArray(bucket) ? bucket[0] : bucket;
+      if (!t || String(t.trainNum || t.trainNumRaw || '') !== num || !Array.isArray(t.stations)) return;
+      var st = t.stations.filter(function (s) { return String(s.code || '').toUpperCase() === code; })[0];
+      if (!st) return;
+      var sch = Date.parse(st.schDep || st.schArr || '');
+      if (isFinite(sch) && Math.abs(sch - item.dep) > 3 * 3600000) return;
+      hit = {
+        dep: Date.parse(st.dep || st.arr || '') || 0,
+        sched: isFinite(sch) ? sch : 0,
+        cancelled: /cancel/i.test(String(t.trainState || '') + ' ' + String(st.status || '')),
+        track: st.platform ? String(st.platform) : '',
+        headsign: item.destName || '',
+        tripId: '',
+        routeId: '',
+        stopName: st.name || ''
+      };
+    });
+    return hit;
+  }
   async function checkItem(item, now) {
     var f = fired();
     if (f[item.key + '-cx']) return;
+    if (item.railroad === 'amtrak' || item.railroad === 'ctrail') {
+      var amtrak = null;
+      try { amtrak = await amtrakHit(item); } catch (e) { console.warn('[trip-notify] amtrak', e); }
+      await finishHit(item, now, amtrak);
+      return;
+    }
     try { await checkAlerts(item, now); } catch (e) { console.warn('[trip-notify] alerts', e); }
     if (now - item.dep > AFTER_MS) return; // en route: only service alerts until arrival
     var url = API + '/api/mbta/predictions?filter[stop]=' + encodeURIComponent(item.originId) +
@@ -245,6 +281,9 @@
       hit = { dep: dep, sched: sched, cancelled: cancelled, track: trackOf(stopRec), headsign: trip.attributes.headsign || '',
         tripId: tr.id, routeId: rel.route && rel.route.data ? rel.route.data.id : '', stopName: stopRec && stopRec.attributes ? stopRec.attributes.name || '' : '' };
     });
+    await finishHit(item, now, hit);
+  }
+  async function finishHit(item, now, hit) {
     if (hit && hit.tripId) {
       var tids = readJson(K_TID, {});
       if (tids[item.key] !== hit.tripId || (hit.routeId && !tids[item.key + '|r'])) {
@@ -270,7 +309,7 @@
     var lateMin = pred && sched ? Math.round((pred - sched) / 60000) : 0;
     var leaves = pred || sched;
     var gone = hit ? (pred && pred < now - 60000) : now > sched + 120000;
-    f = fired();
+    var f = fired();
     if (!f[item.key + '-30'] && !gone && sched - now <= HEADSUP_MS && (hit || sched - now <= 15 * 60000)) {
       var mins = Math.max(1, Math.round((leaves - now) / 60000));
       var body = lateMin >= LATE_MIN
@@ -301,10 +340,10 @@
     var q = readJson(K_Q, []);
     var due = q.filter(function (it) {
       var f = fired();
-      return it && it.railroad === 'mbta' && it.originId && it.train && !f[it.key + '-cx'] &&
+      return it && (it.railroad === 'mbta' || it.railroad === 'amtrak' || it.railroad === 'ctrail') && it.originId && it.train && !f[it.key + '-cx'] &&
         it.dep - now <= BEFORE_MS && now <= tripEnd(it);
     });
-    for (var i = 0; i < due.length && i < 3; i++) {
+    for (var i = 0; i < due.length && i < 8; i++) {
       try { await checkItem(due[i], now); } catch (e) { console.warn('[trip-notify]', e); }
     }
   }
@@ -319,8 +358,8 @@
   function setTrips(items) {
     var now = Date.now();
     var clean = (items || []).filter(function (it) {
-      return it && it.key && it.railroad === 'mbta' && it.train && it.originId && isFinite(it.dep) && tripEnd(it) > now && it.dep < now + 7 * 86400000;
-    }).slice(0, 20);
+      return it && it.key && (it.railroad === 'mbta' || it.railroad === 'amtrak' || it.railroad === 'ctrail') && it.train && it.originId && isFinite(it.dep) && tripEnd(it) > now && it.dep < now + 7 * 86400000;
+    });
     ls(K_Q, JSON.stringify(clean));
     syncServer();
   }
@@ -349,7 +388,12 @@
     var st = document.getElementById('trip-notify-status');
     if (!row || !box || box.getAttribute('data-wired') === '1') return;
     box.setAttribute('data-wired', '1');
-    if (!supported()) { row.hidden = true; return; }
+    if (!supported()) {
+      row.hidden = false;
+      box.disabled = true;
+      if (st) st.textContent = 'On a phone, alerts while RailroadRadar is closed need the installed Home Screen app.';
+      return;
+    }
     row.hidden = false;
     function say(t) { if (st) st.textContent = t || ''; }
     box.checked = enabled();
@@ -359,7 +403,7 @@
       var r = await setEnabled(box.checked);
       box.checked = !!r.on;
       box.disabled = false;
-      if (r.on) say('On. You\'ll get an alert when your MBTA train is boarding on its track, while RailroadRadar is open, and with it closed where this browser supports push.');
+      if (r.on) say('On. You\'ll get an alert when your MBTA, Amtrak, or CTrail train is boarding, while RailroadRadar is open. On a phone, alerts while it is closed need the installed Home Screen app.');
       else if (r.reason === 'denied') say('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
       else if (r.reason === 'dismissed') say('Notifications were not allowed.');
       else say('');
