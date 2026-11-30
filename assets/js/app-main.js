@@ -13288,6 +13288,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               v = Math.abs(dAlong) / dt;
               if (v < 0.9 || v > (MAX_MPH[ag] || 90) * 0.44704) v = 0;
             }
+            const osmTrack = (ag === 'mbta' && String(o.routeId || '').toLowerCase().indexOf('fitchburg') !== -1 &&
+              typeof window.rrOsmTrackMatch === 'function')
+              ? window.rrOsmTrackMatch(fix.lat, fix.lng, ag, o.routeId) : null;
+            if (osmTrack && osmTrack.speedLimitMph > 0 && v > 0) {
+              v = Math.min(v, osmTrack.speedLimitMph * 0.44704);
+              st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmTrack.speedLimitMph };
+            }
             st.dir = dir; st.v = v;
             if (dir && v) {
               let limit = dir > 0 ? poly.cum[poly.cum.length - 1] : 0;
@@ -17800,7 +17807,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               label: vehicleLabel
             };
             if (markers[vid]) {
-              rrGlide.to(markers[vid], lat, lng, RR_MBTA_POLL_MS, { ts: rrSeenMs(v.attributes && v.attributes.updated_at, null), bearing: v.attributes ? v.attributes.bearing : null, next: status !== 'STOPPED_AT' ? (rrMbtaNextStopLL(data, stopId) || [])[0] : null, agency: 'mbta', mph: status === 'STOPPED_AT' ? 0 : (speedMps != null ? speedMps * 2.23694 : null), stops: rrMbtaNextStopLL(data, stopId) });
+              rrGlide.to(markers[vid], lat, lng, RR_MBTA_POLL_MS, { ts: rrSeenMs(v.attributes && v.attributes.updated_at, null), bearing: v.attributes ? v.attributes.bearing : null, next: status !== 'STOPPED_AT' ? (rrMbtaNextStopLL(data, stopId) || [])[0] : null, agency: 'mbta', routeId: routeId, mph: status === 'STOPPED_AT' ? 0 : (speedMps != null ? speedMps * 2.23694 : null), stops: rrMbtaNextStopLL(data, stopId) });
               const tn = (typeof extractTrainNumber === 'function') ? extractTrainNumber(trainInfo[vid] && trainInfo[vid].tripId) : '';
               rrSetMarkerIcon(markers[vid], rrMultiLocoMarkerIcon('mbta', vid, tn, createTrainIcon(delay, vid)));
               updated++;
