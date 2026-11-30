@@ -31,7 +31,7 @@ function isRegularP42(doc) {
   const id = String(d.id == null ? '' : d.id).trim();
 
   if (railroad !== 'amtrak' || type !== 'locomotive') return false;
-  if (!/^\\d+$/.test(id)) return false;
+  if (!/^\d+$/.test(id)) return false;
 
   const number = Number(id);
   if (!Number.isInteger(number) || number < 1 || number > 207) return false;
