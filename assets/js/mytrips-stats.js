@@ -1,5 +1,5 @@
-/* ===== My Trips: "More stats" panel =====
-   Loaded after app-main.js on the My Trips page; uses its globals (fetchAllUserTripLogs, findTripStation,
+/* ===== MyTrips: "More stats" panel =====
+   Loaded after app-main.js on the MyTrips page; uses its globals (fetchAllUserTripLogs, findTripStation,
    track shapes, map tiles). Computed only from fields trips already save: segment railroad, line, origin and
    destination ids and names, depart and arrive times (actual times when present) and miles. Nothing new is
    collected. Stations count only where you boarded or got off (including transfers); a station shared by

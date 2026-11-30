@@ -315,10 +315,10 @@
         <div class="meta-row">
           <span class="pill">Effective November 16, 2026</span>
         </div>
-        <p><strong>Last updated November 16, 2026.</strong></p>
+        <p><strong>Last updated November 30, 2026.</strong></p>
 
         <p>This Privacy Policy explains how RailroadRadar (“RailroadRadar,” “we,” “us,” or “our”) collects, uses, stores, and shares information when you visit or use <a href="/">https://railroadradar.com</a>, the RailroadRadar progressive web app, and related pages (together, the “Service”).</p>
-        <p>This Policy is a notice explaining our privacy practices; it is not, by itself, a request for consent. Where a feature requires your choice, such as optional analytics or public live-location sharing, we ask for that choice separately. If you do not want your information handled as described here, please do not use the relevant feature or the Service.</p>
+        <p>This Policy is a notice explaining our privacy practices; it is not, by itself, a request for consent. Where a feature requires your choice, such as optional analytics, we ask for that choice separately. If you do not want your information handled as described here, please do not use the relevant feature or the Service.</p>
 
         <h2 id="who">1. Who We Are and How to Contact Us</h2>
         <p>RailroadRadar is a live train tracking map that shows live and scheduled passenger trains. It is not affiliated with, endorsed by, or operated by MassDOT, the MBTA, Amtrak, MTA Metro-North, the Long Island Rail Road, NJ Transit, CTrail, or any other railroad or public agency.</p>
@@ -338,8 +338,7 @@
           <li><strong>Notification and interest settings.</strong> You may tell us which railroads or units you follow and whether you want alerts when a watched unit goes live or when a new report is posted.</li>
           <li><strong>MyTrips trip logs.</strong> If you log trips, we store each trip’s railroad, train number, origin and destination stations, times, distance, optional notes, rolling stock, and route segments. Your trips are private unless you publish a public profile. With a public profile, your trips are visible to anyone with your profile link, except trips you mark Hidden.</li>
           <li><strong>Public profile and username.</strong> If you publish a MyTrips profile, your username, display name, and Google profile photo are public, and your username is linked to your account ID. Your email is never shown. You can remove the profile at any time, which hides your trips from the public again.</li>
-          <li><strong>Live location sharing (special moves).</strong> Logging a new special move asks for location access, and you can’t log one without it, because Go live starts a live share. While the share is active, your device sends its precise location, heading, and speed to our database repeatedly, with your first name, trip title, and account ID. Each share gets its own random link code, so a link from an earlier share does not show a later one. Your location is not saved with the trip itself. Anyone viewing the map or your live link can see your current position while the share is active. A share ends when you stop it or after 5 hours at most; when it ends we delete it, and any copy left behind after it expires is removed in our next cleanup.</li>
-          <li><strong>Town names on live viewer pages.</strong> When someone opens your live link, their browser may ask OpenStreetMap’s Nominatim service for a town or city name near your shared position. The request uses approximate coordinates (rounded to about three decimal places, roughly city-block scale), is rate-limited, and is cached by that rounded cell in the viewer’s browser. RailroadRadar does not send those reverse-geocode requests itself; the viewer’s browser does. See also <a href="#share">When we share</a> and <a href="#third">Third-party services</a>.</li>
+          <li><strong>Special moves.</strong> A special move is a trip you log with a service name, an optional railroad, and an icon. RailroadRadar does not ask for or share your live location for a special move.</li>
           <li><strong>Press-release comments.</strong> Comments on press releases are public and show your Google display name or username (never your email), with the text and time.</li>
           <li><strong>Issue reports.</strong> The Report an Issue form stores the category you select and the description you submit. Train/map, account, and other feature reports require sign-in and are linked to your account ID for review. Safety or privacy concerns are anonymous by default, even if you are signed in; we do not add your RailroadRadar account ID, name, or email to those reports. You may optionally provide contact information if you want a reply. Reports are private and accessible only to authorized administrators. Firebase and hosting providers may process technical connection data under their own policies.</li>
           <li><strong>Ban appeals.</strong> If your account is disabled and you appeal, we store your appeal message, account ID, email, the ban reason, and the time, so administrators can review it. Only administrators can read appeals.</li>
@@ -351,8 +350,8 @@
         <ul>
           <li><strong>Technical and log data.</strong> Servers and content-delivery networks may record IP address, browser type, device type, pages requested, referring URL, date and time, and similar diagnostic data needed to operate and secure the Service. Live train data, trip lookups, and historical lookups go through our own proxy servers (Cloudflare Workers at railroadradar-proxy.railroadradar.workers.dev, railroadradar-history.railroadradar.workers.dev for historical data, line status, holidays, and events, and railroadradar-replay.railroadradar.workers.dev for the 24-Hour Train Replay), which receive your IP address and the request.</li>
           <li><strong>Map usage.</strong> The live map loads tiles and geographic data from map providers. Those providers may receive your IP address and the map area you view.</li>
-          <li><strong>Approximate or precise location (optional).</strong> If you allow location access, your browser can share coordinates with RailroadRadar so we can center the map on you and list nearby trains. That calculation runs in your browser, unless you choose to start a live location share (see section 2.1). You can deny or later revoke location permission in your device or browser settings. We do not require location to use the map; it is needed only to log a new special move, which starts a live location share.</li>
-          <li><strong>Local device storage.</strong> The Service stores preferences on your device (for example cookie consent, map theme, whether train labels or clusters are shown, which railroads are visible, notification choices, and whether you answered or dismissed the survey invitation along with how long you have spent on the site so far, which decides when we show it). During a live location share it also keeps the share’s details and your last shared position, so the share can continue if you reload the page.</li>
+          <li><strong>Approximate or precise location (optional).</strong> If you allow location access, your browser can share coordinates with RailroadRadar so we can center the map on you and list nearby trains. That calculation runs in your browser. You can deny or later revoke location permission in your device or browser settings. We do not require location to use the map or to log a trip.</li>
+          <li><strong>Local device storage.</strong> The Service stores preferences on your device (for example cookie consent, map theme, whether train labels or clusters are shown, which railroads are visible, notification choices, and whether you answered or dismissed the survey invitation along with how long you have spent on the site so far, which decides when we show it).</li>
           <li><strong>Service worker / installed app.</strong> If you install RailroadRadar on your home screen or allow a service worker, your browser may cache map assets for offline or faster loading and may deliver notifications you enabled.</li>
         </ul>
 
@@ -435,7 +434,7 @@
           <li>A separate admin-only audit record may keep fuller contributor identity (including email and Google display name) so we can investigate abuse, duplicate reports, or mistakes.</li>
           <li>Issue reports are available only to authorized administrators for review, response, moderation, and security. Safety and privacy reports are anonymous by default and do not contain a RailroadRadar account ID, even if you are signed in. Optional contact information is included only if you provide it.</li>
           <li>Pending reports, report holds, ban records, verified-reporter flags, and an action log may be stored for safety and operations. The action log records your account ID, email, and the action, and is kept for 7 days.</li>
-          <li>You may delete your account from the account menu. Deleting removes your sign-in account, account and settings records, public profile and username, trip logs, any live location share, pending reports, and your press-release comments. Public train reports you already submitted stay on trains with the label they were posted under, and the admin-only audit copy of your reports and any ban or appeal records are kept for moderation; email railroadradar@gmail.com and we will delete or anonymize those on request where we can.</li>
+          <li>You may delete your account from the account menu. Deleting removes your sign-in account, account and settings records, public profile and username, trip logs, pending reports, and your press-release comments. Public train reports you already submitted stay on trains with the label they were posted under, and the admin-only audit copy of your reports and any ban or appeal records are kept for moderation; email railroadradar@gmail.com and we will delete or anonymize those on request where we can.</li>
         </ul>
         <p>RailroadRadar is in active development (beta). Features, stored fields, and retention periods may change as we improve moderation.</p>
 
@@ -447,10 +446,10 @@
         <p>We share personal information only as follows:</p>
         <ul>
           <li>Service providers that host or power the Service, including Google (Firebase Authentication and Cloud Firestore; Google sign-in; Google Apps Script for some historical lookups), Cloudflare (our proxy servers), and, if you consent, Microsoft (Clarity), Google (Google Analytics), and Better Stack.</li>
-          <li>Map and library providers that receive technical data when your browser requests map tiles, map code, or other assets (for example Mapbox, OpenStreetMap contributors, and public CDNs that serve mapping libraries). On a live viewer page, the viewer’s browser may also send approximate coordinates to OpenStreetMap Nominatim to show a town name.</li>
+          <li>Map and library providers that receive technical data when your browser requests map tiles, map code, or other assets (for example Mapbox, OpenStreetMap contributors, and public CDNs that serve mapping libraries).</li>
           <li>Transit agencies and public data sources, indirectly: we request their public feeds; we do not send them your account profile in those requests.</li>
           <li>The public, for report content and the reporter label you chose. Do not put information in a comment that you do not want others to see.</li>
-          <li>The public, for your public profile and its visible trips, your press-release comments, and your live location while you are sharing it.</li>
+          <li>The public, for your public profile and its visible trips, and your press-release comments.</li>
           <li>Other users who view a train page or popup that includes community reports.</li>
           <li>Legal and safety: if we believe disclosure is required by law, court order, or to prevent harm, fraud, or abuse.</li>
           <li>Business transfer: if RailroadRadar is transferred or reorganized, account and report data may move with the Service under this Policy or a successor notice.</li>
@@ -467,7 +466,7 @@
           <li><strong>Better Stack</strong> — optional error and performance monitoring, loaded only after consent; receives only your account ID if signed in.</li>
           <li><strong>Cloudflare Workers</strong> — our proxy servers for live data, trip lookups, historical lookups, and the 24-Hour Train Replay; they see your IP address and requests.</li>
           <li><strong>Discord</strong> — when we publish a press release, its title and link may be posted to our Discord server through a webhook. No visitor or account data is sent.</li>
-          <li><strong>Mapbox / OpenStreetMap / Leaflet</strong> — map display. OpenStreetMap Nominatim may also receive approximate coordinates from a live viewer’s browser to look up a town name.</li>
+          <li><strong>Mapbox / OpenStreetMap / Leaflet</strong> — map display.</li>
           <li><strong>Public CDNs</strong> (for example unpkg and jsDelivr) — mapping and data libraries.</li>
           <li><strong>Transit open-data APIs</strong> operated by the agencies listed in section 2.3.</li>
         </ul>
@@ -478,7 +477,7 @@
           <li><strong>Account and settings data:</strong> for as long as your account exists, and a short period afterward if needed to complete deletion or resolve a dispute.</li>
           <li><strong>Train reports and audit logs:</strong> for as long as they remain useful to show current or recent pairings and to moderate the community. Older operational reports may be overwritten when a new pairing is submitted for the same train or vehicle.</li>
           <li><strong>Trip logs, public profile, and username:</strong> until you delete them or your account.</li>
-          <li><strong>Live location shares:</strong> deleted when the share ends (when you stop it, or after at most 5 hours); copies left behind after they expire are removed in our next cleanup.</li>
+          <li><strong>Live location shares:</strong> RailroadRadar no longer creates live location shares.</li>
           <li><strong>Action log:</strong> 7 days.</li>
           <li><strong>Issue reports:</strong> kept while needed to review and respond, and for a reasonable period afterward for moderation, security, and recordkeeping; we may delete them when no longer needed.</li>
           <li><strong>Survey responses:</strong> up to 2 years, then deleted. Deleting your account does not remove them; email us and we will delete yours sooner.</li>
@@ -502,7 +501,7 @@
           <li>Use the map without creating an account.</li>
           <li>Refuse or later revoke location permission.</li>
           <li>Accept, reject, or change cookie / analytics (Clarity, Google Analytics, and Better Stack) preferences via the cookie banner and preference dialog.</li>
-          <li>Hide individual trips from your public profile, remove your public profile, or stop a live location share at any time.</li>
+          <li>Hide individual trips from your public profile, or remove your public profile, at any time.</li>
           <li>Change how your name appears on reports, or switch to Anonymous.</li>
           <li>Turn notifications off.</li>
           <li>Sign out, or delete your account from the account menu.</li>
@@ -540,7 +539,7 @@
     </div>
     <div></div>
   </footer>
-<script src="/assets/js/live-share-bar.js?v=259478673a" defer></script>
+<script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
 <script src="/assets/js/site-nav.js?v=79d01a5530" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 </body>

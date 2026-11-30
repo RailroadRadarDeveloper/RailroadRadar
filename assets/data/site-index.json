@@ -23,7 +23,7 @@
       "id": "notifications", "title": "Notifications", "label": "Open Notification Settings", "url": "/map/", "click": "menu-button", "src": ["map/index.html", "policies/privacy/index.html"],
       "k": ["notifications", "notification", "alerts", "push", "notify me", "boarding track", "track alert", "iphone alerts", "watched unit"],
       "s": [
-        { "t": "Get a notification when your upcoming MBTA trip's train is boarding on its track. Works in desktop browsers and the Home Screen app, including when RailroadRadar is closed.", "k": ["boarding", "track", "trip"] },
+        { "t": "Alerts for upcoming MBTA, Amtrak, and CTrail trips. On a phone, alerts while RailroadRadar is closed need the installed Home Screen app.", "k": ["boarding", "track", "trip", "amtrak", "ctrail"] },
         { "t": "On iPhone: open RailroadRadar from the Home Screen icon (not Safari), then turn these on. Safari itself cannot receive alerts after you leave the page.", "k": ["iphone", "safari", "home screen"] },
         { "t": "You can disable notifications in RailroadRadar settings and in your browser or operating-system permission controls.", "k": ["turn off", "disable", "stop"] }
       ],
@@ -63,16 +63,16 @@
         { "t": "Share a trip image or your public profile" },
         { "t": "Share a public page with your name, photo, and trip log. Email stays private.", "k": ["public", "profile", "page"] },
         { "t": "Set a username in Account settings first.", "k": ["username", "public"] },
-        { "t": "Share a live trip with your family and friends using the share button on train pop-ups!", "k": ["live", "family", "friends", "train"] }
+        { "t": "In Progress, Upcoming, and Past Trips are on your MyTrips dashboard.", "k": ["in progress", "upcoming", "past"] }
       ],
       "rel": ["account-settings", "live-location"]
     },
     {
       "id": "live-location", "title": "MyTrips", "url": "/mytrips/", "src": ["map/index.html", "policies/privacy/index.html"],
-      "k": ["go live", "live location", "share location", "share my location", "location sharing", "stop sharing", "special move", "special moves"],
+      "k": ["special move", "special moves", "service name"],
       "s": [
-        { "t": "Going live asks for your location and shares it on the map for up to 5 hours." },
-        { "t": "A share ends when you stop it or after 5 hours at most; when it ends we delete it, and any copy left behind after it expires is removed in our next cleanup.", "k": ["stop", "ends", "delete", "how long"] }
+        { "t": "RailroadRadar does not ask for or share your live location for a special move." },
+        { "t": "RailroadRadar no longer creates live location shares.", "k": ["live location", "go live", "share location"] }
       ],
       "rel": ["privacy", "share-trip"]
     },
@@ -98,7 +98,7 @@
       "id": "delete-account", "title": "Privacy Policy", "url": "/policies/privacy/#accounts", "src": ["policies/privacy/index.html"],
       "k": ["delete my account", "delete account", "remove my account", "close my account", "deactivate", "erase my data", "delete my data", "remove my data"],
       "s": [
-        { "t": "You may delete your account from the account menu. Deleting removes your sign-in account, account and settings records, public profile and username, trip logs, any live location share, pending reports, and your press-release comments." },
+        { "t": "You may delete your account from the account menu. Deleting removes your sign-in account, account and settings records, public profile and username, trip logs, pending reports, and your press-release comments." },
         { "t": "Public train reports you already submitted stay on trains with the label they were posted under, and the admin-only audit copy of your reports and any ban or appeal records are kept for moderation; email railroadradar@gmail.com and we will delete or anonymize those on request where we can.", "k": ["reports", "kept", "stay"] }
       ],
       "rel": ["account-settings", "privacy"]
@@ -152,7 +152,7 @@
       "s": [
         { "t": "Google provides your account identifier, email address, display name, and profile photo (if your Google account includes one). We collect your email so we can moderate reports and reach you about your account.", "a": "collect", "k": ["collect", "data do you collect", "email", "google"] },
         { "t": "We do not sell your personal information. We do not use your reports or account data to build advertising profiles or to show third-party ads.", "a": "use", "k": ["sell", "ads", "advertising"] },
-        { "t": "We do not require location to use the map; it is needed only to log a new special move, which starts a live location share.", "a": "collect", "k": ["location", "gps", "track me"] },
+        { "t": "We do not require location to use the map or to log a trip.", "a": "collect", "k": ["location", "gps", "track me"] },
         { "t": "Email us to request access to, correction of, or deletion of personal information we hold about you, including a copy of your data (we do not yet offer a self-service export).", "a": "rights", "k": ["copy", "export", "download", "access", "correction"] }
       ],
       "rel": ["cookies", "delete-account"]

@@ -1,4 +1,4 @@
-/* ===== My Trips: More stats panel (Exploring map and line diagrams, three small cards) ===== */
+/* ===== MyTrips: More stats panel (Exploring map and line diagrams, three small cards) ===== */
 html.rr-mytrips-page .trip-log-stat-more { grid-column: 1 / -1; border-top: 1px solid var(--mt-line); padding: 6px 10px; display: flex; }
 html.rr-mytrips-page .tms-toggle {
   height: 32px; padding: 0 8px; border: none; border-radius: 4px; background: transparent; cursor: pointer;
