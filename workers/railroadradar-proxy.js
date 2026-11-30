@@ -2247,6 +2247,7 @@ var worker_default = {
           routes: [
             "/health",
             "/api/roster",
+            "/api/osm/railways?bbox=south,west,north,east",
             "/api/mbta/*",
             "/api/mta/mnr",
             "/api/mta/lirr",
