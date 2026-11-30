@@ -2215,6 +2215,23 @@ var worker_default = {
     if (request.method !== "GET") {
       return new Response("Method not allowed", { status: 405, headers: cors });
     }
+    if (path === "/api/osm/railways") {
+      const raw = String(url.searchParams.get("bbox") || "").split(",").map(Number);
+      if (raw.length !== 4 || raw.some((n) => !Number.isFinite(n)) ||
+          raw[0] < -90 || raw[2] > 90 || raw[1] < -180 || raw[3] > 180 ||
+          raw[2] <= raw[0] || raw[3] <= raw[1] ||
+          raw[2] - raw[0] > 0.06 || raw[3] - raw[1] > 0.06) {
+        return jsonResponse({ error: "A valid small bbox is required" }, 400, cors);
+      }
+      const bbox = raw.map((n) => n.toFixed(3)).join(",");
+      const query = '[out:json][timeout:20];way["railway"="rail"]["service"!~"^(yard|siding|spur|crossover)$"](' + bbox + ');out tags geom;';
+      const upstream = "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query);
+      try {
+        return await proxyBinary(upstream, { "Accept": "application/json" }, cors, 86400);
+      } catch (_) {
+        return jsonResponse({ error: "OSM railway data unavailable" }, 503, cors);
+      }
+    }
     if (path === "/api/roster") {
       try {
         return await readRoster(env, cors);
