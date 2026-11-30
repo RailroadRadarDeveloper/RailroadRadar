@@ -9350,7 +9350,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // API_BASE: '' = same-origin /api/* (Pages+Worker on one host).
       // For split hosting set e.g. 'https://railroadradar-proxy.YOUR.workers.dev'
       const API_BASE = 'https://railroadradar-proxy.railroadradar.workers.dev';
-      try { window.RR_TRIP_API_BASE = API_BASE; } catch (_) {}
+      try {
+        window.RR_TRIP_API_BASE = API_BASE;
+        if (window.RR_OSM_CONFIG) window.RR_OSM_CONFIG.apiBase = API_BASE;
+      } catch (_) {}
       function apiUrl(path) {
         const p = path.startsWith('/') ? path : '/' + path;
         return (API_BASE || '').replace(/\/+$/, '') + p;
@@ -13126,13 +13129,21 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const f = (s - cum[lo]) / ((cum[hi] - cum[lo]) || 1);
           return L.latLng(pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f);
         }
-        // Where the train should be now, ignoring the correction ease.
-        function estimate(st, now, raw) {
-          if (!st.dr || (!raw && distrust[st.ag])) return st.fix;
+        function fitchburg(ag, routeId) {
+          return String(ag || '').toLowerCase() === 'mbta' && String(routeId || '').toLowerCase().indexOf('fitchburg') !== -1;
+        }
+        function scoreKey(ag, routeId) {
+          return fitchburg(ag, routeId) ? ('mbta:' + String(routeId || 'CR-Fitchburg')) : (ag || '');
+        }
+        function alongAt(st, now) {
           const dt = Math.min((now - st.tFix) / 1000, st.horizon);
           let s = st.along + st.dir * st.v * dt;
-          s = st.dir > 0 ? Math.min(s, st.limit) : Math.max(s, st.limit);
-          return pointAt(st.net.polys[st.poly], s);
+          return st.dir > 0 ? Math.min(s, st.limit) : Math.max(s, st.limit);
+        }
+        // Where the train should be now, ignoring the correction ease.
+        function estimate(st, now, raw) {
+          if (!st.dr || (!raw && distrust[st.key || st.ag])) return st.fix;
+          return pointAt(st.net.polys[st.poly], alongAt(st, now));
         }
         function display(st, now) {
           const base = estimate(st, now);
@@ -13140,9 +13151,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let f = (now - st.ease.t0) / st.ease.dur;
           if (f >= 1) { st.ease = null; return base; }
           f = st.ease.linear ? f : f * f * (3 - 2 * f);
+          if (st.ease.track && st.net && isFinite(st.ease.along0)) {
+            const s = st.ease.along0 + (alongAt(st, now) - st.ease.along0) * f;
+            return pointAt(st.net.polys[st.poly], s);
+          }
           return L.latLng(st.ease.from.lat + (base.lat - st.ease.from.lat) * f, st.ease.from.lng + (base.lng - st.ease.from.lng) * f);
         }
-        function done(st, now) { return !st.ease && (!st.dr || distrust[st.ag] || now - st.tFix >= st.horizon * 1000); }
+        function done(st, now) { return !st.ease && (!st.dr || distrust[st.key || st.ag] || now - st.tFix >= st.horizon * 1000); }
         function frame(now) {
           raf = 0;
           const map0 = (typeof map !== 'undefined') ? map : null;
@@ -13226,16 +13241,30 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const age = o.ts != null && isFinite(o.ts) ? Date.now() - o.ts : null;
           const lagMs = age != null && age > 0 && o._tFix == null ? age : 0;
           const tFix = o._tFix != null ? o._tFix : now - lagMs;
-          if (prev && prev.dr && prev.ag === ag && tFix - prev.tFix < prev.horizon * 1000 + pollMs) {
-            if (fix.lat !== prev.fix.lat || fix.lng !== prev.fix.lng) record(ag, estimate(prev, tFix, true), prev.fix, fix);
+          const key = scoreKey(ag, o.routeId);
+          const fit = fitchburg(ag, o.routeId);
+          const holdStop = fit && String(o.status || '') === 'STOPPED_AT';
+          if (prev && prev.dr && (prev.key || prev.ag) === key && tFix - prev.tFix < prev.horizon * 1000 + pollMs) {
+            if (fix.lat !== prev.fix.lat || fix.lng !== prev.fix.lng) record(key, estimate(prev, tFix, true), prev.fix, fix);
           }
           // Same report again (feeds repeat a position until the train sends a new one): keep the
-          // running estimate and its fix time; it stops at its horizon.
-          if (prev && prev.ag === ag && prev.fix.lat === fix.lat && prev.fix.lng === fix.lng) return;
+          // running estimate and its fix time; it stops at its horizon. A Fitchburg stop still
+          // takes the marker off the coast even when the coordinates did not change.
+          if (!holdStop && prev && prev.ag === ag && prev.fix.lat === fix.lat && prev.fix.lng === fix.lng) return;
           // The vehicle's own report time decides whether it is shown as live: an old report is
           // placed where it was, never moved forward.
           const stale = age != null && age > Math.max(3 * pollMs, STALE_MS, o.staleMs || 0);
-          const st = { ag: ag, fix: fix, tFix: tFix, args: [lat, lng, pollMs, o], prior: prev, dr: false, ease: null, horizon: o._h != null ? o._h : Math.min(2 * pollMs / 1000, 180) + Math.min((now - tFix) / 1000, 600) };
+          let gpsGap = prev && prev.gpsGap;
+          if (fit && prev && prev.fix && (prev.fix.lat !== fix.lat || prev.fix.lng !== fix.lng)) {
+            const g = (tFix - prev.tFix) / 1000;
+            if (g >= 40 && g <= 180) gpsGap = g;
+          }
+          // Fitchburg vehicles report about every 80–120 s. Coast until that gap, capped at 150 s,
+          // instead of the 15 s poll, or the marker runs for half a minute and then freezes.
+          const horizon = o._h != null ? o._h : (fit
+            ? Math.min(150, Math.max(((gpsGap >= 40 && gpsGap <= 180) ? gpsGap : 110) * 1.15, 90))
+            : Math.min(2 * pollMs / 1000, 180) + Math.min((now - tFix) / 1000, 600));
+          const st = { ag: ag, key: key, gpsGap: gpsGap, fix: fix, tFix: tFix, args: [lat, lng, pollMs, o], prior: prev, dr: false, ease: null, horizon: horizon };
           st.prevFix = prev ? { p: prev.fix, t: prev.tFix } : null;
           if (prev) { prev.prior = null; prev.args = null; }
           st.lastDir = prev ? prev.dir : 0;
@@ -13244,9 +13273,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           if (stale) { st.stale = true; m.setLatLng(fix); active.delete(m); stats.stale = (stats.stale || 0) + 1; return; }
           if (!map0 || !cur || reduce.matches || !pollMs) { m.setLatLng(fix); active.delete(m); return; }
           if (miles(cur, fix) > MAX_MI) { m.setLatLng(fix); active.delete(m); return; }
+          if (holdStop) { st.v = 0; st.dr = false; m.setLatLng(fix); active.delete(m); return; }
           // Dead-reckoning along the shape.
+          const osmTrack = (fit && typeof window.rrOsmTrackMatch === 'function')
+            ? window.rrOsmTrackMatch(fix.lat, fix.lng, ag, o.routeId) : null;
+          const matchFix = osmTrack ? { lat: osmTrack.lat, lng: osmTrack.lng } : fix;
           const net = ag ? getNet(ag) : null;
-          const hit = net && project(net, fix, null, SHAPE_M);
+          const hit = net && project(net, matchFix, null, SHAPE_M);
           if (!net && ag) waiting.add(m);
           if (hit) {
             st.net = net; st.poly = hit.poly; st.along = hit.along;
@@ -13266,7 +13299,20 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             }
             let v = 0;
             const mph = o.mph;
-            if (mph != null && isFinite(mph)) {
+            const osmLimit = osmTrack && osmTrack.speedLimitMph > 0 ? osmTrack.speedLimitMph : 0;
+            if (osmTrack) st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmLimit };
+            if (fit) {
+              const cap = (osmLimit || 79) * 0.44704;
+              const usable = function (mps) {
+                if (!(mps > 2.2) || mps > cap * 2) return 0;
+                return Math.min(mps, cap);
+              };
+              let vRep = (mph != null && isFinite(mph) && mph > 1) ? usable(mph * 0.44704) : 0;
+              if (vRep && st.prevFix && dt > 20 && Math.abs(dAlong) < 15) vRep = 0;
+              const vTrk = (dt >= 20 && dt <= 180 && Math.abs(dAlong) >= 20) ? usable(Math.abs(dAlong) / dt) : 0;
+              if (vRep && vTrk) v = Math.max(vRep, vTrk) > Math.min(vRep, vTrk) * 2.2 ? Math.min(vRep, vTrk) : Math.min(cap, vRep * 0.55 + vTrk * 0.45);
+              else v = vRep || vTrk;
+            } else if (mph != null && isFinite(mph)) {
               v = mph > 1 && mph <= (MAX_MPH[ag] || 90) ? mph * 0.44704 : 0;
               // A reported speed with no movement over 20+ s isn't trusted.
               if (v && st.prevFix && dt > 20 && Math.abs(dAlong) < 15) v = 0;
@@ -13289,7 +13335,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                 stops.sort(function (a, b) { return a - b; });
                 st.stopSrc = 'train';
               } else st.stopSrc = 'all';
-              for (let i = 0; i < stops.length; i++) {
+              if (fit && st.stopSrc === 'train' && stops.length) {
+                // Do not coast past the next stop this train has not departed.
+                if (dir > 0) {
+                  const ahead = stops.filter(function (s) { return s >= hit.along - 30; })[0];
+                  limit = ahead != null ? Math.max(hit.along, ahead) : hit.along;
+                } else {
+                  let behind = null;
+                  stops.forEach(function (s) { if (s <= hit.along + 30) behind = s; });
+                  limit = behind != null ? Math.min(hit.along, behind) : hit.along;
+                }
+              } else for (let i = 0; i < stops.length; i++) {
                 const s = stops[i];
                 if (dir > 0 && s > hit.along + PASS_M) { limit = s; break; }
                 if (dir < 0 && s < hit.along - PASS_M) limit = s;
@@ -13308,7 +13364,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             return;
           }
           if (st.dr) {
-            st.ease = { from: cur, t0: now, dur: EASE_MS };
+            if (fit && st.net) {
+              let along0 = st.along;
+              const ph = project(st.net, cur, st.poly, 400);
+              if (ph) along0 = ph.along;
+              st.ease = { from: cur, t0: now, dur: EASE_MS, track: true, along0: along0 };
+            } else st.ease = { from: cur, t0: now, dur: EASE_MS };
           } else if (!prev) {
             m.setLatLng(fix); active.delete(m); return;
           } else if (cur.lat === fix.lat && cur.lng === fix.lng) {
@@ -17786,7 +17847,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               label: vehicleLabel
             };
             if (markers[vid]) {
-              rrGlide.to(markers[vid], lat, lng, RR_MBTA_POLL_MS, { ts: rrSeenMs(v.attributes && v.attributes.updated_at, null), bearing: v.attributes ? v.attributes.bearing : null, next: status !== 'STOPPED_AT' ? (rrMbtaNextStopLL(data, stopId) || [])[0] : null, agency: 'mbta', mph: status === 'STOPPED_AT' ? 0 : (speedMps != null ? speedMps * 2.23694 : null), stops: rrMbtaNextStopLL(data, stopId) });
+              rrGlide.to(markers[vid], lat, lng, RR_MBTA_POLL_MS, { ts: rrSeenMs(v.attributes && v.attributes.updated_at, null), bearing: v.attributes ? v.attributes.bearing : null, status: status, next: status !== 'STOPPED_AT' ? (rrMbtaNextStopLL(data, stopId) || [])[0] : null, agency: 'mbta', routeId: routeId, mph: status === 'STOPPED_AT' ? 0 : (speedMps != null ? speedMps * 2.23694 : null), stops: rrMbtaNextStopLL(data, stopId) });
               const tn = (typeof extractTrainNumber === 'function') ? extractTrainNumber(trainInfo[vid] && trainInfo[vid].tripId) : '';
               rrSetMarkerIcon(markers[vid], rrMultiLocoMarkerIcon('mbta', vid, tn, createTrainIcon(delay, vid)));
               updated++;
