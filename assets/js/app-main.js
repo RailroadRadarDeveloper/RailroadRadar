@@ -13299,10 +13299,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               v = Math.min(v, osmTrack.speedLimitMph * 0.44704);
               st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmTrack.speedLimitMph };
             }
-            if (osmTrack && osmTrack.speedLimitMph > 0 && v > 0) {
-              v = Math.min(v, osmTrack.speedLimitMph * 0.44704);
-              st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmTrack.speedLimitMph };
-            }
             st.dir = dir; st.v = v;
             if (dir && v) {
               let limit = dir > 0 ? poly.cum[poly.cum.length - 1] : 0;
