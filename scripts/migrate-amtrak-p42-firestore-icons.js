@@ -16,7 +16,7 @@ const OLD_ICONS = new Set([
   'https://i.postimg.cc/bNQW3bnQ/My-Trips.png'
 ]);
 const SPECIAL_P42_IDS = new Set([
-  '42', '46', '100', '108', '130', '145', '164', '174', '203'
+  '42', '46', '100', '108', '130', '145', '160', '164', '174', '203'
 ]);
 const APPLY = process.argv.includes('--apply');
 
