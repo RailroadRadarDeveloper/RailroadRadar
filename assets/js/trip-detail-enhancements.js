@@ -48,7 +48,7 @@
   function styles() {
     if (document.getElementById('rr-trip-extra-style')) return;
     var s=document.createElement('style'); s.id='rr-trip-extra-style';
-    s.textContent='.rr-trip-extra{margin:14px 0 0;padding:14px;border:1px solid rgba(7,9,62,.14);border-radius:14px;background:var(--rr-card,#fff);color:var(--rr-text,inherit)}.rr-trip-extra h3{font-size:15px;margin:0 0 10px;font-weight:700}.rr-trip-extra svg{width:100%;height:auto;display:block}.rr-trip-muted{font-size:12px;opacity:.7;margin:6px 0 0}.rr-trip-report{padding:10px 0;border-top:1px solid rgba(7,9,62,.12);font-size:13px;line-height:1.45}.rr-trip-report:first-of-type{border-top:0}.rr-trip-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:3px 8px;background:rgba(27,125,76,.13);color:#176b43}.rr-trip-tag.possible{background:rgba(179,111,16,.14);color:#8b570d}';
+    s.textContent='.rr-trip-extra{margin:14px 0 0;padding:14px;border:1px solid rgba(7,9,62,.14);border-radius:14px;background:#f8f9fc;color:#1a2030}.rr-trip-extra h3{font-size:15px;margin:0 0 10px;font-weight:700}.rr-trip-extra svg{width:100%;height:auto;display:block}.rr-trip-muted{font-size:12px;opacity:.7;margin:6px 0 0}.rr-trip-report{padding:10px 0;border-top:1px solid rgba(7,9,62,.12);font-size:13px;line-height:1.45}.rr-trip-report:first-of-type{border-top:0}.rr-trip-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:3px 8px;background:rgba(27,125,76,.13);color:#176b43}.rr-trip-tag.possible{background:rgba(179,111,16,.14);color:#8b570d}';
     document.head.appendChild(s);
   }
   async function reportRows(pair) {
@@ -66,7 +66,9 @@
     if (!panel) return;
     styles();
     var data=active.data, id=String(active.id||''), host=document.getElementById('rr-trip-detail-extras');
-    if (!host) {host=document.createElement('div');host.id='rr-trip-detail-extras';var map=document.getElementById('trip-detail-map');if(map&&map.parentNode)map.insertAdjacentElement('afterend',host);else panel.appendChild(host);}
+    if (!host) {host=document.createElement('div');host.id='rr-trip-detail-extras';}
+    var body=panel.querySelector('.trip-detail-body')||panel;
+    if (host.parentNode!==body) body.appendChild(host);
     if (current!==id) {current=id;host.innerHTML='';}
     host.innerHTML=speedCard(data);
     var ps=pairs(data), day=dateOf(data.serviceDate||data.startTime||data.departTime||(data.segments&&data.segments[0]&&data.segments[0].departTime));
