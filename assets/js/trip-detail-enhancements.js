@@ -74,8 +74,9 @@
     var ps=pairs(data), day=dateOf(data.serviceDate||data.startTime||data.departTime||(data.segments&&data.segments[0]&&data.segments[0].departTime));
     var section=document.createElement('section');section.className='rr-trip-extra';section.innerHTML='<h3>Equipment reports</h3><p class="rr-trip-muted">Checking reports for this trip…</p>';host.appendChild(section);
     if (!ps.length) {section.innerHTML='<h3>Equipment reports</h3><p class="rr-trip-muted">No train number is saved, so reports cannot be matched reliably.</p>';return;}
-    var found=[];
-    for(var i=0;i<ps.length;i++){try{var rr=await reportRows(ps[i]);rr.forEach(function(r){found.push({pair:ps[i],r:r});});}catch(e){console.warn('[MyTrips] report lookup failed',e);}var now=window.rrTripDetailOpenTrip&&window.rrTripDetailOpenTrip();if(!now||String(now.id||'')!==id)return;}
+    var found=[], lookupFailed=false;
+    for(var i=0;i<ps.length;i++){try{var rr=await reportRows(ps[i]);rr.forEach(function(r){found.push({pair:ps[i],r:r});});}catch(e){lookupFailed=true;console.warn('[MyTrips] report lookup failed',e);}var now=window.rrTripDetailOpenTrip&&window.rrTripDetailOpenTrip();if(!now||String(now.id||'')!==id)return;}
+    if(lookupFailed){section.innerHTML='<h3>Equipment reports</h3><p class="rr-trip-muted">Could not load equipment reports right now. Please try closing and reopening this trip.</p>';return;}
     var exact=[],maybe=[];
     found.forEach(function(x){var d=dateOf(x.r.serviceDate);if(day&&d===day)exact.push(x);else if(!d)maybe.push(x);});
     function item(x,possible){
