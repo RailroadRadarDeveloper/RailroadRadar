@@ -9,7 +9,7 @@
   }
   function dateOf(v) {
     if (!v) return '';
-    if (typeof v === 'string') { var iso = v.match(/^(\\d{4}-\\d{2}-\\d{2})/); if (iso) return iso[1]; }
+    if (typeof v === 'string') { var iso = v.match(/^(\d{4}-\d{2}-\d{2})/); if (iso) return iso[1]; }
     if (v.toDate) v = v.toDate();
     if (v.seconds) v = new Date(v.seconds * 1000);
     var d = v instanceof Date ? v : new Date(v);
