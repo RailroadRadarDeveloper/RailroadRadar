@@ -388,7 +388,7 @@
   var M = { el: $('lp-map'), map: null, trains: {}, layer: null };
   function trainIcon(rr, t) {
     var url = rr === 'mbta' ? '/assets/hsp46.png'
-      : rr === 'amtrak' ? (/acela/i.test(t.route || '') ? '/assets/amtrak-acela.png' : /empire service/i.test(t.route || '') ? '/assets/amtrak-empire.png' : /northeast regional|keystone/i.test(t.route || '') ? '/assets/amtrak-acs64.png' : '/assets/amtrak.png')
+      : rr === 'amtrak' ? (/acela/i.test(t.route || '') ? '/assets/amtrak-acela.png' : /empire service/i.test(t.route || '') ? '/assets/amtrak-empire.png' : /northeast regional|keystone/i.test(t.route || '') ? '/assets/amtrak-acs64.png' : 'https://i.postimg.cc/bNQW3bnQ/My-Trips.png')
       : rr === 'mnr' ? (String(t.route) === '3' ? '/assets/mnr-new-haven.png' : '/assets/mnr.png')
       : rr === 'lirr' ? '/assets/lirr.png' : '';
     if (url) return L.icon({ iconUrl: url, iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22], className: 'train-icon' });
