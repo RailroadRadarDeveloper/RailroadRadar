@@ -177,19 +177,116 @@
 				zoom: this._map.getZoom() - 1
 			});
 		},
+		// Zooming out otherwise shrinks the last frame and the new view paints
+		// its empty background (black, or the dark land color) around it. Keep
+		// the last frame over the whole view until the wider map has real tiles.
+		_zoomScale: function(toZoom, fromZoom) {
+			if (fromZoom == null) return this._map.getZoomScale(toZoom);
+			return this._map.getZoomScale(toZoom, fromZoom);
+		},
+		_captureHold: function() {
+			if (this._held || !this._map || !this._glMap || !this._glMap._actualCanvas) return;
+			var canvas = this._glMap._actualCanvas;
+			var url;
+			try {
+				var copy = this._holdCanvas || (this._holdCanvas = document.createElement("canvas"));
+				var w = Math.max(480, canvas.width >> 1), h = Math.max(1, Math.round(canvas.height * w / canvas.width));
+				copy.width = w; copy.height = h;
+				copy.getContext("2d").drawImage(canvas, 0, 0, w, h);
+				url = copy.toDataURL("image/jpeg", 0.6);
+			} catch (err) { return; }
+			if (!url) return;
+			var img = document.createElement("img");
+			img.className = "rr-zoom-hold";
+			img.alt = "";
+			img.setAttribute("aria-hidden", "true");
+			img.src = url;
+			img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;z-index:250;pointer-events:none;object-fit:fill;";
+			this._map.getContainer().appendChild(img);
+			this._held = img;
+			canvas.style.visibility = "hidden";
+			if (this._container) this._container.style.visibility = "hidden";
+		},
+		_canvasShrunk: function() {
+			var canvas = this._glMap && this._glMap._actualCanvas;
+			if (!canvas) return false;
+			var match = /matrix\(([^,]+)/.exec(getComputedStyle(canvas).transform || "");
+			return !!(match && parseFloat(match[1]) < 0.98);
+		},
+		_releaseHold: function() {
+			if (this._canvasShrunk() && this._map && this._map._animatingZoom) {
+				if (!this._releaseOnEnd) {
+					this._releaseOnEnd = true;
+					this._map.once("zoomend", this._releaseHold, this);
+				}
+				return;
+			}
+			this._releaseOnEnd = false;
+			if (this._glMap && this._glMap._actualCanvas) this._glMap._actualCanvas.style.visibility = "";
+			if (this._container) this._container.style.visibility = "";
+			if (this._held && this._held.parentNode) this._held.parentNode.removeChild(this._held);
+			this._held = null;
+			this._wideWatch = false;
+		},
+		_frameHasMap: function() {
+			var canvas = this._glMap && this._glMap._actualCanvas;
+			if (!canvas || !canvas.width) return false;
+			try {
+				var probe = this._probe || (this._probe = document.createElement("canvas"));
+				probe.width = 48; probe.height = 48;
+				var ctx = probe.getContext("2d", { willReadFrequently: true });
+				ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 48, 48);
+				var data = ctx.getImageData(0, 0, 48, 48).data;
+				var blank = 0, n = 0;
+				for (var i = 0; i < data.length; i += 16) {
+					var r = data[i], g = data[i + 1], b = data[i + 2];
+					n++;
+					var land = Math.abs(r - 244) < 10 && Math.abs(g - 238) < 10 && Math.abs(b - 225) < 10;
+					var night = Math.abs(r - 18) < 8 && Math.abs(g - 24) < 8 && Math.abs(b - 38) < 8;
+					if (land || night || (r < 8 && g < 8 && b < 8)) blank++;
+				}
+				return n > 0 && blank / n < 0.7;
+			} catch (err) { return true; }
+		},
+		_watchWideFrame: function() {
+			if (this._wideWatch || !this._glMap) return;
+			this._wideWatch = true;
+			var self = this, tries = 0;
+			var check = function() {
+				if (!self._held) { self._wideWatch = false; return; }
+				tries++;
+				if (self._frameHasMap() || tries > 24) { self._releaseHold(); return; }
+				if (self._glMap) self._glMap.once("render", check);
+			};
+			Promise.resolve().then(function() {
+				if (self._glMap) self._glMap.once("render", check);
+			});
+		},
+		_coverZoomOut: function() {
+			if (!this._glMap || !this._glMap._actualCanvas) return;
+			L.DomUtil.setTransform(this._glMap._actualCanvas, null, 1);
+			this._captureHold();
+			if (!this._zoomOutArmed) {
+				this._zoomOutArmed = true;
+				this._zooming = false;
+			}
+			this._throttledUpdate();
+			this._zooming = true;
+			this._watchWideFrame();
+		},
 		_pinchZoom: function(e) {
 			if (!this._glMap || !this._map || this._map._animatingZoom) return;
-			// A pinch moves the view every frame. Scale the last drawn frame with
-			// the fingers; the style is placed once when the pinch ends.
 			var origin = this._pinchZoom0 != null ? this._pinchZoom0 : this._map.getZoom();
-			var scale = this._map.getZoomScale(this._map.getZoom(), origin);
+			var scale = this._zoomScale(this._map.getZoom(), origin);
+			if (!(scale > 1)) { this._coverZoomOut(); return; }
 			var offset = this._map.getSize().multiplyBy(this.options.padding);
 			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
 			L.DomUtil.setPosition(this._container, this._roundPoint(topLeft));
 			L.DomUtil.setTransform(this._glMap._actualCanvas, null, scale);
 		},
 		_animateZoom: function(e) {
-			var scale = this._map.getZoomScale(e.zoom);
+			var scale = this._zoomScale(e.zoom);
+			if (!(scale > 1)) { this._coverZoomOut(); return; }
 			var padding = this._map.getSize().multiplyBy(this.options.padding * scale);
 			var viewHalf = this.getSize()._divideBy(2);
 			var topLeft = this._map.project(e.center, e.zoom)._subtract(viewHalf)._add(this._map._getMapPanePos().add(padding))._round();
@@ -207,13 +304,19 @@
 			this._endSerial = this._zoomSerial;
 			this._zooming = false;
 			this._pinchZoom0 = null;
+			this._zoomOutArmed = false;
+			this._wideWatch = false;
 			var canvas = this._glMap._actualCanvas;
 			var gl = this._glMap;
 			// Leave the scaled frame in place until the new view is drawn.
 			// Clearing the transform first shows the empty canvas for a frame.
-			gl.once('render', function() {
+			var self = this;
+			var finish = function() {
 				if (canvas) L.DomUtil.setTransform(canvas, null, 1);
-			});
+				if (!self._held || self._frameHasMap()) self._releaseHold();
+			};
+			gl.once('render', finish);
+			setTimeout(function() { self._releaseHold(); }, 1200);
 			this._update();
 		},
 		_transitionEnd: function(e) {
