@@ -13259,8 +13259,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           if (!map0 || !cur || reduce.matches || !pollMs) { m.setLatLng(fix); active.delete(m); return; }
           if (miles(cur, fix) > MAX_MI) { m.setLatLng(fix); active.delete(m); return; }
           // Dead-reckoning along the shape.
+          const osmTrack = (ag === 'mbta' && String(o.routeId || '').toLowerCase().indexOf('fitchburg') !== -1 &&
+            typeof window.rrOsmTrackMatch === 'function')
+            ? window.rrOsmTrackMatch(fix.lat, fix.lng, ag, o.routeId) : null;
+          const matchFix = osmTrack ? { lat: osmTrack.lat, lng: osmTrack.lng } : fix;
           const net = ag ? getNet(ag) : null;
-          const hit = net && project(net, fix, null, SHAPE_M);
+          const hit = net && project(net, matchFix, null, SHAPE_M);
           if (!net && ag) waiting.add(m);
           if (hit) {
             st.net = net; st.poly = hit.poly; st.along = hit.along;
@@ -13291,6 +13295,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             const osmTrack = (ag === 'mbta' && String(o.routeId || '').toLowerCase().indexOf('fitchburg') !== -1 &&
               typeof window.rrOsmTrackMatch === 'function')
               ? window.rrOsmTrackMatch(fix.lat, fix.lng, ag, o.routeId) : null;
+            if (osmTrack && osmTrack.speedLimitMph > 0 && v > 0) {
+              v = Math.min(v, osmTrack.speedLimitMph * 0.44704);
+              st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmTrack.speedLimitMph };
+            }
             if (osmTrack && osmTrack.speedLimitMph > 0 && v > 0) {
               v = Math.min(v, osmTrack.speedLimitMph * 0.44704);
               st.osmTrack = { distanceM: osmTrack.distanceM, speedLimitMph: osmTrack.speedLimitMph };
