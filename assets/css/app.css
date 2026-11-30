@@ -7716,3 +7716,24 @@ html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .trip-track-btn {
 html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .danger {
   color: #ffe0e0 !important;
 }
+
+
+/* MyTrips: remove the outer outline from train/trip cards while keeping the railroad accent stripe. */
+html.rr-mytrips-page .trip-log-row,
+html.rr-mytrips-page .trip-log-row[data-rail-accent],
+html.rr-mytrips-page.rr-theme-dark .trip-log-row,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] {
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 4px solid var(--rr-trip-rail, var(--mt-navy)) !important;
+}
+html.rr-mytrips-page .trip-log-row:hover,
+html.rr-mytrips-page .trip-log-row[data-rail-accent]:hover,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row:hover,
+html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent]:hover {
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 4px solid var(--rr-trip-rail, var(--mt-navy)) !important;
+}
