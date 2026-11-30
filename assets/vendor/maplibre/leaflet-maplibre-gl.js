@@ -178,9 +178,15 @@
 			});
 		},
 		_pinchZoom: function(e) {
-			// Pinch and wheel zoom scale the canvas. Rendering the style on each
-			// zoom event repeats symbol placement for every frame of the gesture.
-			// _zoomEnd does the one jumpTo when the gesture finishes.
+			if (!this._glMap || !this._map || this._map._animatingZoom) return;
+			// A pinch moves the view every frame. Scale the last drawn frame with
+			// the fingers; the style is placed once when the pinch ends.
+			var origin = this._pinchZoom0 != null ? this._pinchZoom0 : this._map.getZoom();
+			var scale = this._map.getZoomScale(this._map.getZoom(), origin);
+			var offset = this._map.getSize().multiplyBy(this.options.padding);
+			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
+			L.DomUtil.setPosition(this._container, this._roundPoint(topLeft));
+			L.DomUtil.setTransform(this._glMap._actualCanvas, null, scale);
 		},
 		_animateZoom: function(e) {
 			var scale = this._map.getZoomScale(e.zoom);
@@ -193,23 +199,27 @@
 		_zoomStart: function(e) {
 			this._zooming = true;
 			this._zoomSerial = (this._zoomSerial || 0) + 1;
+			if (this._pinchZoom0 == null) this._pinchZoom0 = this._map.getZoom();
 		},
 		_zoomEnd: function() {
 			if (!this._map || !this._glMap) return;
 			if (this._zoomSerial != null && this._endSerial === this._zoomSerial) return;
 			this._endSerial = this._zoomSerial;
-			var scale = this._map.getZoomScale(this._map.getZoom());
-			L.DomUtil.setTransform(this._glMap._actualCanvas, null, scale);
 			this._zooming = false;
+			this._pinchZoom0 = null;
+			var canvas = this._glMap._actualCanvas;
+			var gl = this._glMap;
+			// Leave the scaled frame in place until the new view is drawn.
+			// Clearing the transform first shows the empty canvas for a frame.
+			gl.once('render', function() {
+				if (canvas) L.DomUtil.setTransform(canvas, null, 1);
+			});
 			this._update();
 		},
 		_transitionEnd: function(e) {
 			L.Util.requestAnimFrame(function() {
 				if (!this._map || !this._glMap) return;
-				var offset = this._map.latLngToContainerPoint(this._map.getBounds().getNorthWest());
 				this._resizeContainer();
-				L.DomUtil.setTransform(this._glMap._actualCanvas, offset, 1);
-				// Leaflet also fires zoomend, which calls _zoomEnd. One jumpTo is enough.
 				this._zoomEnd();
 			}, this);
 		},

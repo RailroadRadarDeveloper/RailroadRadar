@@ -55,8 +55,10 @@
       margin: 0;
       padding: 0;
       z-index: 1;
-      background: #0b0d1a;
+      /* Land color, so a frame that is still loading is not the near-black page. */
+      background: hsl(40, 48%, 92%);
     }
+    html.rr-theme-dark #map { background: hsl(222, 36%, 11%); }
     .header {
       position: fixed;
       top: 0;

@@ -9208,7 +9208,18 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       window.addEventListener('resize', rrSyncFooterHeight);
       // Leaflet only draws lines a little past the screen edge and fills in the rest when a drag ends,
       // so route lines cover a full screen past each edge to stay drawn while dragging.
-      const map = L.map('map', { renderer: L.svg({ padding: 1 }) }).setView([43.0, -71.5], 7);
+      // Fractional zoom so the scroll wheel and a pinch track the gesture instead of
+      // stepping a whole level. Inertia keeps a fling moving after the finger lifts.
+      const map = L.map('map', {
+        renderer: L.svg({ padding: 1 }),
+        zoomAnimation: true,
+        zoomSnap: 0,
+        zoomDelta: 0.5,
+        wheelPxPerZoomLevel: 60,
+        inertia: true,
+        inertiaDeceleration: 3000,
+        inertiaMaxSpeed: 1500
+      }).setView([43.0, -71.5], 7);
       function rrIsBoardEmbed() {
         try { return new URLSearchParams(location.search).get('embed') === 'board'; } catch (_) { return false; }
       }
