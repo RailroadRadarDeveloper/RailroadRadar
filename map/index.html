@@ -617,6 +617,56 @@
       </div>
     </div>
   </div>
+  <!-- MyTrips trip detail view -->
+  <style>
+    .trip-detail-overlay { position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    .trip-detail-overlay.open { display:flex; }
+    .trip-detail-overlay[hidden] { display:none !important; }
+    #trip-detail-map { height:min(40vh,420px); min-height:220px; }
+    .trip-detail-panel { width:100%; box-sizing:border-box; flex:0 0 auto; }
+    .trip-detail-toolbar { display:flex; padding:10px 14px; }
+    .trip-detail-body { max-width:980px; margin:0 auto; width:100%; box-sizing:border-box; }
+    .trip-detail-share-btn { min-height:40px; padding:8px 12px; border:1px solid #c5cad3; border-radius:8px; background:#fff; color:#07093e; font-weight:700; cursor:pointer; }
+    .trip-detail-share-status { font-size:12px; margin:8px 0; }
+    .trip-detail-special-share { margin:14px 0; padding:12px; border:1px solid rgba(7,9,62,.18); border-radius:10px; }
+    .trip-detail-special-share button { margin:6px 8px 0 0; }
+    .trip-detail-notes { margin:12px 0; padding:12px; }
+    .trip-detail-actual { margin:8px 0; }
+  </style>
+  <section class="trip-detail-overlay" id="trip-detail-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Trip details" hidden>
+    <div class="trip-detail-map is-loading" id="trip-detail-map" aria-label="Trip route map"></div>
+    <div class="trip-detail-panel">
+      <div class="trip-detail-accent" id="trip-detail-accent" style="height:6px;"></div>
+      <div class="trip-detail-toolbar">
+        <button type="button" class="trip-detail-back" onclick="history.back()">← Back to trips</button>
+        <span style="flex:1;"></span>
+        <button type="button" class="trip-detail-share-btn" id="trip-detail-share">Share trip</button>
+      </div>
+      <div class="trip-detail-body">
+        <div class="trip-detail-badges" id="trip-detail-badges"></div>
+        <h1 class="trip-detail-route" id="trip-detail-route" tabindex="-1"></h1>
+        <div class="trip-detail-relative" id="trip-detail-relative"></div>
+        <div class="trip-detail-line" id="trip-detail-line" hidden></div>
+        <div class="trip-detail-when" id="trip-detail-when" hidden></div>
+        <div class="trip-detail-actual" id="trip-detail-actual" hidden></div>
+        <div class="trip-detail-live" id="trip-detail-live" hidden></div>
+        <div class="trip-detail-facts" id="trip-detail-meta" hidden></div>
+        <div class="trip-detail-stock" id="trip-detail-stock" hidden></div>
+        <div class="trip-detail-notes" id="trip-detail-notes" hidden></div>
+        <section class="trip-detail-special-share" id="trip-detail-special-share" hidden>
+          <strong id="trip-detail-special-title"></strong>
+          <p>Share your live location for this special move.</p>
+          <button type="button" class="rr-btn" id="trip-detail-share-loc">Share location</button>
+          <button type="button" class="rr-btn secondary" id="trip-detail-stop-share" hidden>Stop sharing</button>
+          <div class="trip-detail-share-status" id="trip-detail-share-status" aria-live="polite"></div>
+        </section>
+        <h2 class="trip-detail-seg-title" id="trip-detail-seg-heading" hidden></h2>
+        <div class="trip-detail-segs" id="trip-detail-segs"></div>
+        <img id="trip-detail-share-logo" src="/assets/brand/railroadradar-logo.png" alt="" hidden>
+        <div id="trip-detail-save-bar" hidden></div>
+      </div>
+    </div>
+  </section>
   <!-- Trip Log lightbox -->
   <div class="rr-modal-backdrop" id="trip-log-modal" aria-hidden="true">
     <div class="rr-modal rr-lightbox" role="dialog" aria-modal="true" aria-labelledby="trip-log-title">
