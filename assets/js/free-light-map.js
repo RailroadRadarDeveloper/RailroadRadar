@@ -24,7 +24,7 @@
         window.maplibregl = gl;
         gl.setWorkerUrl(root + 'maplibre-gl-worker.mjs');
         gl.setWorkerCount(1);
-        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=ecbf79e463');
+        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=f6be9b75d1');
       });
       resources = new Promise(function (resolve, reject) {
         var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
@@ -53,12 +53,12 @@
     if (/\.pbf(\?|$)/i.test(url)) return true;
     return false;
   }
-  function makeFreeLayer(styleUrl, fallbackTiles) {
+  function makeFreeLayer(styleUrl, fallbackTiles, land) {
     return function (options) {
     var L = window.L, opts = options || {};
     var FreeLayer = L.Layer.extend({
       options: { attribution: credit, minZoom: 0, maxZoom: 20 },
-      initialize: function () { L.setOptions(this, opts); this._generation = 0; this._styleUrl = styleUrl; this._fallbackTiles = fallbackTiles; },
+      initialize: function () { L.setOptions(this, opts); this._generation = 0; this._styleUrl = styleUrl; this._fallbackTiles = fallbackTiles; this._land = land; },
       getAttribution: function () { return credit; },
       onAdd: function (map) {
         this._snapshot = opts.snapshot === true || map.options.dragging === false;
@@ -104,13 +104,14 @@
           var vector = this._vector = L.maplibreGL({
             style: this._styleUrl, padding: 0,
             interactive: false, attributionControl: false, pixelRatio: 1,
+            // No extra fade. The previous frame stays up (preserveDrawingBuffer)
+            // and the page behind the canvas is the land color.
             fadeDuration: 0,
-            // Keeping the drawing buffer makes every zoom frame copy the canvas.
-            // Snapshots need it for toDataURL; the live map does not.
-            canvasContextAttributes: this._snapshot ? { preserveDrawingBuffer: true } : { preserveDrawingBuffer: false },
+            canvasContextAttributes: { preserveDrawingBuffer: true },
             maxZoom: (opts.maxZoom || 20) - 1
           });
           vector.addTo(map);
+          if (vector.getContainer) vector.getContainer().style.background = self._land;
           var gl = vector.getMaplibreMap(), rendered = false;
           var fail = function (why) {
             try { console.warn('[RailroadRadar] Free map falling back', why || ''); } catch (_) {}
@@ -162,6 +163,6 @@
     return new FreeLayer();
     };
   }
-  window.RRFreeLightLayer = makeFreeLayer('/assets/maps/free-light.json', MAPBOX_LIGHT);
-  window.RRFreeDarkLayer = makeFreeLayer('/assets/maps/free-dark.json', MAPBOX_DARK);
+  window.RRFreeLightLayer = makeFreeLayer('/assets/maps/free-light.json', MAPBOX_LIGHT, 'hsl(40, 48%, 92%)');
+  window.RRFreeDarkLayer = makeFreeLayer('/assets/maps/free-dark.json', MAPBOX_DARK, 'hsl(222, 36%, 11%)');
 })();
