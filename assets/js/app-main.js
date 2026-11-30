@@ -1569,16 +1569,18 @@
 
     // Bump when the stats shape or counting rules change: every stored doc with an older version is rebuilt once.
     // 3: Amtrak miles saved before the stop-chain fix are counted at their corrected value (trip-miles.js).
-    const TRIP_LOG_STATS_VERSION = 3;
+    // 4: a rebuild is stored even when the trip list was cut off or Amtrak shapes did not load.
+    const TRIP_LOG_STATS_VERSION = 4;
 
     function tripLogEmptyStats() {
-      return { version: TRIP_LOG_STATS_VERSION, tripCount: 0, totalMiles: 0, byRailroad: {} };
+      return { version: TRIP_LOG_STATS_VERSION, tripCount: 0, totalMiles: 0, byRailroad: {}, approximate: false };
     }
 
     function tripLogStatsUsable(raw) {
       return !!raw && typeof raw === 'object' && raw.version === TRIP_LOG_STATS_VERSION &&
         isFinite(raw.tripCount) && isFinite(raw.totalMiles) &&
-        !!raw.byRailroad && typeof raw.byRailroad === 'object';
+        !!raw.byRailroad && typeof raw.byRailroad === 'object' &&
+        typeof raw.approximate === 'boolean';
     }
 
     function normalizeTripLogStats(raw) {
@@ -1587,6 +1589,7 @@
       base.tripCount = Number(raw.tripCount) || 0;
       base.totalMiles = Number(raw.totalMiles) || 0;
       base.byRailroad = (raw.byRailroad && typeof raw.byRailroad === 'object') ? raw.byRailroad : {};
+      base.approximate = raw.approximate === true;
       return base;
     }
 
@@ -3289,19 +3292,8 @@ function tripCardStationDotIcon() {
       const now = Date.now();
       if (now < start - TRIP_LIVE_PRE_DEPART_MS) return false;
       let end = endIso ? Date.parse(endIso) : NaN;
-      // RR special-move reload fix: special moves saved without an arrive time used to store
-      // arriveTime = departTime, so the trip looked finished the moment it began (and on reload).
-      // Treat those as open-ended (5h share window), and keep any trip with an active share live.
-      if (typeof rrTripIsSpecialMove === 'function' && rrTripIsSpecialMove(data)) {
-        const lastSeg = segs && segs.length ? segs[segs.length - 1] : null;
-        const openEnded = data.openEnded === true || !!(lastSeg && lastSeg.openEnded === true);
-        if (openEnded || !isFinite(end) || (end - start) < 60 * 1000) {
-          try { if (typeof rrSpecialShareIsForTrip === 'function' && rrSpecialShareIsForTrip(data)) return true; } catch (_) {}
-          end = Math.max(isFinite(end) ? end : 0, start + 5 * 60 * 60 * 1000);
-        }
-      }
-      // Finished past trips: hide live chip / "Looking for…" once arrive time has passed.
-      // Keep live only while the ride is in progress (or within pre-depart window).
+      // A missing arrival, or a special move saved with arrive equal to depart, stays live for 3 hours.
+      if (!isFinite(end) || (end - start) < 60 * 1000) end = start + 3 * 60 * 60 * 1000;
       if (isFinite(end)) {
         if (now > end) return false;
       } else {
@@ -5160,7 +5152,7 @@ function closeTripDetailView(opts) {
       const t = document.getElementById('trip-log-stat-top');
       const rails = document.getElementById('trip-log-stat-rails');
       if (c) c.textContent = String(tripLogStatsCache.tripCount || 0);
-      if (m) m.textContent = formatTripMiles(tripLogStatsCache.totalMiles);
+      if (m) m.textContent = formatTripMiles(tripLogStatsCache.totalMiles) + (tripLogStatsCache.approximate ? ' approx.' : '');
       const topId = tripLogStatsCache.tripCount ? tripLogStatsTopRailroad(tripLogStatsCache) : '';
       if (t) {
         if (!topId) {
@@ -5259,16 +5251,14 @@ function closeTripDetailView(opts) {
     async function rebuildTripLogStatsFromTrips(uid, settingsExist) {
       const all = await fetchAllUserTripLogs(uid);
       const next = computeTripLogStatsFromTrips(all.trips);
-      // A cut-off list would be stored as the truth and incremented from then on, so it is only shown.
-      // Same while corrected Amtrak miles are straight-line stand-ins because the shapes didn't load.
-      if (all.complete && all.milesExact !== false) {
-        const ref = db.collection('userSettings').doc(uid);
-        const fields = { tripLogStats: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
-        // A merge write to a doc that isn't in the local cache makes reads return only the merged fields until
-        // the server confirms it, which hid the Terms agreement from the sign-in check. update() doesn't.
-        if (settingsExist) await ref.update(fields);
-        else await ref.set(fields, { merge: true });
-      }
+      next.version = TRIP_LOG_STATS_VERSION;
+      next.approximate = !(all.complete && all.milesExact !== false);
+      const ref = db.collection('userSettings').doc(uid);
+      const fields = { tripLogStats: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+      // A merge write to a doc that isn't in the local cache makes reads return only the merged fields until
+      // the server confirms it, which hid the Terms agreement from the sign-in check. update() doesn't.
+      if (settingsExist) await ref.update(fields);
+      else await ref.set(fields, { merge: true });
       paintTripLogStats(next);
       return next;
     }
@@ -5519,9 +5509,9 @@ function closeTripDetailView(opts) {
         }
         return el;
       }
-      const inprogress = makeSection('trip-log-inprogress', 'In progress', 'trip-log-inprogress-rows');
-      const upcoming = makeSection('trip-log-upcoming', 'Upcoming trips', 'trip-log-upcoming-rows');
-      const past = makeSection('trip-log-past', 'Past trips', 'trip-log-past-rows');
+      const inprogress = makeSection('trip-log-inprogress', 'In Progress', 'trip-log-inprogress-rows');
+      const upcoming = makeSection('trip-log-upcoming', 'Upcoming Trips', 'trip-log-upcoming-rows');
+      const past = makeSection('trip-log-past', 'Past Trips', 'trip-log-past-rows');
       list.appendChild(inprogress);
       list.appendChild(upcoming);
       list.appendChild(past);
@@ -5638,7 +5628,12 @@ function closeTripDetailView(opts) {
           copy.textContent = 'Copy link';
           copy.addEventListener('click', function(e) {
             e.preventDefault(); e.stopPropagation();
-            const url = location.origin + '/user/?u=' + encodeURIComponent((window.currentUserProfile && (currentUserProfile.username || currentUserProfile.uid)) || (currentUser && currentUser.uid) || '') + '#trip-' + id;
+            const username = window.currentUserProfile && currentUserProfile.username;
+            if (!username) {
+              if (typeof showNotification === 'function') showNotification('Set a username before sharing your page');
+              return;
+            }
+            const url = location.origin + '/user/?u=' + encodeURIComponent(username) + '#trip-' + id;
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url);
             if (typeof showNotification === 'function') showNotification('Link copied');
           });
@@ -5898,7 +5893,7 @@ function closeTripDetailView(opts) {
         const docs = snap.docs || [];
         await rrAwaitTripMilesShapes(docs.map(function(d) { return d.data() || {}; }));
         renderTripLogRows(docs, !reset);
-        if (reset) { try { rrTripNotifySyncDocs(docs); } catch (_) {} }
+        if (reset) { try { rrTripNotifyLoadUpcoming(user); } catch (_) {} }
         // Public profile queries only match trips with an explicit hiddenPublic flag; set it on older trips.
         docs.forEach(function(d) {
           const data = d.data() || {};
@@ -5932,7 +5927,32 @@ function closeTripDetailView(opts) {
       }
     }
 
-    // Feed upcoming MBTA segments to the boarding-track alert watcher (assets/js/trip-notify.js).
+    // Every upcoming trip, not only the first page. MBTA, Amtrak, and CTrail can raise alerts.
+    async function rrTripNotifyLoadUpcoming(user) {
+      if (!window.rrTripNotify || !db || !user) return;
+      const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+      const docs = [];
+      let last = null;
+      try {
+        for (let page = 0; page < 20; page++) {
+          let q = db.collection('tripLogs').where('userId', '==', user.uid).orderBy('startTime', 'desc').limit(100);
+          if (last) q = q.startAfter(last);
+          const snap = await q.get();
+          const batch = snap.docs || [];
+          if (!batch.length) break;
+          let older = 0;
+          batch.forEach(function (d) {
+            const data = d.data() || {};
+            const start = tripStartMs(data);
+            if (start && start < cutoff && !tripIsInProgressLight(data)) older++;
+            else docs.push(d);
+          });
+          if (batch.length < 100 || older === batch.length) break;
+          last = batch[batch.length - 1];
+        }
+      } catch (e) { console.warn('[trip-notify] trips', e); }
+      rrTripNotifySyncDocs(docs);
+    }
     function rrTripNotifySyncDocs(docs) {
       if (!window.rrTripNotify) return;
       const items = [];
@@ -5941,12 +5961,16 @@ function closeTripDetailView(opts) {
         const id = d && d.id;
         const segs = Array.isArray(data.segments) && data.segments.length ? data.segments : [data];
         segs.forEach(function(seg, i) {
-          if (!seg || String(seg.railroad || '').toLowerCase() !== 'mbta' || seg.specialMove) return;
+          const railroad = String(seg.railroad || '').toLowerCase();
+          if (!seg || seg.specialMove || ['mbta', 'amtrak', 'ctrail'].indexOf(railroad) < 0) return;
           const train = String(seg.trainNumber || '').trim();
           const dep = Date.parse(seg.departTime || '');
-          const origin = tripMbtaCanonicalStationId(seg.originStationId || '');
-          if (!id || !train || !isFinite(dep) || origin.indexOf('place-') !== 0) return;
-          const item = { key: id + '-' + i, railroad: 'mbta', lineName: String(seg.lineName || '').trim(), train: train, dep: dep, originId: origin, originName: String(seg.originName || '').trim(), destName: String(seg.destName || '').trim(),
+          let origin = String(seg.originStationId || '').trim();
+          if (railroad === 'mbta') origin = tripMbtaCanonicalStationId(origin);
+          if (!id || !train || !isFinite(dep)) return;
+          if (railroad === 'mbta' && origin.indexOf('place-') !== 0) return;
+          if (railroad !== 'mbta' && !/^[A-Za-z0-9]{3,5}$/.test(origin)) return;
+          const item = { key: id + '-' + i, railroad: railroad, lineName: String(seg.lineName || '').trim(), train: train, dep: dep, originId: origin, originName: String(seg.originName || '').trim(), destName: String(seg.destName || '').trim(),
             arr: Date.parse(seg.arriveTime || '') || 0, routeId: /^CR-/.test(String(seg.lineId || '')) ? String(seg.lineId) : '' };
           // Change of trains from an MBTA train at the same station: the worker watches this connection (trip-connections.js has the same rules).
           const prev = i > 0 ? segs[i - 1] : null;
@@ -5966,10 +5990,7 @@ function closeTripDetailView(opts) {
       if (!window.rrTripNotify.wantsOn() || !db) return;
       if (Date.now() - rrTripNotifyLastFetch < 10 * 60 * 1000) return;
       rrTripNotifyLastFetch = Date.now();
-      try {
-        const snap = await db.collection('tripLogs').where('userId', '==', user.uid).orderBy('startTime', 'desc').limit(10).get();
-        rrTripNotifySyncDocs(snap.docs || []);
-      } catch (e) { console.warn('[trip-notify] trips', e); }
+      try { await rrTripNotifyLoadUpcoming(user); } catch (e) { console.warn('[trip-notify] trips', e); }
     }
 
     function setTripLogError(msg) {
@@ -6170,23 +6191,8 @@ function closeTripDetailView(opts) {
         } catch (_) {}
         return;
       }
-      const saveBtns = [document.getElementById('trip-log-save'), document.getElementById('trip-log-go-live')];
+      const saveBtns = [document.getElementById('trip-log-save')];
       function setSaveDisabled(on) { saveBtns.forEach(function(b) { if (b) b.disabled = on; }); }
-      if (specialFields.specialMove && !tripLogEditingId) {
-        // The browser's timeout only starts once the prompt is answered, so this can wait a long time.
-        const locEl = document.getElementById('trip-special-loc');
-        if (locEl) locEl.textContent = 'Waiting for location. Answer the location prompt to continue.';
-        setSaveDisabled(true);
-        try {
-          window.rrSpecialLastFix = await rrSpecialRequireLocation();
-          specialFields.liveFix = window.rrSpecialLastFix;
-        } catch (locErr) {
-          setTripLogError((locErr && locErr.message) || 'Location is required before this trip can be created.');
-          return;
-        } finally {
-          setSaveDisabled(false);
-        }
-      }
       // Miles follow the track shape only once it has loaded; wait briefly so a quick Save does not
       // fall back to the station-chain estimate. Save stays disabled meanwhile so it can't run twice.
       setSaveDisabled(true);
@@ -6236,25 +6242,6 @@ function closeTripDetailView(opts) {
         });
         try { await logUserAction('trip_log_save', payload.railroad + ' ' + payload.trainNumber); } catch (_) {}
         if (typeof showNotification === 'function') showNotification(editingId ? 'Trip updated' : 'Trip saved');
-        const share = rrSpecialShareState;
-        if (editingId && payload.specialMove && share && share.tripId === editingId && share.title !== payload.trainTitle) {
-          // A rename reaches the live map; the share's position and expiry stay as they are.
-          share.title = payload.trainTitle;
-          rrSpecialPersistLocal(share);
-          try {
-            await db.collection('specialMoveShares').doc(rrSpecialShareDocId(share) || share.uid).set({ title: share.title }, { merge: true });
-          } catch (renameErr) {
-            console.warn('[live-trip] share rename', renameErr);
-          }
-        }
-        if (!editingId && payload.specialMove && specialFields.liveFix) {
-          try {
-            await rrSpecialPublishLiveTrip(tripRef.id, payload.trainTitle || payload.trainNumber || 'Live trip', specialFields.liveFix);
-          } catch (shareErr) {
-            console.warn('[live-trip] map publish', shareErr);
-            setTripLogError('Trip saved, but it could not be placed on the map yet.');
-          }
-        }
         resetTripLogForm(payload.railroad);
         if (next) paintTripLogStats(next);
         else await ensureTripLogStats();
@@ -6519,6 +6506,7 @@ function closeTripDetailView(opts) {
       return origin + rrSpecialLiveViewerPath(shareCode);
     }
     async function rrSpecialDeleteShareDoc(shareCode, uid) {
+      return;
       if (!db) return;
       const jobs = [];
       if (shareCode) jobs.push(db.collection('specialMoveShares').doc(shareCode).delete().catch(function() {}));
@@ -6568,6 +6556,7 @@ function closeTripDetailView(opts) {
     }
 
     function rrSpecialRequireLocation() {
+      return Promise.resolve(null);
       return new Promise(function(resolve, reject) {
         const el0 = document.getElementById('trip-special-loc');
         if (!navigator.geolocation) {
@@ -6605,27 +6594,11 @@ function closeTripDetailView(opts) {
       // Editing shows "Update trip" instead of GO LIVE, so an edit never starts a share.
       document.body.classList.toggle('trip-form-editing', !!tripLogEditingId);
       // The attributes as well as the body classes: MyTrips page button styles override the class rules.
-      const goLive = !!(on && !tripLogEditingId);
       const goLiveBtn = document.getElementById('trip-log-go-live');
       const saveBtn = document.getElementById('trip-log-save');
-      const addSeg = document.getElementById('trip-log-add-segment');
-      if (goLiveBtn) goLiveBtn.hidden = !goLive;
-      if (saveBtn) saveBtn.hidden = goLive;
-      if (addSeg) addSeg.hidden = on;
-      const locHint = document.getElementById('trip-special-loc');
-      if (locHint) locHint.hidden = !!tripLogEditingId;
-      // Only a new special move needs location; editing one never shares.
-      if (on && !tripLogEditingId) {
-        if (!cb.dataset.locAsked) {
-          cb.dataset.locAsked = '1';
-          try { rrSpecialRequireLocation().catch(function() {}); } catch (_) {}
-        }
-      }
-      if (hint) {
-        hint.textContent = on
-          ? 'Add a map title. Go live shares your location on the map for up to 5 hours.'
-          : 'Excursion, rare, or extra. Going live shares your location on the map for up to 5 hours.';
-      }
+      if (goLiveBtn) goLiveBtn.hidden = true;
+      if (saveBtn) saveBtn.hidden = false;
+      if (hint) hint.textContent = on ? 'Add a service name for this special move.' : '';
       // When Special is on, force free-text (Extra) mode so schedule picker + Extra button don't restate the same thing
       try { if (typeof syncTripSegmentStateFromDom === 'function') syncTripSegmentStateFromDom(); } catch (_) {}
       if (on && Array.isArray(tripLogSegmentsState)) {
@@ -6913,6 +6886,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialFlushQueue() {
+      return;
       if (!rrSpecialShareState || !rrSpecialShareQueue.length) return;
       if (!rrSpecialIsOnline()) return;
       // Flush latest (+ short recent trail). expiresAt stays unchanged.
@@ -6921,6 +6895,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialCommitShare(ping, opts) {
+      return;
       opts = opts || {};
       if (!db || !rrSpecialShareState || !ping) return false;
       const st = rrSpecialShareState;
@@ -6997,6 +6972,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialWriteShare(coords, opts) {
+      return;
       opts = opts || {};
       if (!rrSpecialShareState) return;
       const st = rrSpecialShareState;
@@ -7072,6 +7048,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialPublishLiveTrip(tripId, title, fix) {
+      return;
       const user = (typeof rrAuthUser === 'function') ? rrAuthUser() : currentUser;
       if (!user || !db || !fix || fix.lat == null) return;
       const startedAt = Date.now();
@@ -7199,6 +7176,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialStartSharing(tripId, data) {
+      return;
       const user = (typeof rrAuthUser === 'function') ? rrAuthUser() : currentUser;
       if (!user) {
         rrSpecialSetShareStatus('Sign in to share location.', true);
@@ -7492,6 +7470,7 @@ function closeTripDetailView(opts) {
     // whose expireAt is after a recent bound, so the query must filter on both or it is denied.
     // The bound is five minutes back to allow for a slow clock.
     function rrSpecialStartMapListener() {
+      return;
       if (rrSpecialShareMapStarted) return;
       if (typeof rrIsMyTripsPage === 'function' && rrIsMyTripsPage()) return; // no main map on /mytrips
       const S = rrSpecialStartMapListener;
@@ -7653,6 +7632,7 @@ function closeTripDetailView(opts) {
     }
 
     function rrSpecialResumeSharing(fromGesture) {
+      return;
       const st = rrSpecialShareState;
       if (!st || !navigator.geolocation) {
         if (st) rrSpecialNeedResume('Location is not available in this browser.');
@@ -7738,6 +7718,7 @@ function closeTripDetailView(opts) {
     }
 
     async function rrSpecialRestoreForUser(user) {
+      return null;
       if (!user || !db || rrSpecialShareState) return null;
       const local = rrSpecialLoadLocal();
       let cand = (local && local.uid === user.uid) ? Object.assign({}, local) : null;
@@ -8363,6 +8344,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
         auth = firebase.auth();
         db = firebase.firestore();
+        if (document.documentElement.classList.contains('rr-mytrips-page')) {
+          db.enablePersistence({ synchronizeTabs: true }).catch(function (err) {
+            console.warn('[Firebase] MyTrips offline cache', err && err.code ? err.code : err);
+          });
+        }
         console.log('%c[Firebase] Initialized', 'color:#27ae60');
       } catch (e) {
         console.error('%c[Firebase] Init failed', 'color:#e74c3c', e);
@@ -21101,7 +21087,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       /* General, how-to and policy questions are answered from assets/data/site-index.json: hand-picked
          sentences quoted word for word from RailroadRadar's own pages (tests/static/check.js keeps them true).
          The file is fetched once, the first time Ask gets this far, and costs no MBTA or worker request. */
-      const RR_ASK_SITE_INDEX_URL = '/assets/data/site-index.json?v=2797cc549b';
+      const RR_ASK_SITE_INDEX_URL = '/assets/data/site-index.json?v=74bb568d39';
       const RR_ASK_SITE_STOP = new Set(('a about am an and any are as at be been by can could d did do does dont for from get got have '
         + 'how i if im in is it its ll me my number of on or our phone please re s should so t tell that the there this to us use using '
         + 've want was we what whats when where which who why will with would you your railroadradar site website app page').split(' '));

@@ -153,7 +153,7 @@
       <div class="rr-live-badges" id="live-badges" hidden></div>
     </div>
   </header>
-  <div id="live-share-banner" hidden>Sharing live location <button type="button" id="live-share-stop">Stop sharing</button></div>
+  <div id="live-share-banner" hidden><button type="button" id="live-share-stop">Stop sharing</button></div>
   <div id="live-stats" hidden>
     <span id="live-owner">Shared by Rider</span>
     <span id="live-speed">Speed</span>
@@ -646,33 +646,11 @@
           'This live link is missing or not valid. Check the link, or ask the sharer for a new one.'
         );
       } else {
-        elStatus.textContent = 'Loading tracker';
-        var shareUnsub = null;
-        function watchShare() {
-          if (shareUnsub) { try { shareUnsub(); } catch (e) {} shareUnsub = null; }
-          if (document.visibilityState === 'hidden') return;
-          shareUnsub = firebase.firestore().collection('specialMoveShares').doc(shareCode).onSnapshot(function (doc) {
-            var d = doc.exists ? (doc.data() || {}) : null;
-            if (!d) {
-              showEnded('This trip has ended', 'The live share is no longer active.');
-              return;
-            }
-            paint(d);
-            if (!tickTimer) tickTimer = setInterval(tick, 15000);
-          }, function () {
-            showEnded('This trip has ended', 'The live share is no longer active.');
-          });
-        }
-        document.addEventListener('visibilitychange', function () {
-          if (document.visibilityState === 'hidden') {
-            if (shareUnsub) { try { shareUnsub(); } catch (e) {} shareUnsub = null; }
-          } else watchShare();
-        });
-        watchShare();
+        showEnded('Live sharing has ended', 'Live location sharing is no longer available.');
       }
     })();
   </script>
-  <script src="/assets/js/live-share-bar.js?v=259478673a"></script>
+  <script src="/assets/js/live-share-bar.js?v=7c916f5583"></script>
   <script src="/assets/js/site-nav.js?v=holiday20261128fix1" defer></script>
   <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 </body>
