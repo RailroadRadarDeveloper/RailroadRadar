@@ -24,7 +24,7 @@
         window.maplibregl = gl;
         gl.setWorkerUrl(root + 'maplibre-gl-worker.mjs');
         gl.setWorkerCount(1);
-        return script(root + 'leaflet-maplibre-gl.js');
+        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=ecbf79e463');
       });
       resources = new Promise(function (resolve, reject) {
         var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
@@ -104,7 +104,10 @@
           var vector = this._vector = L.maplibreGL({
             style: this._styleUrl, padding: 0,
             interactive: false, attributionControl: false, pixelRatio: 1,
-            canvasContextAttributes: { preserveDrawingBuffer: true },
+            fadeDuration: 0,
+            // Keeping the drawing buffer makes every zoom frame copy the canvas.
+            // Snapshots need it for toDataURL; the live map does not.
+            canvasContextAttributes: this._snapshot ? { preserveDrawingBuffer: true } : { preserveDrawingBuffer: false },
             maxZoom: (opts.maxZoom || 20) - 1
           });
           vector.addTo(map);
