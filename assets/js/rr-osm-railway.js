@@ -13,8 +13,28 @@
   };
   var memory = Object.create(null), pending = Object.create(null), failedUntil = Object.create(null);
   var storageKey = 'rr_osm_railways_v1';
+  /* Baked Fitchburg corridor. Same cell keys as cellFor. Overpass is only for a cell this file does not have. */
+  var STATIC_URL = '/assets/data/fitchburg-osm-railways.json?v=ca14b900c1';
+  var staticState = 'idle';
   function apiBase() {
     return String(root.RR_TRIP_API_BASE || OSM.apiBase || 'https://railroadradar-proxy.railroadradar.workers.dev').replace(/\/+$/, '');
+  }
+  function startStatic() {
+    if (staticState !== 'idle' || !root.fetch) return;
+    staticState = 'loading';
+    root.fetch(STATIC_URL, { credentials: 'omit' }).then(function (res) {
+      if (!res.ok) throw new Error('static HTTP ' + res.status);
+      return res.json();
+    }).then(function (json) {
+      var cells = json && json.cells || {};
+      Object.keys(cells).forEach(function (key) {
+        if (Array.isArray(cells[key]) && cells[key].length) memory[key] = cells[key];
+      });
+      staticState = 'ready';
+    }).catch(function (err) {
+      staticState = 'failed';
+      console.warn('[OSM railway] static Fitchburg geometry unavailable', err && err.message ? err.message : err);
+    });
   }
   function cellFor(lat, lng) {
     var cell = OSM.cell || 0.05;
@@ -109,14 +129,17 @@
     if (String(agency || '').toLowerCase() !== 'mbta' ||
         String(routeId || '').toLowerCase().indexOf('fitchburg') === -1 ||
         !isFinite(Number(lat)) || !isFinite(Number(lng))) return null;
+    startStatic();
     var cell = cellFor(Number(lat), Number(lng));
     var elements = memory[cell.key] || readStored(cell.key);
     if (elements) { memory[cell.key] = elements; return match(Number(lat), Number(lng), elements); }
+    /* Wait for the baked file before calling Overpass, so a 503 cannot blank the corridor for 10 minutes. */
+    if (staticState === 'loading' || staticState === 'idle') return null;
     if (!(failedUntil[cell.key] && Date.now() < failedUntil[cell.key])) loadCell(cell);
     return null;
   }
   root.rrOsmTrackMatch = rrOsmTrackMatch;
   root.rrOsmRailwayCacheInfo = function () {
-    return { loadedCells: Object.keys(memory).length, pendingCells: Object.keys(pending).length, backedOff: Object.keys(failedUntil).length, apiBase: apiBase() };
+    return { loadedCells: Object.keys(memory).length, pendingCells: Object.keys(pending).length, backedOff: Object.keys(failedUntil).length, staticState: staticState, apiBase: apiBase() };
   };
 })(typeof window !== 'undefined' ? window : globalThis);
