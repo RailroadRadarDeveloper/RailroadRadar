@@ -7702,7 +7702,7 @@ html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent]:hover {
 html.rr-mytrips-page img.header-logo,
 html.rr-train-page .header-logo {
   display: block;
-  height: 34px !important;
+  height: 30px !important;
   width: auto;
   object-fit: contain;
   margin-top: 0 !important;
