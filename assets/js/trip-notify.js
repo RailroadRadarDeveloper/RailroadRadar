@@ -391,7 +391,9 @@
     if (!supported()) {
       row.hidden = false;
       box.disabled = true;
-      if (st) st.textContent = 'On a phone, alerts while RailroadRadar is closed need the installed Home Screen app.';
+      // The hint under the toggle already says the Home Screen app is required.
+      // A second copy here was bold and the same navy as the dark-mode box.
+      if (st) st.textContent = '';
       return;
     }
     row.hidden = false;
@@ -403,7 +405,7 @@
       var r = await setEnabled(box.checked);
       box.checked = !!r.on;
       box.disabled = false;
-      if (r.on) say('On. You\'ll get an alert when your MBTA, Amtrak, or CTrail train is boarding, while RailroadRadar is open. On a phone, alerts while it is closed need the installed Home Screen app.');
+      if (r.on) say('On. You\'ll get an alert when your MBTA, Amtrak, or CTrail train is boarding, while RailroadRadar is open.');
       else if (r.reason === 'denied') say('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
       else if (r.reason === 'dismissed') say('Notifications were not allowed.');
       else say('');

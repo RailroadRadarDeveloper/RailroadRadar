@@ -9312,10 +9312,46 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         try { localStorage.setItem('rr_mapView', JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() })); } catch (_) {}
       });
       try { if (typeof window.rrSpecialStartMapListener === 'function') setTimeout(function(){ window.rrSpecialStartMapListener(); }, 800); } catch (_) {}
+      // The live map sets touch-action:none and Leaflet preventDefault()s touchmove
+      // on document, so iPhone Safari never scrolls the train popup. Drive the
+      // popup body from the finger while that touch is down.
+      function rrBindPopupTouchScroll(root) {
+        if (!root || root.getAttribute('data-rr-touch-scroll') === '1') return;
+        const scroller = root.querySelector('.train-popup-body') || root.querySelector('.leaflet-popup-content');
+        if (!scroller) return;
+        root.setAttribute('data-rr-touch-scroll', '1');
+        let startY = 0, startTop = 0, tracking = false;
+        scroller.addEventListener('touchstart', function(e) {
+          if (!e.touches || e.touches.length !== 1) return;
+          const t = e.target;
+          if (t && t.closest && t.closest('input, textarea, select, button, a')) return;
+          tracking = scroller.scrollHeight > scroller.clientHeight + 1;
+          startY = e.touches[0].clientY;
+          startTop = scroller.scrollTop;
+          e.stopPropagation();
+          try { if (tracking && map.dragging) map.dragging.disable(); } catch (_) {}
+        }, { passive: true });
+        scroller.addEventListener('touchmove', function(e) {
+          if (!tracking || !e.touches || e.touches.length !== 1) return;
+          const max = scroller.scrollHeight - scroller.clientHeight;
+          const next = startTop + (startY - e.touches[0].clientY);
+          scroller.scrollTop = Math.max(0, Math.min(max, next));
+          e.preventDefault();
+          e.stopPropagation();
+        }, { passive: false });
+        function endTouch() {
+          if (!tracking) return;
+          tracking = false;
+          try { if (map.dragging) map.dragging.enable(); } catch (_) {}
+        }
+        scroller.addEventListener('touchend', endTouch, { passive: true });
+        scroller.addEventListener('touchcancel', endTouch, { passive: true });
+      }
       map.on('popupopen', function(ev) {
         try {
           const box = ev && ev.popup && ev.popup._container;
           if (!box) return;
+          rrBindPopupTouchScroll(box);
           const vw = window.innerWidth || 520;
           const train = box.querySelector('.train-popup');
           // Phones: one width for the Leaflet box and the card, inset 20px each side, so the
