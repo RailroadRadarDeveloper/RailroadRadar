@@ -7690,3 +7690,35 @@ html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent]:hover {
   border-bottom: 0 !important;
   border-left: 4px solid var(--rr-trip-rail, var(--mt-navy)) !important;
 }
+
+
+/* Keep the shared brand mark vertically centered with the header navigation. */
+.header-logo-link {
+  align-self: center;
+  align-items: center;
+  line-height: 0;
+}
+.header-logo,
+html.rr-mytrips-page img.header-logo,
+html.rr-train-page .header-logo {
+  display: block;
+  height: 34px !important;
+  width: auto;
+  object-fit: contain;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+@media (max-width: 820px) {
+  .header-logo,
+  html.rr-mytrips-page img.header-logo,
+  html.rr-train-page .header-logo {
+    height: 26px !important;
+  }
+}
+@media (max-width: 420px) {
+  .header-logo,
+  html.rr-mytrips-page img.header-logo,
+  html.rr-train-page .header-logo {
+    height: 29px !important;
+  }
+}
