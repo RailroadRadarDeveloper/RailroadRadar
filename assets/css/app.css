@@ -3423,7 +3423,8 @@
     }
     .trip-detail-overlay.open {
       opacity: 1;
-      transform: translateY(0);
+      /* No leftover transform. iPhone Safari will not scroll overflow inside a transformed box. */
+      transform: none;
       animation: rrTripDetailIn 0.24s ease;
     }
     @keyframes rrTripDetailIn {
@@ -4510,9 +4511,12 @@
     .trip-detail-body {
       flex: 1 1 auto;
       min-height: 0;
+      max-height: 100%;
       overflow-x: hidden;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
       padding: 2px 14px max(10px, env(safe-area-inset-bottom, 0px));
     }
     .trip-detail-badges {
@@ -5907,6 +5911,8 @@
       display: flex !important;
       flex-direction: column !important;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
     }
     .train-popup-body > .quick-status,
     .train-popup-body > .info-grid,
@@ -6915,7 +6921,13 @@ html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > :not(.trip-track-btn)
 html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .danger:hover { color: #ff8a80 !important; border-color: #8a3a3a !important; background: rgba(255,107,94,.1) !important; }
 html.rr-mytrips-page.rr-theme-dark .trip-log-status, html.rr-mytrips-page.rr-theme-dark #trip-log-miles-preview,
 html.rr-mytrips-page.rr-theme-dark .trip-seg-train-hint, html.rr-mytrips-page.rr-theme-dark .trip-special-hint, html.rr-mytrips-page.rr-theme-dark .trip-special-loc,
-html.rr-mytrips-page.rr-theme-dark .trip-dash-stat, html.rr-mytrips-page.rr-theme-dark .trip-notify-hint { color: var(--mt-muted) !important; }
+html.rr-mytrips-page.rr-theme-dark .trip-dash-stat, html.rr-mytrips-page.rr-theme-dark .trip-notify-hint,
+html.rr-mytrips-page.rr-theme-dark .trip-notify-status {
+  color: var(--mt-muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.4;
+}
 html.rr-mytrips-page.rr-theme-dark #trip-log-modal a:not(.rr-btn) { color: #8fd3ff; }
 
 /* MyTrips redesign: empty state + loading placeholders (light) */
@@ -6926,6 +6938,11 @@ html.rr-mytrips-page .trip-log-empty-copy { font-size: 13px !important; color: v
 html.rr-mytrips-page .trip-log-empty-live { margin-left: 8px !important; }
 
 /* MyTrips dark: empty state, loading placeholders, trip detail popup */
+html.rr-mytrips-page.rr-theme-dark .trip-log-quick-hint {
+  background: var(--mt-surface-2) !important;
+  color: var(--mt-muted) !important;
+  border-left-color: var(--mt-field) !important;
+}
 html.rr-mytrips-page.rr-theme-dark .trip-log-empty-title { color: var(--mt-ink) !important; }
 html.rr-mytrips-page.rr-theme-dark .trip-log-empty-copy { color: var(--mt-muted) !important; }
 html.rr-mytrips-page.rr-theme-dark .trip-log-skel-line,
@@ -7651,70 +7668,8 @@ html.rr-mytrips-page #trip-log-save{min-width:132px}
 .rr-sighting-location-option[aria-selected="true"] { background: #f0f2f8; }
 
 
-/* MyTrips dark theme: black header and railroad-coloured trip cards. */
-html.rr-mytrips-page.rr-theme-dark .header {
-  background: #000 !important;
-  border-bottom: 1px solid #222 !important;
-}
-html.rr-mytrips-page.rr-theme-dark .header .rr-site-nav a,
-html.rr-mytrips-page.rr-theme-dark .header .header-auth-btn,
-html.rr-mytrips-page.rr-theme-dark .header .header-tools button {
-  color: #fff !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] {
-  background: var(--rr-trip-rail, var(--mt-navy)) !important;
-  color: #fff !important;
-  border-color: rgba(255,255,255,.28) !important;
-  border-left-color: rgba(255,255,255,.8) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row:hover,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent]:hover {
-  border-color: rgba(255,255,255,.55) !important;
-  border-left-color: #fff !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-route,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-route,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-route-station,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-route-to,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-relative,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-relative,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-meta,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row[data-rail-accent] .trip-log-row-meta,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-miles,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-stock,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-live,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-live-place,
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-actual {
-  color: rgba(255,255,255,.94) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-rail-badge {
-  background: rgba(0,0,0,.24) !important;
-  color: #fff !important;
-  border: 1px solid rgba(255,255,255,.38) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row .trip-train-chip {
-  background: rgba(0,0,0,.22) !important;
-  color: #fff !important;
-  border-color: rgba(255,255,255,.45) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-map {
-  border-color: rgba(255,255,255,.35) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > * {
-  color: #fff !important;
-  border-color: rgba(255,255,255,.55) !important;
-  background: rgba(0,0,0,.16) !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .trip-track-btn {
-  background: #fff !important;
-  border-color: #fff !important;
-  color: #111 !important;
-}
-html.rr-mytrips-page.rr-theme-dark .trip-log-row-actions > .danger {
-  color: #ffe0e0 !important;
-}
-
+/* MyTrips dark cards stay on the page surface. The railroad color is the left
+   stripe and the badge, not a solid fill. Header stays #07093e. */
 
 /* MyTrips: remove the outer outline from train/trip cards while keeping the railroad accent stripe. */
 html.rr-mytrips-page .trip-log-row,
