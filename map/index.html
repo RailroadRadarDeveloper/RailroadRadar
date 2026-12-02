@@ -166,7 +166,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="/assets/css/app.css?v=1de1815118">
+  <link rel="stylesheet" href="/assets/css/app.css?v=5d1aa2a086">
   <!-- Load fonts and feature-panel styles without blocking the map's first paint. -->
   <link rel="stylesheet" href="/assets/fonts/roboto.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e" media="print" onload="this.media='all'">
@@ -689,6 +689,17 @@
       </div>
       <div class="rr-lightbox-body">
         <div class="rr-lightbox-section" style="padding-top:0;">
+          <button type="button" id="rr-tracked-banner" class="rr-tracked-banner" hidden>
+            <span class="rr-tracked-banner-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" focusable="false">
+                <path fill="#ffffff" transform="rotate(-45 12 12)" d="M12 2 4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
+              </svg>
+            </span>
+            <span class="rr-tracked-banner-copy">
+              <span class="rr-tracked-banner-title">Your RailroadRadar Tracked is here!</span>
+              <span class="rr-tracked-banner-cta">Click to explore</span>
+            </span>
+          </button>
           <div class="trip-log-stats" id="trip-log-stats" aria-live="polite">
             <div class="trip-log-stat trip-log-stat-main">
               <span class="trip-log-stat-value" id="trip-log-stat-count">—</span>
@@ -1117,7 +1128,7 @@
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
   <script src="/assets/js/rr-osm-railway.js?v=fda7153294"></script>
   <script src="/assets/js/app-main.js?v=103fd1e318"></script>
-  <script src="/assets/js/rr-wrapped.js?v=f24dbd38f1"></script>
+  <script src="/assets/js/rr-wrapped.js?v=7c104f999e"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>
   <script src="/assets/js/live-popup-report-prefill.js?v=1"></script>
   <script src="/assets/js/yard-reports.js?v=20261115b"></script>
