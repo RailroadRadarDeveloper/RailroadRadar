@@ -7722,3 +7722,63 @@ html.rr-train-page .header-logo {
     height: 29px !important;
   }
 }
+
+/* MyTrips Wrapped. Admin-only. No track art. */
+#rr-wrapped-open { display: none !important; }
+#rr-wrapped-open.is-visible { display: inline-flex !important; }
+#rr-wrapped {
+  position: fixed;
+  inset: 0;
+  z-index: 10080;
+  background: rgba(7, 9, 62, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+#rr-wrapped[hidden] { display: none !important; }
+.rr-wrapped-shell {
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: #07093e;
+  color: #fff;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.rr-wrapped-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.rr-wrapped-top h2 { margin: 0; font-size: 18px; font-weight: 700; }
+#rr-wrapped-count { color: #d5d8ea; font-size: 13px; }
+.rr-wrapped-close, .rr-wrapped-actions button {
+  background: #fff;
+  color: #07093e;
+  border: 0;
+  font: 700 14px/1 "Segoe UI", system-ui, sans-serif;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.rr-wrapped-close { margin-left: auto; }
+.rr-wrapped-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rr-wrapped-note { min-height: 1.2em; margin: 8px 0 0; font-size: 13px; color: #d5d8ea; }
+.rr-wrapped-card {
+  aspect-ratio: 9 / 16;
+  max-height: min(70vh, 640px);
+  width: 100%;
+  box-sizing: border-box;
+  background: #07093e;
+  border-top: 8px solid #0ac700;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rr-wrapped-card.is-ticket { background: #fff; color: #07093e; border-top-color: #0ac700; }
+.rr-wrapped-lockup { width: min(100%, 280px); height: auto; object-fit: contain; align-self: flex-start; }
+.rr-wrapped-kicker { margin: 16px 0 0; color: #0ac700; font-size: 13px; font-weight: 700; }
+.rr-wrapped-card h2 { margin: 6px 0 0; font-size: 28px; line-height: 1.1; font-weight: 700; }
+.rr-wrapped-big { margin-top: 18px; font-size: 52px; line-height: 1; font-weight: 700; }
+.rr-wrapped-card p { margin: 8px 0 0; font-size: 15px; line-height: 1.35; color: #d5d8ea; }
+.rr-wrapped-card.is-ticket p, .rr-wrapped-card.is-ticket h2, .rr-wrapped-card.is-ticket .rr-wrapped-big { color: #07093e; }
+.rr-wrapped-card.is-ticket .rr-wrapped-kicker { color: #0a8f00; }
+.rr-wrapped-mark { width: 120px; height: auto; margin-top: auto; align-self: flex-end; object-fit: contain; }

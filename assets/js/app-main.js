@@ -438,7 +438,35 @@
         if (verified) acctBtn.classList.add('is-verified');
         else acctBtn.classList.remove('is-verified');
       }
+      try { if (window.rrWrappedOnAdmin) window.rrWrappedOnAdmin(admin); } catch (_) {}
     }
+    window.rrWrappedIsAdmin = function() {
+      return !!(currentUser && isAdminUser(currentUser));
+    };
+    window.rrWrappedLoadTrips = async function() {
+      if (!currentUser || !isAdminUser(currentUser)) return null;
+      return fetchAllUserTripLogs(currentUser.uid);
+    };
+    window.rrWrappedSharePng = function(blob, name) { return tripSharePngBlob(blob, name); };
+    window.rrWrappedRailLabel = function(id) {
+      const key = String(id || '').toLowerCase();
+      return TRIP_LOG_RAIL_LABELS[key] || '';
+    };
+    window.rrWrappedLineName = function(rr, lineId) {
+      try {
+        const bucket = (typeof TRIP_LINE_STOPS !== 'undefined') ? TRIP_LINE_STOPS[String(rr || '').toLowerCase()] : null;
+        const row = bucket && lineId && bucket[lineId];
+        return row && row.n ? String(row.n) : '';
+      } catch (_) { return ''; }
+    };
+    window.rrWrappedMiles = function(trip) { return tripMilesValue(trip); };
+    window.rrWrappedWhen = function(trip) { return tripDepartInstant(trip); };
+    window.rrWrappedPlace = function(trip, which) {
+      try {
+        const name = rrTripOdName(trip, which);
+        return name && name !== '?' ? String(name) : '';
+      } catch (_) { return ''; }
+    };
     function firstInitialLabel(displayName, email) {
       const raw = String(displayName || '').trim();
       if (raw) {
