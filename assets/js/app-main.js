@@ -9211,9 +9211,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // Fractional zoom so the scroll wheel and a pinch track the gesture instead of
       // stepping a whole level. Inertia keeps a fling moving after the finger lifts.
       const map = L.map('map', {
-        // Canvas keeps the many overlapping route segments in one drawing surface;
-        // SVG creates and updates a separate DOM path for every segment.
-        renderer: L.canvas({ padding: 1 }),
+        renderer: L.svg({ padding: 1 }),
         zoomAnimation: true,
         zoomSnap: 0,
         zoomDelta: 0.5,
@@ -9247,18 +9245,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // Markers more than half a screen outside the view are hidden and left where they are.
       const rrMarkerSetPos = L.Marker.prototype._setPos;
       const rrOffscreenMarkers = new Set();
-      let rrMarkerRangeCache = null;
       function rrMarkerRange() {
-        // Computing map bounds for every marker placement forced repeated layout/geometry
-        // work during animated zooms. Cache once per view update instead.
-        if (!rrMarkerRangeCache) {
-          const size = map.getSize();
-          const topLeft = map.containerPointToLayerPoint([0, 0]);
-          rrMarkerRangeCache = L.bounds(topLeft.subtract(size.divideBy(2)), topLeft.add(size.multiplyBy(1.5)));
-        }
-        return rrMarkerRangeCache;
+        const size = map.getSize();
+        const topLeft = map.containerPointToLayerPoint([0, 0]);
+        return L.bounds(topLeft.subtract(size.divideBy(2)), topLeft.add(size.multiplyBy(1.5)));
       }
-      map.on('movestart zoomstart resize', function() { rrMarkerRangeCache = null; });
       L.Marker.include({
         _setPos: function(pos) {
           if (this._map !== map) return rrMarkerSetPos.call(this, pos);
@@ -9273,18 +9264,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
       });
       // Dragging doesn't move markers, so bring back the ones the view has come near.
-      let rrRevealOffscreenFrame = 0;
       map.on('move', function() {
-        // Coalesce off-screen marker checks to one pass per animation frame.
-        if (rrRevealOffscreenFrame) return;
-        rrRevealOffscreenFrame = requestAnimationFrame(function() {
-          rrRevealOffscreenFrame = 0;
-          rrMarkerRangeCache = null;
-          const range = rrMarkerRange();
-          rrOffscreenMarkers.forEach(function(m) {
-            if (!m._map) rrOffscreenMarkers.delete(m);
-            else if (range.contains(map.latLngToLayerPoint(m.getLatLng()))) m.update();
-          });
+        const range = rrMarkerRange();
+        rrOffscreenMarkers.forEach(function(m) {
+          if (!m._map) rrOffscreenMarkers.delete(m);
+          else if (range.contains(map.latLngToLayerPoint(m.getLatLng()))) m.update();
         });
       });
       // Leaflet measures a train label each time it places one, on every frame of a zoom and for
