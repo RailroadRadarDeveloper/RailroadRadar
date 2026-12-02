@@ -13208,7 +13208,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         function frame(now) {
           raf = 0;
           const map0 = (typeof map !== 'undefined') ? map : null;
-          if (map0 && map0._animatingZoom) { raf = requestAnimationFrame(frame); return; }
+          // Avoid scheduling no-op frames while Leaflet is transforming the map.
+          // Live interpolation resumes as soon as the zoom animation finishes.
+          if (map0 && map0._animatingZoom) return;
           let b = null;
           try { if (map0) b = map0.getBounds().pad(0.2); } catch (_) {}
           const t0 = performance.now();
@@ -13228,6 +13230,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         const perf = { frames: 0, ms: 0 };
         function kick() { if (!raf && active.size && !document.hidden) raf = requestAnimationFrame(frame); }
+        if (map && map.on) map.on('zoomend', kick);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) kick(); });
         function record(ag, est, held, real) {
           const s = stats[ag] || (stats[ag] = { est: [], hold: [] });
@@ -13759,17 +13762,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           ctx.fill();
         });
       }
-      // Leaflet's zoom animation runs 0.25 s on cubic-bezier(0, 0, 0.25, 1); this is that curve.
-      function rrZoomEase(x) {
-        let lo = 0, hi = 1, t = x;
-        for (let i = 0; i < 20; i++) {
-          t = (lo + hi) / 2;
-          if (0.75 * t * t + 0.25 * t * t * t < x) lo = t; else hi = t;
-        }
-        return 3 * t * t - 2 * t * t * t;
-      }
-      // Leaflet stretches a canvas while zooming, which would grow or shrink the dots. This one
-      // redraws them at their moving positions instead, so they keep their size like train markers.
+      // Let Leaflet animate the station canvas with its normal layer transform.
+      // Repainting every station dot on every zoom frame competed with train markers
+      // and route lines; redraw the dots at the final zoom level instead.
       const StationCanvas = L.Canvas.extend({
         _drawPoints: function(points) {
           const b = this._bounds;
@@ -13782,23 +13777,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const points = [];
           for (const id in this._layers) points.push(map.latLngToLayerPoint(this._layers[id].getLatLng()));
           this._drawPoints(points);
-        },
-        _onAnimZoom: function(ev) {
-          const self = this;
-          const moves = [];
-          for (const id in this._layers) {
-            const ll = this._layers[id].getLatLng();
-            const from = map.latLngToLayerPoint(ll);
-            moves.push([from, map._latLngToNewLayerPoint(ll, ev.zoom, ev.center).subtract(from)]);
-          }
-          const start = performance.now();
-          cancelAnimationFrame(this._rrFrame);
-          const step = function(now) {
-            const k = rrZoomEase(Math.min(1, (now - start) / 250));
-            self._drawPoints(moves.map(function(m) { return m[0].add(m[1].multiplyBy(k)); }));
-            if (k < 1 && map._animatingZoom) self._rrFrame = requestAnimationFrame(step);
-          };
-          this._rrFrame = requestAnimationFrame(step);
         }
       });
       const stationRenderer = new StationCanvas({ pane: 'rrStations', padding: 0.5 });
