@@ -208,10 +208,9 @@
   function adminNow() {
     try { return !!(root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()); } catch (_) { return false; }
   }
-  function setEntry(on) {
-    var btn = document.getElementById('rr-wrapped-open');
+  function setOne(btn, show) {
     if (!btn) return;
-    if (on && adminNow()) {
+    if (show) {
       btn.hidden = false;
       btn.classList.add('is-visible');
       btn.setAttribute('aria-hidden', 'false');
@@ -219,8 +218,13 @@
       btn.hidden = true;
       btn.classList.remove('is-visible');
       btn.setAttribute('aria-hidden', 'true');
-      closeViewer();
     }
+  }
+  function setEntry(on) {
+    var show = !!(on && adminNow());
+    setOne(document.getElementById('rr-wrapped-open'), show);
+    setOne(document.getElementById('rr-tracked-banner'), show);
+    if (!show) closeViewer();
   }
   root.rrWrappedOnAdmin = setEntry;
 
@@ -421,10 +425,13 @@
   }
 
   function wire() {
+    ['rr-wrapped-open', 'rr-tracked-banner'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || el.getAttribute('data-wired') === '1') return;
+      el.setAttribute('data-wired', '1');
+      el.addEventListener('click', function () { openViewer(); });
+    });
     openEl = document.getElementById('rr-wrapped-open');
-    if (!openEl || openEl.getAttribute('data-wired') === '1') return;
-    openEl.setAttribute('data-wired', '1');
-    openEl.addEventListener('click', function () { openViewer(); });
     setEntry(adminNow());
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);

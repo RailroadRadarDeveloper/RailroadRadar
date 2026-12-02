@@ -7726,6 +7726,73 @@ html.rr-train-page .header-logo {
 /* MyTrips Wrapped. Admin-only. No track art. */
 #rr-wrapped-open { display: none !important; }
 #rr-wrapped-open.is-visible { display: inline-flex !important; }
+.rr-tracked-banner {
+  display: none !important;
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 0 14px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: #07093e;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  font-family: "Avenir Next", Avenir, "Century Gothic", "Trebuchet MS", var(--mt-font, "Segoe UI"), system-ui, sans-serif;
+}
+.rr-tracked-banner.is-visible { display: flex !important; }
+html.rr-theme-dark .rr-tracked-banner,
+html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner {
+  background: #07093e !important;
+  color: #fff !important;
+  border-radius: 14px !important;
+}
+.rr-tracked-banner-icon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #0ac700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rr-tracked-banner-icon svg { display: block; width: 22px; height: 22px; }
+.rr-tracked-banner-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+.rr-tracked-banner-title,
+.rr-tracked-banner-cta {
+  display: block;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+.rr-tracked-banner-title {
+  color: #fff;
+  font-size: clamp(15px, 2.4vw, 22px);
+}
+.rr-tracked-banner-cta {
+  color: #0ac700;
+  font-size: clamp(14px, 2.1vw, 18px);
+}
+html.rr-theme-dark .rr-tracked-banner-title { color: #fff !important; }
+html.rr-theme-dark .rr-tracked-banner-cta,
+html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !important; }
+@media (max-width: 420px) {
+  .rr-tracked-banner { padding: 12px; gap: 10px; }
+  .rr-tracked-banner-icon { flex-basis: 40px; width: 40px; height: 40px; }
+  .rr-tracked-banner-icon svg { width: 18px; height: 18px; }
+}
 #rr-wrapped {
   position: fixed;
   inset: 0;
