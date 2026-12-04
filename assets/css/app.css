@@ -7937,3 +7937,18 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   .rr-wrapped-card h2 { max-width: 92%; }
   .rr-wrapped-card p { max-width: 92%; }
 }
+
+/* Keep the final Wrapped recap card in the same RailroadRadar navy theme. */
+.rr-wrapped-card.is-ticket {
+  border-color: rgba(255,255,255,.14);
+  border-top-color: #0ac700;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(10,199,0,.16), transparent 40%),
+    linear-gradient(145deg, #10154f 0%, #07093e 62%, #05072f 100%);
+  box-shadow: 0 18px 44px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.rr-wrapped-card.is-ticket h2,
+.rr-wrapped-card.is-ticket .rr-wrapped-big { color: #fff; }
+.rr-wrapped-card.is-ticket p { color: #e0e4f4; }
+.rr-wrapped-card.is-ticket .rr-wrapped-kicker { color: #72ed69; }
+.rr-wrapped-card.is-ticket p + p { border-top-color: rgba(255,255,255,.13); }
