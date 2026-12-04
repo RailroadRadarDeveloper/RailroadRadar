@@ -4929,7 +4929,7 @@ function closeTripDetailView(opts) {
             : '<option value="">No stations — try Extra / Other or open the map for this railroad</option>');
         function stOpts(selected, list, includeOther) {
           const base = stPlaceholder + (list || []).map(function(s) {
-            return '<option value="' + escapeTripOpt(s.id) + '"' + (String(s.id) === String(selected) ? ' selected' : '') + '>' + escapeTripOpt(s.name) + '</option>';
+            return '<option value="' + escapeTripOpt(s.id) + '"' + (String(s.id) === String(selected) ? ' selected' : '') + '>' + escapeTripOpt(s.name) + ' (' + escapeTripOpt(s.id) + ')' + '</option>';
           }).join('');
           if (includeOther && useSchedStops) {
             return base + '<option value="__other__">Other / not listed…</option>';
