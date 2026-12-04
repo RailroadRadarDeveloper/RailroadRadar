@@ -559,6 +559,48 @@
       vertical-align: middle;
       background: #e8ecf3;
     }
+    .rr-audit-table { min-width: 900px; }
+    .rr-audit-user {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 210px;
+    }
+    .rr-audit-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      flex: none;
+      overflow: hidden;
+      border-radius: 50%;
+      background: #e8ecf3;
+      color: var(--navy);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .rr-audit-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .rr-audit-user-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+    .rr-audit-name { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+    .rr-audit-email { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .rr-audit-uid { color: var(--muted); font-size: 11px; margin-top: 2px; overflow-wrap: anywhere; }
+    .rr-audit-action {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--tint);
+      color: var(--navy);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .rr-audit-detail { min-width: 220px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .rr-audit-event-id { margin-top: 6px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+    .rr-audit-time { min-width: 150px; white-space: nowrap; }
+    @media (max-width: 720px) {
+      .rr-audit-user { min-width: 190px; }
+      .rr-audit-table { min-width: 820px; }
+    }
     @media (max-width: 720px) {
       .header { padding: 0 10px; gap: 6px; }
       .header-brand img, .header-logo { height: 30px; }
@@ -730,13 +772,14 @@
             <button type="button" class="rr-btn secondary" id="admin-audit-refresh">Refresh</button>
           </div>
           <div class="rr-admin-table-wrap">
-            <table class="rr-admin-table" id="admin-audit-table">
+            <table class="rr-admin-table rr-audit-table" id="admin-audit-table">
               <thead>
                 <tr>
                   <th>When</th>
                   <th>User</th>
                   <th>Action</th>
-                  <th>Detail</th>
+                  <th>What happened</th>
+                  <th>Event</th>
                 </tr>
               </thead>
               <tbody id="admin-audit-tbody"></tbody>
@@ -4600,14 +4643,32 @@
       });
       if (!tbody) return;
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="4" class="rr-admin-empty">No matching actions.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="rr-admin-empty">No matching actions.</td></tr>';
         if (status) status.textContent = cache.length ? '0 shown — adjust your search or filters.' : 'No actions logged yet.';
         return;
       }
       tbody.innerHTML = rows.map(function(r) {
         const when = adminTsSeconds(r.at) ? new Date(adminTsSeconds(r.at) * 1000).toLocaleString() : '—';
-        const who = r.email || r.label || r.uid || 'Unknown';
-        return '<tr><td>' + escapeHtmlLite(when) + '</td><td>' + escapeHtmlLite(who) + '</td><td>' + escapeHtmlLite(formatAuditAction(r.action)) + '</td><td>' + escapeHtmlLite(r.detail || '') + '</td></tr>';
+        const name = String(r.displayName || r.label || '').trim();
+        const email = String(r.email || '').trim();
+        const uid = String(r.uid || '').trim();
+        const displayName = name || email || uid || 'Unknown user';
+        const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(function(part) { return part.charAt(0); }).join('').toUpperCase() || '?';
+        const photo = String(r.photoURL || r.photoUrl || '').trim();
+        const avatar = photo
+          ? '<span class="rr-audit-avatar"><img src="' + escapeHtmlLite(photo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.textContent=\'' + escapeHtmlLite(initials) + '\';"></span>'
+          : '<span class="rr-audit-avatar" aria-hidden="true">' + escapeHtmlLite(initials) + '</span>';
+        const userCell = '<div class="rr-audit-user">' + avatar + '<div class="rr-audit-user-copy"><span class="rr-audit-name">' + escapeHtmlLite(displayName) + '</span>' +
+          (email ? '<span class="rr-audit-email">' + escapeHtmlLite(email) + '</span>' : '') +
+          (uid ? '<span class="rr-audit-uid">UID: ' + escapeHtmlLite(uid) + '</span>' : '') + '</div></div>';
+        const detail = String(r.detail || '').trim() || 'No additional details recorded';
+        const eventId = String(r.id || '').trim();
+        const extra = [];
+        ['target','targetId','reportId','agency','trainNumber','source','platform'].forEach(function(key) {
+          if (r[key] != null && String(r[key]).trim()) extra.push(key.replace(/([A-Z])/g, ' $1').replace(/^./, function(ch) { return ch.toUpperCase(); }) + ': ' + String(r[key]));
+        });
+        const detailCell = '<div class="rr-audit-detail">' + escapeHtmlLite(detail) + (extra.length ? '<div class="meta">' + escapeHtmlLite(extra.join(' · ')) + '</div>' : '') + '</div>';
+        return '<tr><td class="rr-audit-time">' + escapeHtmlLite(when) + '</td><td>' + userCell + '</td><td><span class="rr-audit-action">' + escapeHtmlLite(formatAuditAction(r.action)) + '</span></td><td>' + detailCell + '</td><td><code>' + escapeHtmlLite(eventId || '—') + '</code></td></tr>';
       }).join('');
       if (status) status.textContent = rows.length + ' of ' + cache.length + ' actions shown (7-day retention; purge at midnight ET)';
     }
@@ -5180,6 +5241,8 @@
           uid: user.uid || null,
           email: (typeof normalizeEmail === 'function' ? normalizeEmail(user.email) : (user.email || null)) || null,
           label: (user.displayName && String(user.displayName).trim()) || null,
+          displayName: (user.displayName && String(user.displayName).trim()) || null,
+          photoURL: (user.photoURL && String(user.photoURL).trim()) || null,
           at: firebase.firestore.FieldValue.serverTimestamp(),
           expireAt: new Date(Date.now() + AUDIT_LOG_RETENTION_MS)
         };
