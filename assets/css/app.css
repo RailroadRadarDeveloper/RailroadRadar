@@ -7849,3 +7849,91 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .rr-wrapped-card.is-ticket p, .rr-wrapped-card.is-ticket h2, .rr-wrapped-card.is-ticket .rr-wrapped-big { color: #07093e; }
 .rr-wrapped-card.is-ticket .rr-wrapped-kicker { color: #0a8f00; }
 .rr-wrapped-mark { width: 120px; height: auto; margin-top: auto; align-self: flex-end; object-fit: contain; }
+
+
+/* Wrapped cards: richer editorial layout while retaining RailroadRadar colors. */
+.rr-wrapped-shell {
+  width: min(460px, 100%);
+  padding: 18px;
+  background: #05072f;
+}
+.rr-wrapped-card {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(255,255,255,.14);
+  border-top: 7px solid #0ac700;
+  border-radius: 16px;
+  padding: 22px 22px 18px;
+  background:
+    radial-gradient(ellipse at 100% 12%, rgba(10,199,0,.16), transparent 38%),
+    linear-gradient(145deg, #10154f 0%, #07093e 62%, #05072f 100%);
+  box-shadow: 0 18px 44px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.rr-wrapped-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 22px;
+  top: 42%;
+  width: 3px;
+  height: 34%;
+  border-radius: 3px;
+  opacity: .24;
+  background: repeating-linear-gradient(to bottom, #0ac700 0 10px, transparent 10px 18px);
+}
+.rr-wrapped-lockup { width: min(100%, 250px); }
+.rr-wrapped-kicker {
+  margin-top: 22px;
+  color: #72ed69;
+  font-size: 12px;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.rr-wrapped-card h2 {
+  max-width: 88%;
+  margin-top: 8px;
+  font-size: clamp(27px, 7vw, 34px);
+  letter-spacing: -.025em;
+}
+.rr-wrapped-big {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 22px;
+  padding: 8px 14px 10px 0;
+  color: #fff;
+  font-size: clamp(48px, 12vw, 62px);
+  line-height: .98;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 22px rgba(10,199,0,.14);
+}
+.rr-wrapped-card p {
+  max-width: 88%;
+  margin-top: 10px;
+  color: #e0e4f4;
+  font-size: 15px;
+  line-height: 1.42;
+}
+.rr-wrapped-card p + p {
+  padding-top: 9px;
+  border-top: 1px solid rgba(255,255,255,.13);
+}
+.rr-wrapped-mark { width: 104px; opacity: .92; }
+.rr-wrapped-card.is-ticket {
+  border-color: rgba(7,9,62,.12);
+  border-top-color: #0ac700;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(10,199,0,.14), transparent 40%),
+    linear-gradient(145deg, #fff 0%, #f0f3ff 100%);
+  box-shadow: 0 18px 44px rgba(0,0,0,.25);
+}
+.rr-wrapped-card.is-ticket::after { background: repeating-linear-gradient(to bottom, #078f00 0 10px, transparent 10px 18px); }
+.rr-wrapped-card.is-ticket p + p { border-top-color: rgba(7,9,62,.14); }
+.rr-wrapped-card.is-ticket .rr-wrapped-big { color: #07093e; }
+@media (max-width: 420px) {
+  .rr-wrapped-shell { padding: 12px; }
+  .rr-wrapped-card { padding: 18px 18px 15px; border-radius: 13px; }
+  .rr-wrapped-card::after { right: 17px; }
+  .rr-wrapped-card h2 { max-width: 92%; }
+  .rr-wrapped-card p { max-width: 92%; }
+}

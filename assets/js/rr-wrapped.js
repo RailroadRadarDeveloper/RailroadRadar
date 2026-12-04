@@ -22,17 +22,6 @@
     });
     return { key: best, count: n };
   }
-  function riderType(summary) {
-    var top = summary.topRailroadId;
-    var share = summary.trips ? summary.topRailroadTrips / summary.trips : 0;
-    var commuter = { mbta: 1, mnr: 1, lirr: 1, njt: 1, ctrail: 1, marc: 1 };
-    if (summary.railroadCount >= 3) return 'Explorer';
-    if (top === 'amtrak' && summary.miles >= 150) return 'Long Distance';
-    if (commuter[top] && share >= 0.7) return 'Commuter';
-    if (summary.lineCount === 1 && summary.trips >= 2) return 'Regular';
-    return 'Rider';
-  }
-
   function buildWrapped(trips, api) {
     api = api || {};
     var milesOf = api.miles || function () { return 0; };
@@ -61,9 +50,9 @@
         cards: [{
           id: 'empty',
           kicker: 'MyTrips Wrapped',
-          title: 'No Trips Logged Yet',
+          title: 'Your story starts here',
           big: '',
-          lines: ['Log a trip in MyTrips and this page will use those trips.']
+          lines: ['Log a trip in MyTrips to see your year in trains.']
         }]
       };
     }
@@ -122,75 +111,75 @@
       topPlaceTrips: topPlace.count,
       longest: longest
     };
-    var mileText = milesKnown ? (Math.round(totalMiles).toLocaleString() + ' Miles') : 'Miles Not Recorded';
+    var mileText = milesKnown ? (Math.round(totalMiles).toLocaleString() + ' miles') : 'No mileage recorded';
     var cards = [
       {
         id: 'cover',
         kicker: 'MyTrips Wrapped',
-        title: year ? (yearLabel + ' In Review') : 'Your Logged Trips',
+        title: year ? ('Your ' + yearLabel + ' on the rails') : 'Your year on the rails',
         big: String(chosen.length),
-        lines: [chosen.length === 1 ? 'Trip on your log' : 'Trips on your log']
+        lines: [chosen.length === 1 ? 'one trip in your MyTrips log' : 'trips, stories, and miles of memories']
       },
       {
         id: 'trips',
         kicker: yearLabel,
-        title: 'Your Trips',
+        title: 'All aboard!',
         big: String(chosen.length),
-        lines: ['Counted from MyTrips, not estimated.']
+        lines: ['You logged ' + chosen.length + (chosen.length === 1 ? ' trip' : ' trips') + ' in ' + yearLabel + '.']
       },
       {
         id: 'miles',
         kicker: yearLabel,
-        title: 'Miles Ridden',
+        title: 'Miles of memories',
         big: milesKnown ? Math.round(totalMiles).toLocaleString() : '—',
-        lines: [milesKnown ? (api.approximate ? 'Approx. from your logged trips.' : 'From your logged trips.') : 'None of these trips have miles saved.']
+        lines: [milesKnown ? ((api.approximate ? 'Estimated from ' : 'Added up from ') + milesKnown + (milesKnown === 1 ? ' trip in your log.' : ' trips in your log.')) : 'Mileage has not been recorded for these trips.']
       },
       {
         id: 'rail',
         kicker: yearLabel,
-        title: 'Top Railroad',
+        title: 'Your go-to railroad',
         big: summary.topRailroad || '—',
         lines: [
-          summary.topRailroad ? (summary.topRailroadTrips + (summary.topRailroadTrips === 1 ? ' trip' : ' trips')) : 'No railroad was saved on these trips.',
-          railIds.length > 1 ? (railIds.length + ' railroads in total') : ''
+          summary.topRailroad ? ('Appeared on ' + summary.topRailroadTrips + (summary.topRailroadTrips === 1 ? ' trip.' : ' trips.')) : 'Railroad information is missing from these trips.',
+          railIds.length > 1 ? (railIds.length + ' different railroads recorded') : ''
         ]
       },
       {
         id: 'line',
         kicker: yearLabel,
-        title: 'Favorite Line',
+        title: 'Your regular route',
         big: summary.topLine || '—',
-        lines: [summary.topLine ? (summary.topLineTrips + (summary.topLineTrips === 1 ? ' ride' : ' rides')) : 'No line name was saved on these trips.']
+        lines: [summary.topLine ? ('Appeared in ' + summary.topLineTrips + (summary.topLineTrips === 1 ? ' logged segment.' : ' logged segments.')) : 'Line information is missing from these trips.']
       },
       {
         id: 'places',
         kicker: yearLabel,
-        title: 'Places You Rode',
+        title: 'Your rail trail',
         big: String(summary.placeCount),
         lines: [
-          summary.placeCount === 1 ? 'Station on your trips' : 'Stations on your trips',
-          summary.topPlace ? ('Most often: ' + summary.topPlace) : ''
+          summary.placeCount === 1 ? 'different place listed in your trips.' : 'different places listed in your trips.',
+          summary.topPlace ? ('Listed most often: ' + summary.topPlace) : ''
         ]
       },
       {
         id: 'longest',
         kicker: yearLabel,
-        title: 'Longest Trip',
-        big: longest && longest.miles > 0 ? (Math.round(longest.miles).toLocaleString() + ' Miles') : '—',
+        title: 'Your longest haul',
+        big: longest && longest.miles > 0 ? (Math.round(longest.miles).toLocaleString() + ' miles') : '—',
         lines: [
-          (longest && longest.origin && longest.dest) ? (longest.origin + ' to ' + longest.dest) : 'Origin and destination were not both saved.'
+          (longest && longest.origin && longest.dest) ? (longest.origin + ' to ' + longest.dest) : 'A complete route was not saved for this trip.'
         ]
       },
       {
         id: 'ticket',
         ticket: true,
         kicker: 'MyTrips Wrapped',
-        title: riderType(summary),
+        title: 'The year in your rearview',
         big: yearLabel,
         lines: [
-          chosen.length + (chosen.length === 1 ? ' Trip' : ' Trips'),
-          mileText,
-          summary.topRailroad || 'Railroad not saved'
+          chosen.length + (chosen.length === 1 ? ' trip in the books' : ' trips in the books'),
+          mileText + ' on the rails',
+          summary.topRailroad ? ('Most-used railroad: ' + summary.topRailroad) : 'No railroad recorded'
         ]
       }
     ];
