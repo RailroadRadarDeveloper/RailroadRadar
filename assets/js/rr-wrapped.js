@@ -116,7 +116,7 @@
       {
         id: 'cover',
         kicker: 'MyTrips Wrapped',
-        title: year ? ('Your ' + yearLabel + ' on the rails') : 'Your year on the rails',
+        title: year ? ('Your ' + yearLabel + ' in trains') : 'Your year in trains',
         big: String(chosen.length),
         lines: [chosen.length === 1 ? 'one trip in your MyTrips log' : 'trips, stories, and miles of memories']
       },
