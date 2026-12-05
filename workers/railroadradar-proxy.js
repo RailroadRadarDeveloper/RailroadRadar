@@ -2120,6 +2120,21 @@ __name(warmLiveCaches, "warmLiveCaches");
 
 var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-v1";
 var ROSTER_KV_WRITE_EVERY_S = 15 * 60;
+// Scheduled triggers run every two minutes. Keep expensive cache-warming and roster
+// collection work on a five-minute cadence; live request handlers still refresh on demand.
+async function scheduledTaskDue(name, intervalSeconds) {
+  const key = new Request("https://railroadradar.internal/scheduled-task/" + name, { method: "GET" });
+  try {
+    if (await caches.default.match(key)) return false;
+    await caches.default.put(key, new Response("1", {
+      headers: { "Cache-Control": "public, max-age=" + intervalSeconds }
+    }));
+    return true;
+  } catch (_) {
+    // If Cache API is unavailable, prefer running the task over silently dropping it.
+    return true;
+  }
+}
 async function collectRosterHistory(env) {
   if (!env.PUSH_SUBS || !env.MBTA_API_KEY) return;
   const url = new URL(MBTA_BASE + "/vehicles");
@@ -2476,11 +2491,11 @@ var worker_default = {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       try {
-        await collectRosterHistory(env);
+        if (await scheduledTaskDue("roster-history", 300)) await collectRosterHistory(env);
       } catch (_) {
       }
       try {
-        await warmLiveCaches(env);
+        if (await scheduledTaskDue("live-cache-warm", 300)) await warmLiveCaches(env);
       } catch (_) {
       }
       try {
