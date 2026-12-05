@@ -9234,19 +9234,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       rrSyncFooterHeight();
       window.addEventListener('resize', rrSyncFooterHeight);
-      // Leaflet only draws lines a little past the screen edge and fills in the rest when a drag ends,
-      // so route lines cover a full screen past each edge to stay drawn while dragging.
-      // Fractional zoom so the scroll wheel and a pinch track the gesture instead of
-      // stepping a whole level. Inertia keeps a fling moving after the finger lifts.
+      // Keep the main map predictable on touch devices: whole zoom levels, no custom
+      // wheel acceleration, and no post-gesture fling. Avoid fractional zoom transforms
+      // that make train markers and route overlays appear to lag behind the basemap.
       const map = L.map('map', {
         renderer: L.svg({ padding: 1 }),
-        zoomAnimation: true,
-        zoomSnap: 0,
-        zoomDelta: 0.5,
-        wheelPxPerZoomLevel: 60,
-        inertia: true,
-        inertiaDeceleration: 3000,
-        inertiaMaxSpeed: 1500
+        zoomAnimation: false,
+        zoomSnap: 1,
+        zoomDelta: 1,
+        inertia: false
       }).setView([43.0, -71.5], 7);
       function rrIsBoardEmbed() {
         try { return new URLSearchParams(location.search).get('embed') === 'board'; } catch (_) { return false; }
@@ -9268,37 +9264,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       map.on('zoomend', rrUpdateMultiLocoMarkerScale);
       try { window.rrMainMap = map; } catch (_) {}
       try { window.__rrMarkBootReady && window.__rrMarkBootReady(); } catch (_) {}
-      // Leaflet moves every marker on every frame of a pinch zoom, including the hundreds far off
-      // screen, which made zooming stutter on phones.
-      // Markers more than half a screen outside the view are hidden and left where they are.
-      const rrMarkerSetPos = L.Marker.prototype._setPos;
-      const rrOffscreenMarkers = new Set();
-      function rrMarkerRange() {
-        const size = map.getSize();
-        const topLeft = map.containerPointToLayerPoint([0, 0]);
-        return L.bounds(topLeft.subtract(size.divideBy(2)), topLeft.add(size.multiplyBy(1.5)));
-      }
-      L.Marker.include({
-        _setPos: function(pos) {
-          if (this._map !== map) return rrMarkerSetPos.call(this, pos);
-          if (!rrMarkerRange().contains(pos)) {
-            if (this._icon.style.display !== 'none') this._icon.style.display = 'none';
-            rrOffscreenMarkers.add(this);
-            return;
-          }
-          rrOffscreenMarkers.delete(this);
-          if (this._icon.style.display === 'none') this._icon.style.display = '';
-          rrMarkerSetPos.call(this, pos);
-        }
-      });
-      // Dragging doesn't move markers, so bring back the ones the view has come near.
-      map.on('move', function() {
-        const range = rrMarkerRange();
-        rrOffscreenMarkers.forEach(function(m) {
-          if (!m._map) rrOffscreenMarkers.delete(m);
-          else if (range.contains(map.latLngToLayerPoint(m.getLatLng()))) m.update();
-        });
-      });
+      // Use Leaflet's normal marker positioning. The previous off-screen marker
+      // override skipped position updates during zoom/pan and could leave live trains
+      // visibly behind until a later move event.
       // Leaflet measures a train label each time it places one, on every frame of a zoom and for
       // every label when they refresh, and each measurement makes the browser lay out the page
       // again. A label's width only changes with its text, so changed labels are measured together
