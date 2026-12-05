@@ -22,7 +22,7 @@
     if (window.__rrBootFailsafe) return;
     window.__rrBootFailsafe = true;
     window.__rrBootReady = false;
-    var CORE = { src: ["leaflet@1.9.4/dist/leaflet.js", "firebase-app-compat.js", "/assets/js/app-main.js"], globals: ["L", "firebase"] };
+    var CORE = { src: ["leaflet@1.9.4/dist/leaflet.js", "firebase-app-compat.js", "/assets/js/app-main.js?zoomfix=1"], globals: ["L", "firebase"] };
     var bootError = null;
     var done = false;
     var started = Date.now();
@@ -1127,7 +1127,7 @@
   <script src="/assets/js/free-light-map.js?v=cc81e79b51"></script>
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
   <script src="/assets/js/rr-osm-railway.js?v=fda7153294"></script>
-  <script src="/assets/js/app-main.js?v=103fd1e318"></script>
+  <script src="/assets/js/app-main.js?zoomfix=1?v=103fd1e318"></script>
   <script src="/assets/js/rr-wrapped.js?v=7c104f999e"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>
   <script src="/assets/js/live-popup-report-prefill.js?v=1"></script>
