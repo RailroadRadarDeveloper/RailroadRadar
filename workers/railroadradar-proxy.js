@@ -384,6 +384,25 @@ async function amtrakStaticStopsByTrain(ymd) {
   return grouped;
 }
 async function proxyAmtrakTrains(cors) {
+  // Cache the fully assembled response as well as the upstream feeds. Without this,
+  // every map poll re-decodes TransitDocs protobuf and re-merges all train records,
+  // even when the upstream cache has not changed.
+  const responseCacheKey = new Request("https://railroadradar.internal/amtrak-trains-response-v1", { method: "GET" });
+  try {
+    const cachedResponse = await caches.default.match(responseCacheKey);
+    if (cachedResponse) {
+      return new Response(await cachedResponse.text(), {
+        status: 200,
+        headers: {
+          ...cors,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=15",
+          "X-RR-Amtrak-Response-Cache": "HIT"
+        }
+      });
+    }
+  } catch (_) {
+  }
   const [amtrakResponse, transitResponse] = await Promise.all([
     proxyBinary(AMTRAK_URL, {}, cors, 30),
     proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20)
@@ -509,9 +528,17 @@ async function proxyAmtrakTrains(cors) {
       status: 502, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
     });
   }
-  return new Response(JSON.stringify(data), {
+  const responseBody = JSON.stringify(data);
+  try {
+    await caches.default.put(responseCacheKey, new Response(responseBody, {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=12" }
+    }));
+  } catch (_) {
+  }
+  return new Response(responseBody, {
     status: 200,
     headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=15",
+      "X-RR-Amtrak-Response-Cache": "MISS",
       "X-RR-Amtrak-Fallback": added || refreshed ? "transitdocs" : "amtraker",
       "X-RR-Amtrak-Schedules": scheduledTrainCount ? "gtfs:" + scheduledTrainCount : "unavailable-or-existing" }
   });
@@ -2093,6 +2120,21 @@ __name(warmLiveCaches, "warmLiveCaches");
 
 var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-v1";
 var ROSTER_KV_WRITE_EVERY_S = 15 * 60;
+// Scheduled triggers run every two minutes. Keep expensive cache-warming and roster
+// collection work on a five-minute cadence; live request handlers still refresh on demand.
+async function scheduledTaskDue(name, intervalSeconds) {
+  const key = new Request("https://railroadradar.internal/scheduled-task/" + name, { method: "GET" });
+  try {
+    if (await caches.default.match(key)) return false;
+    await caches.default.put(key, new Response("1", {
+      headers: { "Cache-Control": "public, max-age=" + intervalSeconds }
+    }));
+    return true;
+  } catch (_) {
+    // If Cache API is unavailable, prefer running the task over silently dropping it.
+    return true;
+  }
+}
 async function collectRosterHistory(env) {
   if (!env.PUSH_SUBS || !env.MBTA_API_KEY) return;
   const url = new URL(MBTA_BASE + "/vehicles");
@@ -2449,11 +2491,11 @@ var worker_default = {
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
       try {
-        await collectRosterHistory(env);
+        if (await scheduledTaskDue("roster-history", 300)) await collectRosterHistory(env);
       } catch (_) {
       }
       try {
-        await warmLiveCaches(env);
+        if (await scheduledTaskDue("live-cache-warm", 300)) await warmLiveCaches(env);
       } catch (_) {
       }
       try {
