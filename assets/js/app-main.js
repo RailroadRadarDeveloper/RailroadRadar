@@ -13201,12 +13201,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           return L.latLng(st.ease.from.lat + (base.lat - st.ease.from.lat) * f, st.ease.from.lng + (base.lng - st.ease.from.lng) * f);
         }
         function done(st, now) { return !st.ease && (!st.dr || distrust[st.key || st.ag] || now - st.tFix >= st.horizon * 1000); }
+        let motionPaused = false, motionPausedAt = 0;
         function frame(now) {
           raf = 0;
           const map0 = (typeof map !== 'undefined') ? map : null;
-          // Avoid scheduling no-op frames while Leaflet is transforming the map.
-          // Live interpolation resumes as soon as the zoom animation finishes.
-          if (map0 && map0._animatingZoom) return;
+          // setLatLng during a pinch reprojects the train while the route lines are
+          // only CSS-scaled, so the marker walks off the line. The clock shifts on
+          // resume so the train does not jump forward by the time spent zooming.
+          if (motionPaused) return;
           let b = null;
           try { if (map0) b = map0.getBounds().pad(0.2); } catch (_) {}
           const t0 = performance.now();
@@ -13225,8 +13227,29 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           if (active.size) raf = requestAnimationFrame(frame);
         }
         const perf = { frames: 0, ms: 0 };
-        function kick() { if (!raf && active.size && !document.hidden) raf = requestAnimationFrame(frame); }
-        if (map && map.on) map.on('zoomend', kick);
+        function kick() { if (!motionPaused && !raf && active.size && !document.hidden) raf = requestAnimationFrame(frame); }
+        function pauseMotion() {
+          if (motionPaused) return;
+          motionPaused = true;
+          motionPausedAt = performance.now();
+          if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        }
+        function resumeMotion() {
+          if (!motionPaused) { kick(); return; }
+          const dt = performance.now() - motionPausedAt;
+          motionPaused = false;
+          active.forEach(function (m) {
+            const st = m._rrDR;
+            if (!st) return;
+            if (st.tFix) st.tFix += dt;
+            if (st.ease) st.ease.t0 += dt;
+          });
+          kick();
+        }
+        if (map && map.on) {
+          map.on('zoomstart', pauseMotion);
+          map.on('zoomend', resumeMotion);
+        }
         document.addEventListener('visibilitychange', function () { if (!document.hidden) kick(); });
         function record(ag, est, held, real) {
           const s = stats[ag] || (stats[ag] = { est: [], hold: [] });
@@ -13758,24 +13781,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           ctx.fill();
         });
       }
-      // Let Leaflet animate the station canvas with its normal layer transform.
-      // Repainting every station dot on every zoom frame competed with train markers
-      // and route lines; redraw the dots at the final zoom level instead.
-      const StationCanvas = L.Canvas.extend({
-        _drawPoints: function(points) {
-          const b = this._bounds;
-          const ctx = this._ctx;
-          if (!b || !ctx) return;
-          ctx.clearRect(b.min.x, b.min.y, b.max.x - b.min.x, b.max.y - b.min.y);
-          points.forEach(function(p) { drawStationDot(ctx, p); });
-        },
-        _onZoom: function() {
-          const points = [];
-          for (const id in this._layers) points.push(map.latLngToLayerPoint(this._layers[id].getLatLng()));
-          this._drawPoints(points);
-        }
-      });
-      const stationRenderer = new StationCanvas({ pane: 'rrStations', padding: 0.5 });
+      // Station dots use Leaflet's zoom transform, the same one as the route lines.
+      // Redrawing them on each zoom event paints into the pre-zoom canvas, so the
+      // dots slide off the rails until the gesture ends.
+      const stationRenderer = L.canvas({ pane: 'rrStations', padding: 0.5 });
       const StationDot = L.CircleMarker.extend({
         _updatePath: function() {
           const r = this._renderer;
