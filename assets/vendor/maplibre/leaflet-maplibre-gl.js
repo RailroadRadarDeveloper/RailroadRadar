@@ -110,6 +110,8 @@
 		},
 		_initContainer: function() {
 			var container = this._container = L.DomUtil.create("div", "leaflet-gl-layer");
+			// Same origin Leaflet uses for route lines, so a zoom scale stays pinned to the overlay.
+			container.style.transformOrigin = "0 0";
 			this._resizeContainer();
 			var offset = this._map.getSize().multiplyBy(this.options.padding);
 			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
@@ -158,166 +160,151 @@
 			else this._glMap._actualCanvas = this._glMap._canvas;
 			var canvas = this._glMap._actualCanvas;
 			L.DomUtil.addClass(canvas, "leaflet-image-layer");
-			L.DomUtil.addClass(canvas, "leaflet-zoom-animated");
+			// The canvas must not carry leaflet-zoom-animated. That class CSS-transitions
+			// its own transform during a zoom, separately from the route overlay.
 			if (this.options.interactive) L.DomUtil.addClass(canvas, "leaflet-interactive");
 			if (this.options.className) L.DomUtil.addClass(canvas, this.options.className);
+			this._rememberDrawn();
 		},
 		_update: function(e) {
 			if (!this._map) return;
 			this._offset = this._map.containerPointToLayerPoint([0, 0]);
-			if (this._zooming) return;
+			// A zoom gesture is positioning this layer with the overlay transform.
+			// jumpTo here would repaint the basemap at a different origin and the
+			// trains and route lines would slide across it.
+			if (this._zooming || this._settleTimer || this._settling) return;
 			var container = this._container, gl = this._glMap, offset = this._map.getSize().multiplyBy(this.options.padding), topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
 			L.DomUtil.setPosition(container, this._roundPoint(topLeft));
+			if (gl && gl._actualCanvas) L.DomUtil.setTransform(gl._actualCanvas, L.point(0, 0), 1);
 			this._transformGL(gl);
+			this._rememberDrawn();
 		},
 		_transformGL: function(gl) {
+			if (!gl) return;
 			var center = this._map.getCenter();
 			gl.jumpTo({
 				center: [center.lng, center.lat],
 				zoom: this._map.getZoom() - 1
 			});
 		},
-		// Zooming out otherwise shrinks the last frame and the new view paints
-		// its empty background (black, or the dark land color) around it. Keep
-		// the last frame over the whole view until the wider map has real tiles.
-		_zoomScale: function(toZoom, fromZoom) {
-			if (fromZoom == null) return this._map.getZoomScale(toZoom);
-			return this._map.getZoomScale(toZoom, fromZoom);
+		// The view the current canvas pixels were drawn for. The zoom transform
+		// scales that frame the same way Leaflet scales the route SVG.
+		_rememberDrawn: function() {
+			if (!this._map) return;
+			var center = this._map.getCenter();
+			this._drawnCenter = L.latLng(center.lat, center.lng);
+			this._drawnZoom = this._map.getZoom();
 		},
-		_captureHold: function() {
-			if (this._held || !this._map || !this._glMap || !this._glMap._actualCanvas) return;
-			var canvas = this._glMap._actualCanvas;
+		// Leaflet Renderer._updateTransform, applied to this layer's container.
+		// Route lines use that transform during a pinch; markers are reprojected
+		// into the same layer space. Scaling the basemap from its top-left, or
+		// freezing a screenshot, puts the trains and lines on a different path.
+		_applyZoomTransform: function(center, zoom) {
+			if (!this._map || !this._container || this._drawnZoom == null || !this._drawnCenter) return;
+			var map = this._map;
+			var scale = map.getZoomScale(zoom, this._drawnZoom);
+			var viewHalf = map.getSize().multiplyBy(0.5 + (this.options.padding || 0));
+			var drawnCenter = map.project(this._drawnCenter, zoom);
+			var topLeft = viewHalf.multiplyBy(-scale).add(drawnCenter).subtract(map._getNewPixelOrigin(center, zoom));
+			if (this._glMap && this._glMap._actualCanvas) L.DomUtil.setTransform(this._glMap._actualCanvas, L.point(0, 0), 1);
+			L.DomUtil.setTransform(this._container, topLeft, scale);
+		},
+		// Keep the already-aligned frame on screen while the sharp view renders,
+		// so clearing the zoom transform does not flash an empty or shifted map.
+		_captureAlignedHold: function() {
+			this._releaseHold();
+			var canvas = this._glMap && this._glMap._actualCanvas;
+			if (!canvas || !this._map || !canvas.width) return false;
 			var url;
-			try {
-				var copy = this._holdCanvas || (this._holdCanvas = document.createElement("canvas"));
-				var w = Math.max(480, canvas.width >> 1), h = Math.max(1, Math.round(canvas.height * w / canvas.width));
-				copy.width = w; copy.height = h;
-				copy.getContext("2d").drawImage(canvas, 0, 0, w, h);
-				url = copy.toDataURL("image/jpeg", 0.6);
-			} catch (err) { return; }
-			if (!url) return;
+			try { url = canvas.toDataURL("image/jpeg", 0.6); }
+			catch (err) { return false; }
+			if (!url) return false;
+			var pane = this._map.getPane(this.getPaneName()) || this._map.getPane("tilePane");
+			var paneRect = pane.getBoundingClientRect();
+			var rect = canvas.getBoundingClientRect();
 			var img = document.createElement("img");
 			img.className = "rr-zoom-hold";
 			img.alt = "";
 			img.setAttribute("aria-hidden", "true");
 			img.src = url;
-			img.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;z-index:250;pointer-events:none;object-fit:fill;";
-			this._map.getContainer().appendChild(img);
+			img.style.cssText = "position:absolute;pointer-events:none;object-fit:fill;z-index:1;";
+			img.style.left = (rect.left - paneRect.left) + "px";
+			img.style.top = (rect.top - paneRect.top) + "px";
+			img.style.width = rect.width + "px";
+			img.style.height = rect.height + "px";
+			pane.appendChild(img);
 			this._held = img;
-			canvas.style.visibility = "hidden";
-			if (this._container) this._container.style.visibility = "hidden";
-		},
-		_canvasShrunk: function() {
-			var canvas = this._glMap && this._glMap._actualCanvas;
-			if (!canvas) return false;
-			var match = /matrix\(([^,]+)/.exec(getComputedStyle(canvas).transform || "");
-			return !!(match && parseFloat(match[1]) < 0.98);
+			return true;
 		},
 		_releaseHold: function() {
-			if (this._canvasShrunk() && this._map && this._map._animatingZoom) {
-				if (!this._releaseOnEnd) {
-					this._releaseOnEnd = true;
-					this._map.once("zoomend", this._releaseHold, this);
-				}
-				return;
-			}
-			this._releaseOnEnd = false;
-			if (this._glMap && this._glMap._actualCanvas) this._glMap._actualCanvas.style.visibility = "";
-			if (this._container) this._container.style.visibility = "";
 			if (this._held && this._held.parentNode) this._held.parentNode.removeChild(this._held);
 			this._held = null;
-			this._wideWatch = false;
 		},
-		_frameHasMap: function() {
-			var canvas = this._glMap && this._glMap._actualCanvas;
-			if (!canvas || !canvas.width) return false;
-			try {
-				var probe = this._probe || (this._probe = document.createElement("canvas"));
-				probe.width = 48; probe.height = 48;
-				var ctx = probe.getContext("2d", { willReadFrequently: true });
-				ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, 48, 48);
-				var data = ctx.getImageData(0, 0, 48, 48).data;
-				var blank = 0, n = 0;
-				for (var i = 0; i < data.length; i += 16) {
-					var r = data[i], g = data[i + 1], b = data[i + 2];
-					n++;
-					var land = Math.abs(r - 244) < 10 && Math.abs(g - 238) < 10 && Math.abs(b - 225) < 10;
-					var night = Math.abs(r - 18) < 8 && Math.abs(g - 24) < 8 && Math.abs(b - 38) < 8;
-					if (land || night || (r < 8 && g < 8 && b < 8)) blank++;
-				}
-				return n > 0 && blank / n < 0.7;
-			} catch (err) { return true; }
-		},
-		_watchWideFrame: function() {
-			if (this._wideWatch || !this._glMap) return;
-			this._wideWatch = true;
-			var self = this, tries = 0;
-			var check = function() {
-				if (!self._held) { self._wideWatch = false; return; }
-				tries++;
-				if (self._frameHasMap() || tries > 24) { self._releaseHold(); return; }
-				if (self._glMap) self._glMap.once("render", check);
-			};
-			Promise.resolve().then(function() {
-				if (self._glMap) self._glMap.once("render", check);
-			});
-		},
-		_coverZoomOut: function() {
-			if (!this._glMap || !this._glMap._actualCanvas) return;
-			L.DomUtil.setTransform(this._glMap._actualCanvas, null, 1);
-			this._captureHold();
-			if (!this._zoomOutArmed) {
-				this._zoomOutArmed = true;
-				this._zooming = false;
-			}
-			this._throttledUpdate();
-			this._zooming = true;
-			this._watchWideFrame();
-		},
-		_pinchZoom: function(e) {
+		_pinchZoom: function() {
 			if (!this._glMap || !this._map || this._map._animatingZoom) return;
-			var origin = this._pinchZoom0 != null ? this._pinchZoom0 : this._map.getZoom();
-			var scale = this._zoomScale(this._map.getZoom(), origin);
-			if (!(scale > 1)) { this._coverZoomOut(); return; }
-			var offset = this._map.getSize().multiplyBy(this.options.padding);
-			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
-			L.DomUtil.setPosition(this._container, this._roundPoint(topLeft));
-			L.DomUtil.setTransform(this._glMap._actualCanvas, null, scale);
+			this._applyZoomTransform(this._map.getCenter(), this._map.getZoom());
 		},
 		_animateZoom: function(e) {
-			var scale = this._zoomScale(e.zoom);
-			if (!(scale > 1)) { this._coverZoomOut(); return; }
-			var padding = this._map.getSize().multiplyBy(this.options.padding * scale);
-			var viewHalf = this.getSize()._divideBy(2);
-			var topLeft = this._map.project(e.center, e.zoom)._subtract(viewHalf)._add(this._map._getMapPanePos().add(padding))._round();
-			var offset = this._map.project(this._map.getBounds().getNorthWest(), e.zoom)._subtract(topLeft);
-			L.DomUtil.setTransform(this._glMap._actualCanvas, offset.subtract(this._offset), scale);
+			if (!e) return;
+			this._applyZoomTransform(e.center, e.zoom);
 		},
-		_zoomStart: function(e) {
-			this._zooming = true;
+		_zoomStart: function() {
+			clearTimeout(this._settleTimer);
+			this._settleTimer = null;
 			this._zoomSerial = (this._zoomSerial || 0) + 1;
-			if (this._pinchZoom0 == null) this._pinchZoom0 = this._map.getZoom();
+			if (this._settling) {
+				this._settling = false;
+				if (this._glMap && this._glMap._actualCanvas) this._glMap._actualCanvas.style.visibility = "";
+				this._releaseHold();
+			}
+			if (this._drawnZoom == null) this._rememberDrawn();
+			this._zooming = true;
 		},
 		_zoomEnd: function() {
 			if (!this._map || !this._glMap) return;
 			if (this._zoomSerial != null && this._endSerial === this._zoomSerial) return;
 			this._endSerial = this._zoomSerial;
 			this._zooming = false;
-			this._pinchZoom0 = null;
-			this._zoomOutArmed = false;
-			this._wideWatch = false;
-			var canvas = this._glMap._actualCanvas;
-			var gl = this._glMap;
-			// Leave the scaled frame in place until the new view is drawn.
-			// Clearing the transform first shows the empty canvas for a frame.
 			var self = this;
+			var serial = this._zoomSerial;
+			clearTimeout(this._settleTimer);
+			// Batch a trackpad flurry into one redraw. The CSS transform keeps the
+			// current frame glued to the overlays until then.
+			this._settleTimer = setTimeout(function() {
+				self._settleTimer = null;
+				if (!self._map || self._zooming || self._zoomSerial !== serial) return;
+				self._settleZoom();
+			}, 80);
+		},
+		_settleZoom: function() {
+			if (!this._map || !this._glMap || this._zooming || this._settling) return;
+			var center = this._map.getCenter();
+			var same = this._drawnCenter && this._drawnZoom != null && Math.abs(this._map.getZoom() - this._drawnZoom) < 1e-6 && Math.abs(center.lat - this._drawnCenter.lat) < 1e-8 && Math.abs(center.lng - this._drawnCenter.lng) < 1e-8;
+			if (same) {
+				this._rememberDrawn();
+				return;
+			}
+			this._settling = true;
+			var canvas = this._glMap._actualCanvas;
+			this._captureAlignedHold();
+			if (canvas) canvas.style.visibility = "hidden";
+			if (canvas) L.DomUtil.setTransform(canvas, L.point(0, 0), 1);
+			var offset = this._map.getSize().multiplyBy(this.options.padding || 0);
+			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
+			L.DomUtil.setPosition(this._container, this._roundPoint(topLeft));
+			var self = this;
+			var done = false;
 			var finish = function() {
-				if (canvas) L.DomUtil.setTransform(canvas, null, 1);
-				if (!self._held || self._frameHasMap()) self._releaseHold();
+				if (done || !self._map) return;
+				done = true;
+				self._settling = false;
+				if (canvas) canvas.style.visibility = "";
+				self._releaseHold();
+				self._rememberDrawn();
 			};
-			gl.once('render', finish);
-			setTimeout(function() { self._releaseHold(); }, 1200);
-			this._update();
+			this._glMap.once("render", finish);
+			setTimeout(finish, 800);
+			this._transformGL(this._glMap);
 		},
 		_transitionEnd: function(e) {
 			L.Util.requestAnimFrame(function() {
