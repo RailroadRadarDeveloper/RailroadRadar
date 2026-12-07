@@ -117,7 +117,7 @@
   }
 
   function reportMs(rep) {
-    var t = rep && (rep.updatedAt || rep.createdAt);
+    var t = rep && (rep.createdAt || rep.updatedAt);
     if (t == null) return 0;
     if (typeof t === 'number') return t < 1e12 ? t * 1000 : t;
     if (typeof t.toMillis === 'function') return t.toMillis();
