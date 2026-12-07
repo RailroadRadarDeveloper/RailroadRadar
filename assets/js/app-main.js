@@ -9776,6 +9776,83 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (label && label !== id && known(label)) return label;
         return id;
       }
+      function rrMbtaSameId(a, b) {
+        const x = String(a || '').trim();
+        const y = String(b || '').trim();
+        if (!x || !y) return false;
+        if (x === y) return true;
+        if (/^\d+$/.test(x) && /^\d+$/.test(y)) return String(parseInt(x, 10)) === String(parseInt(y, 10));
+        return false;
+      }
+      function rrMbtaIdIsLoco(id) {
+        const n = String(id || '').trim();
+        if (!n) return false;
+        try {
+          if (typeof rrMbtaLocoByNumber === 'function' && rrMbtaLocoByNumber(n)) return true;
+        } catch (_) {}
+        return !!rosterEntry('mbta', n);
+      }
+      // A cab pairing names a locomotive and a car that is not one (the cab). Two locomotives are not a cab pairing.
+      function rrMbtaReportIsCabPairing(rep) {
+        if (!rep) return false;
+        const ids = [];
+        function add(id) {
+          id = String(id || '').trim();
+          if (!id || ids.some(function (x) { return rrMbtaSameId(x, id); })) return;
+          ids.push(id);
+        }
+        normalizeReportLocomotives(rep).forEach(function (L) { add(L.locomotiveId); });
+        add(rep.vehicleId);
+        if (ids.length < 2) return false;
+        let loco = false, other = false;
+        ids.forEach(function (id) { if (rrMbtaIdIsLoco(id)) loco = true; else other = true; });
+        return loco && other;
+      }
+      // A report that lists the locomotive alone, not a cab beside it.
+      function rrMbtaLocoSelfId(rep) {
+        if (!rep || rrMbtaReportIsCabPairing(rep)) return '';
+        const units = normalizeReportLocomotives(rep);
+        const locoUnits = units.filter(function (L) { return rrMbtaIdIsLoco(L.locomotiveId); });
+        if (units.length === 1 && locoUnits.length === 1) return String(locoUnits[0].locomotiveId).trim();
+        const vid = String(rep.vehicleId || '').trim();
+        if (!units.length && rrMbtaIdIsLoco(vid)) return vid;
+        return '';
+      }
+      // Live MBTA vehicle id or label, when that number is a locomotive on the roster.
+      function rrMbtaReportingLoco(vehicleId) {
+        const id = String(vehicleId || '').trim();
+        if (!id) return '';
+        let label = '';
+        try {
+          const info = (typeof trainInfo !== 'undefined' && trainInfo) ? trainInfo[id] : null;
+          label = info && info.label ? String(info.label).trim() : '';
+        } catch (_) {}
+        if (rrMbtaIdIsLoco(id)) return id;
+        if (label && rrMbtaIdIsLoco(label)) return label;
+        return '';
+      }
+      // Current equipment for one MBTA train. A locomotive that is reporting as itself
+      // (the live vehicle, or a newer report that lists only that locomotive) replaces
+      // an earlier cab-car pairing. The older report stays in the loaded history.
+      function rrMbtaDisplayReport(vehicleId, trainNumber) {
+        const bag = (activeTrainNumberReports && activeTrainNumberReports.mbta) || {};
+        const vid = String(vehicleId || '').trim();
+        const tn = String(trainNumber || '').trim();
+        const tnAlt = tn.replace(/^0+/, '') || tn;
+        const byVid = vid ? (bag[vid] || null) : null;
+        const byTn = tn ? (bag['tn:' + tn] || (tnAlt !== tn ? bag['tn:' + tnAlt] : null) || null) : null;
+        let rep = byVid || byTn || null;
+        const selfTn = byTn ? rrMbtaLocoSelfId(byTn) : '';
+        if (selfTn && byVid && byVid !== byTn && rrMbtaReportIsCabPairing(byVid) && reportTimeMs(byTn) >= reportTimeMs(byVid)) {
+          rep = byTn;
+        }
+        const feedLoco = rrMbtaReportingLoco(vid);
+        if (feedLoco && rep && rrMbtaReportIsCabPairing(rep)) {
+          if (selfTn && rrMbtaSameId(selfTn, feedLoco) && reportTimeMs(byTn) >= reportTimeMs(rep)) rep = byTn;
+          else rep = null;
+        }
+        return rep;
+      }
       let trainReports = [];
       let allTrainReports = [];
       let trainReportsBaseRows = [];
@@ -9921,10 +9998,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const tn = String(trainNumber || '').trim();
         const tnAlt = tn.replace(/^0+/, '') || tn;
         if (a === 'mbta') {
-          let mbtaRep = (vid && activeTrainNumberReports.mbta && activeTrainNumberReports.mbta[vid]) || null;
-          if (!mbtaRep && tn && activeTrainNumberReports.mbta) {
-            mbtaRep = activeTrainNumberReports.mbta['tn:' + tn] || activeTrainNumberReports.mbta['tn:' + tnAlt] || null;
-          }
+          const mbtaRep = rrMbtaDisplayReport(vid, tn);
           if (mbtaRep) {
             const rep = mbtaRep;
             const locos = normalizeReportLocomotives(rep);
@@ -10464,11 +10538,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         let rep = null;
         if (!trainReportsLoadFailed) {
           if (a === 'mbta') {
-            rep = (vid && activeTrainNumberReports.mbta && activeTrainNumberReports.mbta[vid]) || null;
-            if (!rep && trainNumber && activeTrainNumberReports.mbta) {
-              const tnAlt = trainNumber.replace(/^0+/, '') || trainNumber;
-              rep = activeTrainNumberReports.mbta['tn:' + trainNumber] || activeTrainNumberReports.mbta['tn:' + tnAlt] || null;
-            }
+            rep = rrMbtaDisplayReport(vid, trainNumber);
           } else if (opts.report) {
             rep = opts.report;
           } else if (opts.special && opts.special.fromReport && opts.special.report) {
@@ -10588,7 +10658,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const tn = String(trainNumber || '').trim();
           let rep = null;
           if (a === 'mbta') {
-            rep = (vid && activeTrainNumberReports.mbta && activeTrainNumberReports.mbta[vid]) || null;
+            rep = rrMbtaDisplayReport(vid, tn);
           } else if (tn && activeTrainNumberReports[a]) {
             const tnAlt = tn.replace(/^0+/, '') || tn;
             rep = activeTrainNumberReports[a][tn] || activeTrainNumberReports[a][tnAlt] || null;
@@ -17998,7 +18068,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           ? `<span class="cape-badge">CapeFLYER</span>` 
           : '';
         const mbtaSpecial = getSpecialForVehicle('mbta', vid, extractTrainNumber(tid) || null);
-        const mbtaPairingBlock = buildLocoReportPairingBlockHtml('mbta', { vehicleId: vid });
+        const mbtaPairingBlock = buildLocoReportPairingBlockHtml('mbta', { vehicleId: vid, trainNumber: (typeof extractTrainNumber === 'function' && extractTrainNumber(tid)) || '' });
         const refreshBtn = `<button class="popup-action-btn refresh-btn" data-tid="${escapeHtmlLite(tid)}" data-vid="${escapeHtmlLite(vid)}" onclick="refreshTrainStops(this.dataset.tid, this.dataset.vid)">Refresh</button>`;
         const shareBtn = rrShareTrainBtnHtml('mbta', vid, extractTrainNumber(tid) || tid);
         const logTripBtn = rrLogTripBtnHtml('mbta', vid, extractTrainNumber(tid) || tid);
