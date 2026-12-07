@@ -142,19 +142,58 @@
     return LINES[r] || r.replace(/^CR-/, '') + (r ? ' Line' : '');
   }
 
-  function rosterTrip(trips, vehicleId, train) {
-    var out = { line: '', dest: '' };
-    if (!trips || !trips.vehicles || !vehicleId || !train) return out;
+  function easternDay(ms) {
+    if (!ms) return '';
+    try {
+      var parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(new Date(ms));
+      var values = {};
+      parts.forEach(function (p) { values[p.type] = p.value; });
+      return values.year + '-' + values.month + '-' + values.day;
+    } catch (_) { return ''; }
+  }
+
+  function fmtTripTime(ms) {
+    if (!ms) return '';
+    try { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); }
+    catch (_) { return ''; }
+  }
+
+  function rosterTrip(trips, vehicleId, train, when) {
+    var out = { line: '', dest: '', train: '', firstSeen: 0, lastSeen: 0 };
+    if (!trips || !trips.vehicles || !vehicleId) return out;
     var v = trips.vehicles[vehicleId];
     if (!v) return out;
-    var want = String(train).replace(/^0+/, '');
+    var day = easternDay(when);
+    var want = String(train || '').replace(/^0+/, '');
+    var candidates = [];
     Object.keys(v.days || {}).forEach(function (d) {
+      if (day && d !== day) return;
       (v.days[d] || []).forEach(function (x) {
-        if (String(x.train || '').replace(/^0+/, '') !== want) return;
-        if (x.route) out.line = lineLabel(x.route);
-        if (x.headsign) out.dest = String(x.headsign).trim();
+        if (want && String(x.train || '').replace(/^0+/, '') !== want) return;
+        candidates.push(x);
       });
     });
+    if (!candidates.length && day) return out;
+    if (!candidates.length && want) {
+      Object.keys(v.days || {}).forEach(function (d) {
+        (v.days[d] || []).forEach(function (x) {
+          if (String(x.train || '').replace(/^0+/, '') === want) candidates.push(x);
+        });
+      });
+    }
+    if (!candidates.length) return out;
+    candidates.sort(function (a, b) {
+      var at = Number(a.firstSeen || a.lastSeen || 0), bt = Number(b.firstSeen || b.lastSeen || 0);
+      return Math.abs(at - (when || 0)) - Math.abs(bt - (when || 0));
+    });
+    var found = candidates[0];
+    out.line = lineLabel(found.route);
+    out.dest = String(found.headsign || '').trim();
+    out.train = String(found.train || '').trim();
+    out.firstSeen = Number(found.firstSeen || 0);
+    out.lastSeen = Number(found.lastSeen || 0);
     return out;
   }
 
@@ -324,7 +363,8 @@
     } else {
       var rep = status.report;
       var train = String(rep.trainNumber || '').trim();
-      var line = lineFromTrips(trips, String(rep.vehicleId || '').trim(), train);
+      var tripInfo = rosterTrip(trips, String(rep.vehicleId || '').trim(), train, reportMs(rep));
+      var line = tripInfo.line;
       var service = line || (train ? ('Train ' + train) : 'Reported service');
       var bits = [service];
       if (line && train) bits.push('Train ' + train);
@@ -351,7 +391,7 @@
     var order = [];
     reports.forEach(function (rep) {
       var train = String(rep.trainNumber || '').trim();
-      var line = lineFromTrips(trips, String(rep.vehicleId || '').trim(), train);
+      var line = rosterTrip(trips, String(rep.vehicleId || '').trim(), train, reportMs(rep)).line;
       var key = line || (train ? ('Train ' + train) : 'Reported service');
       if (!groups[key]) {
         groups[key] = { name: key, count: 0, last: 0 };
@@ -554,22 +594,24 @@
     var html = '<ul class="unit-trip-list">' + rows.slice(0, shown).map(function (rep) {
       var train = String(rep.trainNumber || '').trim();
       var vehicle = String(rep.vehicleId || '').trim();
-      var trip = rosterTrip(trips, vehicle, train);
+      var trip = rosterTrip(trips, vehicle, train, reportMs(rep));
       var when = String(rep.serviceDate || '').trim() || fmtDay(reportMs(rep));
       var others = reportUnits(rep).filter(function (u) { return !sameId(u.id, id); });
       var equip = others.map(function (u) {
         var label = u.id + (u.unitName && u.unitName !== u.id ? (' · ' + u.unitName) : '');
         return link(agency, u.id, knownLoco(agency, u.id, u) ? label : ('Cab ' + label));
       }).join(', ');
+      var displayTrain = train || trip.train;
       var bits = [];
       if (trip.line) bits.push(trip.line);
-      if (train) bits.push('Train ' + train);
+      if (displayTrain) bits.push('Train ' + displayTrain);
       if (trip.dest) bits.push('to ' + trip.dest);
+      var seen = trip.firstSeen ? (fmtTripTime(trip.firstSeen) + (trip.lastSeen && trip.lastSeen !== trip.firstSeen ? '–' + fmtTripTime(trip.lastSeen) : '')) : '';
       return '<li class="unit-trip">' +
-        '<div class="unit-trip-top"><strong>' + esc(when) + '</strong></div>' +
-        (bits.length ? ('<div class="unit-trip-main">' + esc(bits.join(' · ')) + '</div>') : '') +
-        (equip ? ('<div class="unit-trip-equip">' + equip + '</div>') : '') +
-        '<div class="unit-meta">' + esc(reporterName(rep)) + '</div>' +
+        '<div class="unit-trip-top"><strong>' + esc(when) + '</strong>' + (seen ? '<span class="unit-trip-time">' + esc(seen) + '</span>' : '') + '</div>' +
+        (bits.length ? ('<div class="unit-trip-main">' + esc(bits.join(' · ')) + '</div>') : '<div class="unit-trip-main unit-trip-unavailable">Service details unavailable for this date</div>') +
+        (equip ? ('<div class="unit-trip-equip">Consist: ' + equip + '</div>') : '') +
+        '<div class="unit-meta">Reported by ' + esc(reporterName(rep)) + '</div>' +
         '</li>';
     }).join('') + '</ul>';
     if (rows.length > shown) html += '<button type="button" class="unit-more" id="unit-trips-more">Load More</button>';
