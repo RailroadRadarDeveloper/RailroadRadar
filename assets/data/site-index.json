@@ -114,10 +114,10 @@
       "rel": ["sign-in", "terms", "recent-reports"]
     },
     {
-      "id": "recent-reports", "title": "Recent Reports", "label": "Recent Reports", "url": "/specials/", "click": "btn-specials-header", "src": ["map/index.html", "index.html", "sitemap/index.html"],
-      "k": ["recent reports", "specials", "specials and reports", "active specials", "upcoming pairings", "reports"],
+      "id": "recent-reports", "title": "Recent Reports", "label": "Recent Reports", "url": "/reports/", "click": "btn-specials-header", "src": ["map/index.html", "index.html", "sitemap/index.html"],
+      "k": ["recent reports", "specials", "special interest", "specials and reports", "active specials", "upcoming pairings", "reports"],
       "s": [
-        { "t": "Recent locomotive reports, active specials, and upcoming pairings." }
+        { "t": "Recent locomotive reports, Special Interest, and upcoming pairings." }
       ],
       "rel": ["live-map", "report-train"]
     },

@@ -125,9 +125,10 @@
   <script>
   (function () {
     var path = (location.pathname || '/').replace(/\/index\.html$/i, '').replace(/\/+$/, '') || '/';
-    if (path !== '/specials' && path !== '/recent-reports') return;
-    var title = 'Recent Reports | RailroadRadar';
-    var desc = 'Recent locomotive reports, active specials, and upcoming pairings.';
+    if (path === '/reports') document.documentElement.classList.add('rr-reports-page');
+    if (path !== '/specials' && path !== '/recent-reports' && path !== '/reports') return;
+    var title = path === '/specials' ? 'Special Interest | RailroadRadar' : 'Recent Reports | RailroadRadar';
+    var desc = 'Recent locomotive reports, Special Interest, and upcoming pairings.';
     var url = 'https://railroadradar.com' + path + '/';
     document.title = title;
     var d = document.querySelector('meta[name="description"]');
@@ -166,7 +167,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="/assets/css/app.css?v=5d1aa2a086">
+  <link rel="stylesheet" href="/assets/css/app.css?v=84be9ee99a">
   <!-- Load fonts and feature-panel styles without blocking the map's first paint. -->
   <link rel="stylesheet" href="/assets/fonts/roboto.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e" media="print" onload="this.media='all'">
@@ -265,6 +266,7 @@
       <a href="/mytrips/" data-nav="mytrips">MyTrips</a>
       <a href="/favorites/" data-nav="favorites">Favorites</a>
       <a href="/roster/" data-nav="roster">Roster</a>
+      <a href="/reports/" data-nav="reports">Reports</a>
       <a href="/press/" data-nav="press">Press</a>
       <a href="/survey/" data-nav="survey">Survey</a>
     </nav>
@@ -292,11 +294,12 @@
             <a class="header-auth-btn" href="/mytrips/">MyTrips</a>
             <a class="header-auth-btn" href="/favorites/">Favorites</a>
             <a class="header-auth-btn" href="/roster/">Roster</a>
+            <a class="header-auth-btn" href="/reports/">Reports</a>
             <a class="header-auth-btn" href="/press/">Press</a>
             <a class="header-auth-btn" href="/survey/">Survey</a>
           </div>
           <button type="button" class="header-auth-btn" id="btn-report-train-menu">Report a train</button>
-          <a class="header-auth-btn" id="btn-specials-header" href="/specials/">Recent Reports</a>
+          <a class="header-auth-btn" id="btn-specials-header" href="/reports/">Recent Reports</a>
           <button type="button" class="header-auth-btn header-leaderboard-btn" id="btn-leaderboard-header" title="Weekly Leaderboard" aria-label="Weekly Leaderboard">
             <span class="header-leaderboard-icon"><img src="/assets/icons/leaderboard-bars.png" alt="" width="18" height="18"></span>
             <span class="header-leaderboard-label">Weekly Leaderboard</span>
@@ -445,7 +448,7 @@
       <div class="rr-set-card rr-set-tools">
         <h3>Reports &amp; Data</h3>
         <button type="button" id="btn-report-train-panel" class="cabcar-report-btn">Report a Train</button>
-        <a id="btn-specials-panel" class="cabcar-report-btn rr-set-btn-secondary" href="/specials/">Recent Reports</a>
+        <a id="btn-specials-panel" class="cabcar-report-btn rr-set-btn-secondary" href="/reports/">Recent Reports</a>
         <button type="button" id="btn-leaderboard-panel" class="cabcar-report-btn rr-set-btn-secondary"><img src="/assets/icons/leaderboard-bars.png" alt="" width="18" height="18">Weekly Leaderboard</button>
         <button id="refresh-button" class="refresh-button rr-set-btn-secondary">Refresh Data</button>
         <div id="last-updated" class="last-updated">Last updated: Never</div>
@@ -485,7 +488,7 @@
         <div class="rr-set-subgroup">
           <div class="notify-subhead">Locomotives</div>
           <select id="notify-train-select" aria-label="Add a special unit">
-            <option value="">Specials — pick one to add</option>
+            <option value="">Special Interest — Pick One to Add</option>
           </select>
           <p class="rr-modal-hint rr-set-or">Or type any locomotive number:</p>
           <div class="notify-loco-add">
@@ -494,7 +497,7 @@
             <button type="button" id="notify-loco-add" class="notify-add-btn">Add</button>
           </div>
           <div class="notify-train-chips" id="notify-train-chips"></div>
-          <p class="rr-modal-hint" id="notify-train-hint">No locos picked means every special on the railroads above. Pick a special, or type any number.</p>
+          <p class="rr-modal-hint" id="notify-train-hint">No locos picked means every Special Interest unit on the railroads above. Pick a Special Interest unit, or type any number.</p>
           <div class="notify-save-row">
             <button type="button" id="notify-save" class="cabcar-report-btn">Save</button>
             <button type="button" id="notify-confirm" class="notify-confirm-btn" disabled>Confirm</button>
@@ -906,11 +909,12 @@
     <div class="rr-modal rr-lightbox" role="dialog" aria-modal="true" aria-labelledby="specials-board-title">
       <div class="rr-modal-header">
         <span id="specials-board-title">Recent Reports</span>
+        <a class="rr-board-see-all" href="/reports/">See All</a>
         <button type="button" class="rr-modal-close" id="specials-board-close" aria-label="Close">×</button>
       </div>
       <div class="rr-lightbox-body">
         <div class="rr-admin-tabs" role="tablist">
-          <button type="button" class="rr-admin-tab active" data-board-tab="specials" id="board-tab-specials">Active Specials</button>
+          <button type="button" class="rr-admin-tab active" data-board-tab="specials" id="board-tab-specials">Special Interest</button>
           <button type="button" class="rr-admin-tab" data-board-tab="reports" id="board-tab-reports">Recent Reports</button>
           <button type="button" class="rr-admin-tab" data-board-tab="upcoming" id="board-tab-upcoming">Upcoming</button>
         </div>
@@ -926,14 +930,14 @@
               <option value="ctrail">CTrail</option>
               <option value="marc">MARC</option>
             </select>
-            <select id="board-specials-sort" aria-label="Sort Active Specials">
+            <select id="board-specials-sort" aria-label="Sort Special Interest">
               <option value="railroad">Sort by Railroad</option>
               <option value="newest">Newest First</option>
               <option value="loco">Locomotive</option>
             </select>
           </div>
           <div class="rr-board-list" id="board-specials-list"></div>
-          <p class="rr-board-empty" id="board-specials-empty" hidden>No active specials right now.</p>
+          <p class="rr-board-empty" id="board-specials-empty" hidden>No Special Interest right now.</p>
         </div>
         <div class="rr-admin-pane" id="board-pane-reports" data-board-pane="reports">
           <div class="rr-board-toolbar">
@@ -1063,7 +1067,7 @@
       <span style="color:#4a6fa5;">|</span>
       <a href="/policies/terms-of-use/" target="_blank">Terms of Use</a>
       <a href="/press/">Press</a>
-      <a href="/specials/">Recent Reports</a>
+      <a href="/reports/">Recent Reports</a>
       <a href="/survey/">Survey</a>
       <a href="/policies/privacy/" target="_blank">Privacy Policy</a>
       <button type="button" class="footer-link" id="footer-cookie-settings">Cookie Settings</button>
@@ -1127,7 +1131,7 @@
   <script src="/assets/js/free-light-map.js?v=8a0134d160"></script>
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
   <script src="/assets/js/rr-osm-railway.js?v=fda7153294"></script>
-  <script src="/assets/js/app-main.js?v=69b762e49a"></script>
+  <script src="/assets/js/app-main.js?v=bc02a79090"></script>
   <script src="/assets/js/rr-wrapped.js?v=7c104f999e"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>
   <script src="/assets/js/live-popup-report-prefill.js?v=1"></script>
@@ -1171,7 +1175,7 @@
 <script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
 <script src="/assets/js/app-go-live.js?v=fefd91785b"></script>
 <!-- First-visit tutorial temporarily disabled. -->
-<script src="/assets/js/site-nav.js?v=holiday20261128fix1" defer></script>
+<script src="/assets/js/site-nav.js?v=c1c2d553ea" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 </body>
 </html>

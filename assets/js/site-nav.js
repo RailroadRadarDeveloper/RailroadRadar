@@ -28,6 +28,7 @@
     { id: 'timetables', href: '/timetables/', label: 'Timetables' },
     { id: 'mytrips', href: '/mytrips/', label: 'MyTrips' },
     { id: 'roster', href: '/roster/', label: 'Roster' },
+    { id: 'reports', href: '/reports/', label: 'Reports' },
     { id: 'press', href: '/press/', label: 'Press' },
     { id: 'survey', href: '/survey/', label: 'Survey' }
   ];
@@ -36,6 +37,7 @@
     if (path.indexOf('/mytrips') === 0 || document.documentElement.classList.contains('rr-mytrips-page')) return 'mytrips';
     if (path.indexOf('/favorites') === 0) return 'favorites';
     if (path.indexOf('/roster') === 0) return 'roster';
+    if (path.indexOf('/reports') === 0) return 'reports';
     if (path.indexOf('/press') === 0) return 'press';
     if (path.indexOf('/survey') === 0) return 'survey';
     if (path.indexOf('/timetables') === 0) return 'timetables';
