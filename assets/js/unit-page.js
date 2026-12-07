@@ -786,6 +786,7 @@
   root.rrUnitPageHref = unitHref;
   root.rrReportUnitIds = reportUnits;
   root.rrUnitPairingDecision = currentStatus;
+  root.rrUnitRosterTrip = rosterTrip;
   root.rrUnitLiveMatch = liveMatch;
   root.rrMountUnitRoster = mountUnit;
   root.rrOpenRosterEdit = openRosterEdit;
