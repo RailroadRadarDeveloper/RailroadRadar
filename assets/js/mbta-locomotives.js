@@ -22,6 +22,7 @@
   var byKey = Object.create(null);
   var list = [];
   var equipIndex = Object.create(null);
+  var rosterRemoved = Object.create(null);
 
   function canonEquipId(raw) {
     var s = String(raw == null ? '' : raw).trim();
@@ -44,10 +45,11 @@
     return a.replace(/[^a-z]/g, '').slice(0, 16);
   }
 
-  function rememberEquip(agency, number, extra) {
+    function rememberEquip(agency, number, extra) {
     agency = equipAgency(agency);
     var id = canonEquipId(number);
     if (!agency || !id) return;
+    if (rosterRemoved[agency + '|' + id] && !(extra && extra._override)) return;
     var prev = equipIndex[agency + '|' + id] || {};
     extra = extra || {};
     function pick(next, old) {
@@ -164,6 +166,9 @@
     return scored.slice(0, cap).map(function (s) { return s.row; });
   }
 
+  root.rrRosterRemoved = function (agency, raw) {
+    return !!rosterRemoved[equipAgency(agency) + '|' + canonEquipId(raw)];
+  };
   root.rrEquipmentLocoLookup = function (agency, raw) {
     var a = equipAgency(agency);
     var id = canonEquipId(raw);
@@ -221,10 +226,33 @@
           return null;
         });
       }
+      function applyRosterOverride(d) {
+        d = d || {};
+        var agency = equipAgency(d.agency || d.railroad || '');
+        var number = String(d.unitId || d.id || d.number || '').trim();
+        var id = canonEquipId(number);
+        if (!agency || !id) return;
+        var key = agency + '|' + id;
+        if (d.action === 'remove' || d.active === false) {
+          rosterRemoved[key] = true;
+          delete equipIndex[key];
+          return;
+        }
+        delete rosterRemoved[key];
+        rememberEquip(agency, number, {
+          type: d.type || d.locoType,
+          paint: d.paint,
+          name: d.name || d.paint,
+          iconUrl: d.iconUrl,
+          notes: d.notes,
+          _override: true
+        });
+      }
       return Promise.all([
         readCollection('locomotiveRoster'),
         readCollection('specialUnits'),
-        readCollection('equipmentRoster')
+        readCollection('equipmentRoster'),
+        readCollection('rosterOverrides')
       ]).then(function (snaps) {
         var merged = Object.create(null);
         list.forEach(function (row) { merged[String(row.number).toUpperCase()] = row; });
@@ -282,6 +310,7 @@
           });
         });
         indexRoster(Object.keys(merged).map(function (key) { return merged[key]; }));
+        if (snaps[3]) snaps[3].forEach(function (doc) { applyRosterOverride(doc.data() || {}); });
         return list;
       }).catch(function (err) {
         console.warn('[mbta locomotives] Firestore roster overlay unavailable; using built-in roster', err);

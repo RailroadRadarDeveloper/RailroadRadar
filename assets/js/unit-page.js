@@ -171,6 +171,9 @@
   }
 
   function identity(agency, id) {
+    if (typeof root.rrRosterRemoved === 'function' && root.rrRosterRemoved(agency, id)) {
+      return { id: canonId(id), type: '', paint: '', icon: '', rostered: false, removed: true };
+    }
     var equip = typeof root.rrEquipmentLocoLookup === 'function' ? root.rrEquipmentLocoLookup(agency, id) : null;
     var mbta = agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' ? root.rrMbtaLocoByNumber(id) : null;
     var amtrak = agency === 'amtrak' && typeof root.rrAmtrakLocoByNumber === 'function' ? root.rrAmtrakLocoByNumber(id) : null;
@@ -386,7 +389,9 @@
           '<p class="unit-crumb"><a href="/roster/">Roster</a></p>' +
           '<div class="unit-hero-row">' + icon +
             '<div><h1 id="unit-title">' + esc(title) + '</h1>' +
-            '<p class="roster-lead">' + esc(who.type ? (who.type + ' locomotive') : 'Locomotive') + '</p></div>' +
+            '<p class="roster-lead">' + esc(who.removed ? 'Removed from the roster' : (who.type ? (who.type + ' locomotive') : 'Locomotive')) + '</p>' +
+            '<button type="button" class="rr-suggest unit-suggest" id="unit-suggest">Suggest Edit</button>' +
+            '<p id="unit-request-status" class="unit-quiet"></p></div>' +
           '</div>' +
         '</div>' +
       '</section>' +
@@ -410,6 +415,128 @@
     }
     startUnitLive(mount, agency, id, status);
     paintPreviousTrips(mount, agency, id, reports, trips);
+    var suggest = mount.querySelector('#unit-suggest');
+    if (suggest) suggest.addEventListener('click', function () { openRosterEdit({ agency: agency, unitId: id }); });
+    if (root.__rrEditorProfile) showOwnRequests(agency, id);
+  }
+
+  var ROSTER_ICONS = [
+    '', '/assets/hsp46.png', '/assets/f40ph.png', '/assets/gp40mc.png', '/assets/amtrak.png',
+    '/assets/amtrak-acs64.png', '/assets/njt-alp.png', '/assets/mbta-1030.png', '/assets/mbta-1776.png', '/assets/mbta-massdot.png'
+  ];
+
+  function currentRosterSnapshot(agency, unitId) {
+    var row = typeof root.rrEquipmentLocoLookup === 'function' ? root.rrEquipmentLocoLookup(agency, unitId) : null;
+    var mbta = agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' ? root.rrMbtaLocoByNumber(unitId) : null;
+    return {
+      name: (row && (row.name || row.paint)) || (mbta && mbta.paint) || '',
+      type: (row && row.type) || (mbta && mbta.type) || '',
+      iconUrl: (row && row.iconUrl) || ''
+    };
+  }
+
+  function ensureRosterEditForm() {
+    if (document.getElementById('rr-roster-edit')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'rr-roster-edit';
+    wrap.hidden = true;
+    wrap.innerHTML =
+      '<div class="rr-edit-card" role="dialog" aria-modal="true" aria-labelledby="rr-edit-title">' +
+      '<h2 id="rr-edit-title">Suggest Edit</h2>' +
+      '<p id="rr-edit-unit" class="unit-quiet"></p>' +
+      '<label>Change<select id="rr-edit-action"><option value="update">Update Details</option><option value="add">Add Unit</option><option value="remove">Remove Unit</option></select></label>' +
+      '<label>Name / Paint<input id="rr-edit-name" maxlength="120" autocomplete="off"></label>' +
+      '<label>Type / Series<input id="rr-edit-type" maxlength="80" autocomplete="off"></label>' +
+      '<label>Icon<select id="rr-edit-icon"></select></label>' +
+      '<label>Notes<textarea id="rr-edit-notes" maxlength="500"></textarea></label>' +
+      '<label>Reason<textarea id="rr-edit-reason" maxlength="500" required></textarea></label>' +
+      '<p id="rr-edit-error" class="unit-quiet"></p>' +
+      '<div class="rr-edit-actions"><button type="button" class="unit-more" id="rr-edit-cancel">Cancel</button><button type="button" class="unit-more rr-edit-save" id="rr-edit-save">Submit Request</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var icon = wrap.querySelector('#rr-edit-icon');
+    ROSTER_ICONS.forEach(function (src) {
+      var opt = document.createElement('option');
+      opt.value = src;
+      opt.textContent = src ? src.replace('/assets/', '') : 'Keep Current';
+      icon.appendChild(opt);
+    });
+    wrap.querySelector('#rr-edit-cancel').addEventListener('click', function () { wrap.hidden = true; });
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.hidden = true; });
+    wrap.querySelector('#rr-edit-save').addEventListener('click', submitRosterEdit);
+  }
+
+  function openRosterEdit(opts) {
+    opts = opts || {};
+    var profile = root.__rrEditorProfile;
+    if (!profile) return;
+    ensureRosterEditForm();
+    var wrap = document.getElementById('rr-roster-edit');
+    wrap.hidden = false;
+    wrap.dataset.agency = agencyOf(opts.agency);
+    wrap.dataset.unit = canonId(opts.unitId) || String(opts.unitId || '').trim();
+    var cur = currentRosterSnapshot(wrap.dataset.agency, wrap.dataset.unit);
+    wrap.dataset.current = JSON.stringify(cur);
+    document.getElementById('rr-edit-unit').textContent = agencyName(wrap.dataset.agency) + ' ' + wrap.dataset.unit;
+    document.getElementById('rr-edit-name').value = cur.name || '';
+    document.getElementById('rr-edit-type').value = cur.type || '';
+    document.getElementById('rr-edit-icon').value = ROSTER_ICONS.indexOf(cur.iconUrl) >= 0 ? cur.iconUrl : '';
+    document.getElementById('rr-edit-notes').value = '';
+    document.getElementById('rr-edit-reason').value = '';
+    document.getElementById('rr-edit-error').textContent = '';
+  }
+
+  function submitRosterEdit() {
+    var wrap = document.getElementById('rr-roster-edit');
+    var err = document.getElementById('rr-edit-error');
+    var profile = root.__rrEditorProfile;
+    if (!wrap || !profile || !root.firebase || !root.firebase.apps || !root.firebase.apps.length) return;
+    var reason = String(document.getElementById('rr-edit-reason').value || '').trim();
+    if (!reason) { err.textContent = 'Add a reason for this change.'; return; }
+    var current = {};
+    try { current = JSON.parse(wrap.dataset.current || '{}'); } catch (_) {}
+    var icon = document.getElementById('rr-edit-icon').value || null;
+    var data = {
+      agency: wrap.dataset.agency,
+      unitId: wrap.dataset.unit,
+      action: document.getElementById('rr-edit-action').value || 'update',
+      name: String(document.getElementById('rr-edit-name').value || '').trim(),
+      type: String(document.getElementById('rr-edit-type').value || '').trim(),
+      iconUrl: icon,
+      notes: String(document.getElementById('rr-edit-notes').value || '').trim(),
+      reason: reason,
+      current: {
+        name: String(current.name || ''),
+        type: String(current.type || ''),
+        iconUrl: String(current.iconUrl || '')
+      },
+      uid: profile.uid,
+      displayName: String(profile.name || 'Editor').slice(0, 80),
+      status: 'pending',
+      createdAt: root.firebase.firestore.FieldValue.serverTimestamp()
+    };
+    err.textContent = 'Sending…';
+    root.firebase.firestore().collection('rosterEditRequests').add(data).then(function () {
+      wrap.hidden = true;
+      showOwnRequests(data.agency, data.unitId);
+    }).catch(function () { err.textContent = 'That request could not be saved.'; });
+  }
+
+  function showOwnRequests(agency, unitId) {
+    var slot = document.getElementById('unit-request-status');
+    var profile = root.__rrEditorProfile;
+    if (!slot || !profile || !root.firebase || !root.firebase.firestore) return;
+    root.firebase.firestore().collection('rosterEditRequests').where('uid', '==', profile.uid).limit(20).get().then(function (snap) {
+      var lines = [];
+      snap.forEach(function (doc) {
+        var d = doc.data() || {};
+        if (agencyOf(d.agency) !== agencyOf(agency) || !sameId(d.unitId, unitId)) return;
+        var state = String(d.status || 'pending');
+        state = state.charAt(0).toUpperCase() + state.slice(1);
+        lines.push(state + (d.reviewNote ? (' · ' + d.reviewNote) : ''));
+      });
+      slot.textContent = lines.length ? ('Your requests: ' + lines.join('; ')) : '';
+    }).catch(function () {});
   }
 
   var TRIP_PAGE = 8;
@@ -619,4 +746,6 @@
   root.rrUnitPairingDecision = currentStatus;
   root.rrUnitLiveMatch = liveMatch;
   root.rrMountUnitRoster = mountUnit;
+  root.rrOpenRosterEdit = openRosterEdit;
+  root.rrShowOwnRosterRequests = showOwnRequests;
 })(typeof window !== 'undefined' ? window : globalThis);

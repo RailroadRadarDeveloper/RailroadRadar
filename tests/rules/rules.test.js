@@ -426,6 +426,41 @@ describe('public admin-managed collections', () => {
   }
 });
 
+describe('roster editors and edit requests', () => {
+  const editor = { uid: 'alice', displayName: 'Alice', username: 'alice', updatedAt: now() };
+  const request = (extra) => ({
+    agency: 'mbta', unitId: '1030', action: 'update', name: 'Minuteman', type: 'F40PH-3C',
+    iconUrl: '/assets/mbta-1030.png', notes: 'Paint name', reason: 'The printed name is wrong',
+    current: { name: 'Old', type: 'F40PH' }, uid: 'alice', displayName: 'Alice', status: 'pending', createdAt: now(), ...extra
+  });
+  it('only admins grant or remove a roster editor', async () => {
+    await no(as('alice').doc('rosterEditors/alice').set(editor));
+    await ok(as('viewer').doc('rosterEditors/alice').set(editor));
+    await ok(as('alice').doc('rosterEditors/alice').get());
+    await no(as('bob').doc('rosterEditors/alice').get());
+    await no(as('alice').collection('rosterEditors').get());
+    await ok(as('viewer').collection('rosterEditors').get());
+    await no(as('alice').doc('rosterEditors/alice').delete());
+    await ok(as('viewer').doc('rosterEditors/alice').delete());
+  });
+  it('a trusted editor files a pending request and only an admin reviews it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('rosterEditors/alice').set({ uid: 'alice', displayName: 'Alice', username: 'alice' });
+    });
+    await no(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', displayName: 'Bob' })));
+    const ref = await as('alice').collection('rosterEditRequests').add(request());
+    await ok(as('alice').doc(ref.path).get());
+    await no(as('bob').doc(ref.path).get());
+    await ok(as('alice').collection('rosterEditRequests').where('uid', '==', 'alice').get());
+    await no(as('bob').collection('rosterEditRequests').where('uid', '==', 'alice').get());
+    await no(as('alice').doc(ref.path).update({ status: 'approved' }));
+    await ok(as('viewer').doc(ref.path).update({ status: 'approved', reviewNote: 'Looks right' }));
+    await no(as('alice').doc('rosterOverrides/mbta_1030').set({ agency: 'mbta', unitId: '1030', name: 'Minuteman' }));
+    await ok(as('viewer').doc('rosterOverrides/mbta_1030').set({ agency: 'mbta', unitId: '1030', name: 'Minuteman', active: true }));
+    await ok(anon().doc('rosterOverrides/mbta_1030').get());
+  });
+});
+
 describe('verifiedReporters', () => {
   // Public for the checkmarks, so it may not hold an email or name.
   const v = (extra) => ({ uid: 'x', verifiedAt: now(), verifiedByUid: 'viewer', ...extra });
