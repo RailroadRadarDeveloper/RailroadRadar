@@ -344,6 +344,30 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     add(rep && rep.locomotiveId);
     return out;
   }
+  function idIsLoco(id) { return !!(id && typeof rrMbtaLocoByNumber === 'function' && rrMbtaLocoByNumber(id)); }
+  function sameEquipId(a, b) {
+    a = String(a || '').trim(); b = String(b || '').trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (/^\d+$/.test(a) && /^\d+$/.test(b)) return String(parseInt(a, 10)) === String(parseInt(b, 10));
+    return false;
+  }
+  function isCabPairing(rep) {
+    var ids = locoIdsOf(rep);
+    if (ids.length < 2) return false;
+    var loco = false, other = false;
+    ids.forEach(function (id) { if (idIsLoco(id)) loco = true; else other = true; });
+    return loco && other;
+  }
+  // Running vehicle whose own number is a locomotive: that beats an earlier cab pairing for the live line. Pairings stay listed.
+  function liveLocoId(id, v, reps) {
+    if (!(data.generatedAt - v.lastSeen < 15 * 60)) return '';
+    var candidate = idIsLoco(id) ? id : ((v.label && idIsLoco(v.label)) ? String(v.label).trim() : '');
+    if (!candidate) return '';
+    var newest = reps && reps[0];
+    if (newest && isCabPairing(newest)) return candidate;
+    return '';
+  }
   function indexPairings(rows) {
     var map = {};
     (rows || []).forEach(function (rep) {
@@ -445,14 +469,16 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     head.appendChild(el('span', 'veh-id', id));
     var main = el('span', 'veh-main'), last = latest(v);
     var running = data.generatedAt - v.lastSeen < 15 * 60;
+    var reps = pairings[id] || [];
+    var liveEquip = liveLocoId(id, v, reps);
     main.appendChild(el('span', 'veh-line', last ? lineName(last.route) : 'No trips yet'));
-    if (last) main.appendChild(el('span', 'veh-sub', 'Train ' + last.train + (last.headsign ? ' to ' + last.headsign : '') + (v.label && v.label !== id ? ', labeled ' + v.label : '')));
+    if (liveEquip) main.appendChild(el('span', 'veh-sub', 'Live equipment ' + locoLabel(liveEquip)));
+    if (last) main.appendChild(el('span', 'veh-sub', 'Train ' + last.train + (last.headsign ? ' to ' + last.headsign : '') + (v.label && v.label !== id && !sameEquipId(v.label, liveEquip) ? ', labeled ' + v.label : '')));
     head.appendChild(main);
     var tags = el('span', 'veh-tags');
     if (running) tags.appendChild(el('span', 'pill live', 'Running now'));
     else if (last) tags.appendChild(el('span', 'pill count', 'Last seen ' + dayName(last.day).replace(/^Today$/, 'today').replace(/^Yesterday$/, 'yesterday') + ' at ' + t(v.lastSeen)));
     var n = tripCount(v); tags.appendChild(el('span', 'pill count', n + (n === 1 ? ' trip' : ' trips')));
-    var reps = pairings[id] || [];
     if (reps.length) tags.appendChild(el('span', 'pill count', reps.length === 1 ? '1 Report' : reps.length + ' Reports'));
     head.appendChild(tags);
     head.insertAdjacentHTML('beforeend', '<svg class="veh-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>');

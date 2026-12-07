@@ -194,13 +194,70 @@
     }
     return parts.join(' + ');
   }
+  function rrSameEquipId(a, b) {
+    a = String(a || '').trim();
+    b = String(b || '').trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (/^\d+$/.test(a) && /^\d+$/.test(b)) return String(parseInt(a, 10)) === String(parseInt(b, 10));
+    return false;
+  }
+  function rrEquipUnits(rep) {
+    var units = [];
+    var locos = Array.isArray(rep.locomotives) && rep.locomotives.length ? rep.locomotives : null;
+    if (locos) {
+      locos.forEach(function (L) {
+        if (!L) return;
+        units.push({ id: String(L.locomotiveId || L.id || '').trim(), locoType: L.locoType, unitName: L.unitName, specialOverride: !!L.specialOverride });
+      });
+    } else {
+      if (rep.locomotiveId || rep.unitName || rep.locoType) units.push({ id: String(rep.locomotiveId || '').trim(), locoType: rep.locoType, unitName: rep.unitName, specialOverride: !!rep.specialOverride });
+      if (rep.locomotiveId2 || rep.unitName2 || rep.locoType2) units.push({ id: String(rep.locomotiveId2 || '').trim(), locoType: rep.locoType2, unitName: rep.unitName2, specialOverride: false });
+    }
+    return units.filter(function (u) { return u.id || u.unitName || u.locoType; });
+  }
+  function rrEquipLooksLikeLoco(u) {
+    if (!u) return false;
+    if (u.specialOverride) return true;
+    return !!String(u.locoType || '').trim();
+  }
+  // The live vehicle number is the locomotive, so that locomotive replaces the earlier cab pairing on the board.
+  function rrLocoSelfEquipment(rep, vehicleId, label) {
+    var units = rrEquipUnits(rep);
+    if (units.length < 2) return '';
+    var locos = units.filter(rrEquipLooksLikeLoco);
+    var others = units.filter(function (u) { return !rrEquipLooksLikeLoco(u); });
+    if (!locos.length || !others.length) return '';
+    var reporting = [];
+    [label, vehicleId].forEach(function (id) {
+      id = String(id || '').trim();
+      if (id && !reporting.some(function (x) { return rrSameEquipId(x, id); })) reporting.push(id);
+    });
+    if (!reporting.length) return '';
+    var hit = null;
+    reporting.forEach(function (id) {
+      if (hit) return;
+      locos.forEach(function (u) { if (rrSameEquipId(u.id, id)) hit = u; });
+    });
+    if (!hit) return '';
+    var onlyCab = reporting.every(function (id) {
+      return others.some(function (u) { return rrSameEquipId(u.id, id); }) && !locos.some(function (u) { return rrSameEquipId(u.id, id); });
+    });
+    if (onlyCab) return '';
+    var name = String(hit.unitName || '').trim();
+    if (name) return name;
+    var type = String(hit.locoType || '').trim();
+    var id = String(hit.id || '').trim();
+    if (type && id) return type + ' #' + id;
+    return id ? ('#' + id) : '';
+  }
   var FS_DOC = 'https://firestore.googleapis.com/v1/projects/railroadradar-accounts/databases/(default)/documents/trainReports/';
   function decodeFields(fields) {
     var data = {};
     Object.keys(fields || {}).forEach(function (k) { data[k] = fsVal(fields[k]); });
     return data;
   }
-  function reportDoc(id) {
+  function reportDoc(id, vehicleId, vehicleLabel) {
     if (!window.rrFsCache || !id) return Promise.resolve('');
     return window.rrFsCache.doc('trainReports:doc:' + id, REPORTS_TTL_MS, function () {
       return fetch(FS_DOC + encodeURIComponent(id) + '?key=AIzaSyBCXgIwkKHBrNfs4-0T0L9LQNb6GP-37Qs').then(function (res) {
@@ -216,6 +273,10 @@
       var agency = String(rep.agency || '').toLowerCase();
       var sd = String(rep.serviceDate || '');
       if (agency !== 'mbta' && sd && sd !== nyDate()) return '';
+      if (agency === 'mbta') {
+        var self = rrLocoSelfEquipment(rep, vehicleId, vehicleLabel);
+        if (self) return self;
+      }
       return equipLabel(rep);
     }).catch(function () { return ''; });
   }
@@ -240,7 +301,9 @@
   }
   function attachEquipment(list) {
     return Promise.all(list.map(function (r) {
-      return Promise.all(reportIds(r).map(reportDoc)).then(function (labels) {
+      return Promise.all(reportIds(r).map(function (id) {
+        return reportDoc(id, r.vehicleId, r.vehicleLabel);
+      })).then(function (labels) {
         r.equipment = labels.filter(Boolean)[0] || '';
       });
     })).then(function () { return list; });
@@ -384,9 +447,14 @@
         var byTrip = Object.create(null);
         ((body && body.data) || []).forEach(function (v) {
           var trip = v.relationships && v.relationships.trip && v.relationships.trip.data && v.relationships.trip.data.id;
-          if (trip) byTrip[trip] = String(v.id);
+          if (trip) byTrip[trip] = { id: String(v.id), label: String((v.attributes && v.attributes.label) || '').trim() };
         });
-        out.forEach(function (r) { if (byTrip[r.tripId]) r.vehicleId = byTrip[r.tripId]; });
+        out.forEach(function (r) {
+          var hit = byTrip[r.tripId];
+          if (!hit) return;
+          r.vehicleId = hit.id;
+          r.vehicleLabel = hit.label;
+        });
         return Promise.all(out.map(function (r) {
           if (!r.tripId || !r.stopId) return null;
           return jsonGet(API + '/api/mbta/schedules?filter[trip]=' + encodeURIComponent(r.tripId) + '&include=stop&sort=stop_sequence').then(function (schedBody) {
