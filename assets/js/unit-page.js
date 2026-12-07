@@ -445,6 +445,8 @@
         '<p class="unit-foot">Line names and destinations use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
       '</section>';
     mount.hidden = false;
+    var tripSignin = mount.querySelector(".unit-trip-signin");
+    if (tripSignin && root.firebase && root.firebase.auth && root.firebase.auth().currentUser) tripSignin.hidden = true;
     function goPretty() {
       if (!pretty || location.pathname.replace(/\/+$/, '') === pretty) return;
       try { history.replaceState({ rrUnit: pretty }, '', pretty); } catch (_) {}
