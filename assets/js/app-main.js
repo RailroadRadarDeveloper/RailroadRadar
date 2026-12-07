@@ -9247,7 +9247,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       function rrIsBoardEmbed() {
         try { return new URLSearchParams(location.search).get('embed') === 'board'; } catch (_) { return false; }
       }
-      if (rrIsBoardEmbed()) {
+      function rrIsUnitEmbed() {
+        try { return new URLSearchParams(location.search).get('embed') === 'unit'; } catch (_) { return false; }
+      }
+      if (rrIsBoardEmbed() || rrIsUnitEmbed()) {
         document.documentElement.classList.add('rr-map-clean', 'rr-board-embed');
         ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function (name) {
           if (map[name] && map[name].disable) map[name].disable();
@@ -9294,7 +9297,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // Reopen where the map was left, unless the link points at a train.
       try {
         const q = new URLSearchParams(location.search);
-        if (q.get('embed') === 'board') {
+        if (q.get('embed') === 'board' || q.get('embed') === 'unit') {
           const lat = Number(q.get('lat')), lng = Number(q.get('lng')), z = Number(q.get('z'));
           if (isFinite(lat) && isFinite(lng)) map.setView([lat, lng], isFinite(z) && z > 0 ? z : 12, { animate: false });
         } else {
@@ -9303,7 +9306,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
       } catch (_) {}
       map.on('moveend', function() {
-        if (rrIsShareDeepLink() || rrIsBoardEmbed()) return;
+        if (rrIsShareDeepLink() || rrIsBoardEmbed() || rrIsUnitEmbed()) return;
         const c = map.getCenter();
         try { localStorage.setItem('rr_mapView', JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() })); } catch (_) {}
       });
@@ -18217,6 +18220,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           });
           updateTrainVisibility();
           updateTrainLabelsVisibility();
+          try { if (typeof rrSyncUnitEmbed === 'function') rrSyncUnitEmbed(data); } catch (_) {}
           document.getElementById('last-updated').textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
           // Keep closest-trains list fresh when train positions update
           if (userLat != null && userLng != null) {
@@ -19341,6 +19345,78 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         })) return true;
         return false;
       }
+      function rrStationServesRoute(markerKey, routeId) {
+        if (!routeId) return false;
+        const key = String(markerKey);
+        const names = Object.keys(stationsByName || {});
+        for (let i = 0; i < names.length; i++) {
+          const g = stationsByName[names[i]];
+          if (!g || !g.stopIds || g.stopIds.indexOf(key) === -1) continue;
+          return (g.routes || []).some(function(r) { return r && String(r.id) === String(routeId); });
+        }
+        return false;
+      }
+      function rrUnitEmbedWatchIds() {
+        try {
+          return String(new URLSearchParams(location.search).get('watch') || '').split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+        } catch (_) { return []; }
+      }
+      function rrSyncUnitEmbed(data) {
+        if (!rrIsUnitEmbed() || !window.parent || window.parent === window) return;
+        const ids = rrUnitEmbedWatchIds();
+        let hit = null;
+        ((data && data.data) || []).forEach(function(v) {
+          if (hit || !v) return;
+          const label = v.attributes && v.attributes.label != null ? String(v.attributes.label).trim() : '';
+          if (ids.some(function(id) { return rrMbtaSameId(v.id, id) || rrMbtaSameId(label, id); })) hit = v;
+        });
+        const post = function(msg) {
+          try { window.parent.postMessage(msg, location.origin); } catch (_) {}
+        };
+        if (!hit || !trainInfo[hit.id] || !markers[hit.id]) {
+          post({ source: 'rr-unit-embed', live: false });
+          return;
+        }
+        const t = trainInfo[hit.id];
+        const trainNum = (typeof extractTrainNumber === 'function' && extractTrainNumber(t.tripId)) || '';
+        rrApplyOnlyThisTrain({
+          id: hit.id,
+          markerMap: markers,
+          lat: t.lat,
+          lng: t.lng,
+          agency: 'MBTA',
+          trainNum: trainNum,
+          routeName: t.routeName,
+          dest: t.destination
+        });
+        const where = t.stopName || '';
+        const motion = t.status === 'INCOMING_AT' ? ('Arriving at ' + where) : t.status === 'STOPPED_AT' ? ('Stopped at ' + where) : ('On the way to ' + where);
+        const send = function(stopsHtml) {
+          post({
+            source: 'rr-unit-embed',
+            live: true,
+            line: t.routeName || '',
+            train: trainNum,
+            dest: t.destination || '',
+            statusText: motion,
+            delayStatus: t.delayStatus || 'Scheduled',
+            vehicleId: hit.id,
+            href: '/map/?train=' + encodeURIComponent('mbta:' + (trainNum || hit.id)) + '&trip=' + encodeURIComponent(hit.id),
+            stopsHtml: stopsHtml || ''
+          });
+        };
+        send(rrSyncUnitEmbed._stopsHtml || '');
+        if (t.tripId && (t.tripId !== rrSyncUnitEmbed._trip || Date.now() - (rrSyncUnitEmbed._stopsAt || 0) > 60000)) {
+          rrSyncUnitEmbed._trip = t.tripId;
+          rrSyncUnitEmbed._stopsAt = Date.now();
+          if (typeof getTripStops === 'function') {
+            getTripStops(t.tripId).then(function(stops) {
+              rrSyncUnitEmbed._stopsHtml = (typeof buildStopsHtml === 'function') ? buildStopsHtml(stops, t.lat, t.lng) : '';
+              send(rrSyncUnitEmbed._stopsHtml);
+            }).catch(function() {});
+          }
+        }
+      }
       function rrApplyOnlyThisTrain(row) {
         if (!row || !map) return;
         const keepId = String(row.id);
@@ -19363,9 +19439,26 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         sweep(lirrMarkers);
         sweep(njtMarkers);
         sweep(marcMarkers);
+        const unitEmbed = rrIsUnitEmbed();
+        const unitRouteId = (trainInfo[keepId] && trainInfo[keepId].routeId) || '';
         Object.keys(stationMarkers || {}).forEach(function(key) {
           const m = stationMarkers[key];
-          try { if (m && map.hasLayer(m)) map.removeLayer(m); } catch (_) {}
+          const trainLat = trainInfo[keepId] && Number(trainInfo[keepId].lat);
+          const trainLng = trainInfo[keepId] && Number(trainInfo[keepId].lng);
+          let near = false;
+          try {
+            if (m && m.getLatLng && isFinite(trainLat) && isFinite(trainLng)) {
+              const ll = m.getLatLng();
+              const dlat = ll.lat - trainLat, dlng = ll.lng - trainLng;
+              near = dlat * dlat + dlng * dlng < 0.2;
+            }
+          } catch (_) {}
+          const keep = unitEmbed && (rrStationServesRoute(key, unitRouteId) || near);
+          try {
+            if (!m) return;
+            if (keep) { if (!map.hasLayer(m)) map.addLayer(m); }
+            else if (map.hasLayer(m)) map.removeLayer(m);
+          } catch (_) {}
         });
         Object.keys(routeLines || {}).forEach(function(key) {
           const l = routeLines[key];
@@ -22822,6 +22915,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       let rrRailPollMoveHooked = false;
       function startEnabledRailPolls() {
+        if (rrIsUnitEmbed()) {
+          showAmtrak = false;
+          showVia = false;
+          showBrightline = false;
+          showMnr = false;
+          showLirr = false;
+          showNjt = false;
+          showCtrail = false;
+          showMarc = false;
+          showMbta = true;
+        }
         if (showMbta) startRailPoll('mbta', fetchTrains, RR_MBTA_POLL_MS);
         else stopRailPoll('mbta');
         if (showAmtrak || showVia || showBrightline) startRailPoll('amtrak', fetchAmtrakTrains, 60000);

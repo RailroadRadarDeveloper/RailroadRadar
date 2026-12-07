@@ -7617,7 +7617,8 @@ html.rr-map-clean .leaflet-control-zoom,
 html.rr-map-clean .leaflet-control-layers,
 html.rr-map-clean .maplibregl-ctrl-top-left,
 html.rr-map-clean .maplibregl-ctrl-top-right,
-html.rr-map-clean .maplibregl-ctrl-bottom-right {
+html.rr-map-clean .maplibregl-ctrl-bottom-right,
+html.rr-map-clean .rr-survey-pop {
   display: none !important;
 }
 html.rr-map-clean #map .leaflet-bottom { bottom: 0; }

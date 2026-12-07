@@ -69,4 +69,9 @@ assert.notEqual(comma.kind, 'solo');
 assert.ok(ids(comma, 'cabs').indexOf('1706') !== -1 || ids(comma, 'locos').indexOf('1706') !== -1);
 assert.ok(ids(comma, 'cabs').concat(ids(comma, 'locos')).indexOf('1072') !== -1);
 
+assert.equal(sandbox.rrUnitLiveMatch({ id: '1811', attributes: { label: '1030' } }, ['1030']), true);
+assert.equal(sandbox.rrUnitLiveMatch({ id: '1811', attributes: { label: '1700' } }, ['1030', '1811']), true);
+assert.equal(sandbox.rrUnitLiveMatch({ id: '2000', attributes: { label: '2000' } }, ['1030']), false);
+assert.equal(sandbox.rrUnitLiveMatch({ id: '010', attributes: { label: '' } }, ['10']), true);
+
 console.log('unit pairing decision: ok');
