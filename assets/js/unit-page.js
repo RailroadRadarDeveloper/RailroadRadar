@@ -385,6 +385,7 @@
         '</div>' +
       '</section>' +
       '<section class="roster-wrap unit-wrap">' + note +
+        '<div id="unit-live" class="unit-live"><p class="unit-quiet">Not Running Now</p></div>' +
         '<article class="unit-now">' + nowHtml + '</article>' +
         '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
         '<p class="unit-foot">Line names use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
@@ -399,6 +400,143 @@
       mount.dataset.rrPretty = '1';
       root.addEventListener('load', goPretty);
     }
+    startUnitLive(mount, agency, id, status);
+  }
+
+  var LIVE_API = 'https://railroadradar-proxy.railroadradar.workers.dev';
+  var LIVE_MS = 15000;
+  var liveTimer = 0;
+  var liveWatch = '';
+  var liveFrameOn = false;
+  var liveSeen = false;
+
+  function liveMatch(vehicle, ids) {
+    if (!vehicle || !ids || !ids.length) return false;
+    var label = vehicle.attributes && vehicle.attributes.label != null ? String(vehicle.attributes.label).trim() : '';
+    return ids.some(function (id) { return sameId(vehicle.id, id) || sameId(label, id); });
+  }
+
+  function liveWatchIds(unitId, status) {
+    var ids = [unitId];
+    if (status) {
+      (status.cabs || []).concat(status.locos || []).forEach(function (u) { if (u && u.id) ids.push(u.id); });
+      if (status.report && status.report.vehicleId) ids.push(String(status.report.vehicleId));
+    }
+    var out = [];
+    ids.forEach(function (id) {
+      var c = canonId(id) || String(id || '').trim();
+      if (c && out.indexOf(c) === -1) out.push(c);
+    });
+    return out;
+  }
+
+  function stopLivePoll() {
+    if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; }
+  }
+
+  function paintLive(box, msg) {
+    if (!box) return;
+    if (!msg || !msg.live) {
+      box.innerHTML = '<p class="unit-quiet">Not Running Now</p>';
+      return;
+    }
+    var mapSrc = box.getAttribute('data-map-src') || '';
+    var frame = box.querySelector('iframe.unit-live-map');
+    if (!frame) {
+      box.innerHTML =
+        '<h2>Live Now</h2>' +
+        '<p class="unit-live-line"></p>' +
+        '<p class="unit-live-status"><span class="unit-live-motion"></span> <span class="unit-live-pill"></span></p>' +
+        '<div class="unit-live-map-wrap">' +
+          '<iframe class="unit-live-map" title="Live map" src="' + esc(mapSrc) + '"></iframe>' +
+          '<a class="unit-live-hit" href="/map/"><span>Open on the live map</span></a>' +
+        '</div>' +
+        '<div class="unit-live-stops"><p class="unit-quiet">Loading stops…</p></div>';
+    }
+    var line = box.querySelector('.unit-live-line');
+    if (line) line.innerHTML = '<strong>' + esc(msg.line || 'Train') + '</strong> ' + esc(msg.train || '') + (msg.dest ? (' to ' + esc(msg.dest)) : '');
+    var motion = box.querySelector('.unit-live-motion');
+    if (motion) motion.textContent = msg.statusText || '';
+    var pill = box.querySelector('.unit-live-pill');
+    if (pill) pill.textContent = msg.delayStatus || '';
+    var hit = box.querySelector('.unit-live-hit');
+    if (hit && msg.href) hit.href = msg.href;
+    if (msg.stopsHtml) {
+      var stops = box.querySelector('.unit-live-stops');
+      if (stops && stops.getAttribute('data-stops') !== msg.stopsHtml) {
+        stops.setAttribute('data-stops', msg.stopsHtml);
+        stops.innerHTML = msg.stopsHtml;
+        var next = stops.querySelector('.stops-list li:not(.completed)');
+        if (next) next.classList.add('is-next');
+      }
+    }
+  }
+
+  function armLive() {
+    stopLivePoll();
+    if (document.hidden || liveFrameOn || !liveWatch) return;
+    liveTick();
+    liveTimer = setInterval(liveTick, LIVE_MS);
+  }
+
+  function liveTick() {
+    var box = document.getElementById('unit-live');
+    if (!box || document.hidden || liveFrameOn || box.getAttribute('data-watch') !== liveWatch) return;
+    var ids = liveWatch.split(',');
+    fetch(LIVE_API + '/api/mbta/vehicles?filter[route_type]=2')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var hit = ((data && data.data) || []).some(function (v) { return liveMatch(v, ids); });
+        if (!hit) { paintLive(box, null); return; }
+        liveFrameOn = true;
+        stopLivePoll();
+        paintLive(box, { live: true, line: 'Live train', train: '', dest: '', statusText: 'Loading the live train…', delayStatus: '', href: '/map/', stopsHtml: '' });
+      })
+      .catch(function () { paintLive(box, null); });
+  }
+
+  function startUnitLive(mount, agency, unitId, status) {
+    var box = mount.querySelector('#unit-live');
+    if (!box) return;
+    if (agency !== 'mbta') {
+      box.innerHTML = '<p class="unit-quiet">Not Running Now</p>';
+      return;
+    }
+    var ids = liveWatchIds(unitId, status);
+    var watch = ids.join(',');
+    var mapSrc = '/map/?embed=unit&agency=mbta&watch=' + encodeURIComponent(watch);
+    box.setAttribute('data-watch', watch);
+    box.setAttribute('data-map-src', mapSrc);
+    if (liveWatch === watch && liveFrameOn && box.querySelector('iframe')) return;
+    stopLivePoll();
+    liveFrameOn = false;
+    liveSeen = false;
+    liveWatch = watch;
+    if (!startUnitLive._wired) {
+      startUnitLive._wired = true;
+      root.addEventListener('message', function (ev) {
+        if (ev.origin !== location.origin || !ev.data || ev.data.source !== 'rr-unit-embed') return;
+        var current = document.getElementById('unit-live');
+        if (!current || current.getAttribute('data-watch') !== liveWatch) return;
+        if (!ev.data.live) {
+          if (!liveSeen) return;
+          liveSeen = false;
+          liveFrameOn = false;
+          paintLive(current, null);
+          armLive();
+          return;
+        }
+        liveSeen = true;
+        liveFrameOn = true;
+        stopLivePoll();
+        paintLive(current, ev.data);
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) stopLivePoll();
+        else if (!liveFrameOn) armLive();
+      });
+    }
+    armLive();
   }
 
   function mountUnit(opts) {
@@ -428,5 +566,6 @@
   root.rrUnitPageHref = unitHref;
   root.rrReportUnitIds = reportUnits;
   root.rrUnitPairingDecision = currentStatus;
+  root.rrUnitLiveMatch = liveMatch;
   root.rrMountUnitRoster = mountUnit;
 })(typeof window !== 'undefined' ? window : globalThis);

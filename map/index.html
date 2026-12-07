@@ -124,6 +124,9 @@
   </script>
   <script>
   (function () {
+    try {
+      if (new URLSearchParams(location.search).get('embed') === 'unit') document.documentElement.classList.add('rr-map-clean', 'rr-unit-embed');
+    } catch (_) {}
     var path = (location.pathname || '/').replace(/\/index\.html$/i, '').replace(/\/+$/, '') || '/';
     if (path === '/reports') document.documentElement.classList.add('rr-reports-page');
     if (path !== '/specials' && path !== '/recent-reports' && path !== '/reports') return;
@@ -167,7 +170,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="/assets/css/app.css?v=8ea684f738">
+  <link rel="stylesheet" href="/assets/css/app.css?v=775a84a1f1">
   <!-- Load fonts and feature-panel styles without blocking the map's first paint. -->
   <link rel="stylesheet" href="/assets/fonts/roboto.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e" media="print" onload="this.media='all'">
@@ -1127,7 +1130,7 @@
   <script src="/assets/js/trip-notify.js?v=6328450ed9"></script>
   <script src="/assets/js/trip-connections.js?v=496c6c0bac"></script>
   <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-  <script src="/assets/js/unit-page.js?v=9b7baf179e"></script>
+  <script src="/assets/js/unit-page.js?v=0baf32eaa8"></script>
   <script src="/assets/js/mbta-locomotives.js?v=6b34ed2f11"></script>
   <script src="/assets/js/amtrak-locomotives.js?v=20261115a"></script>
   <link rel="stylesheet" href="/assets/css/zing-font.css?v=37c598bb61">
@@ -1136,7 +1139,7 @@
   <script src="/assets/js/free-light-map.js?v=8a0134d160"></script>
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
   <script src="/assets/js/rr-osm-railway.js?v=fda7153294"></script>
-  <script src="/assets/js/app-main.js?v=cf51af3a95"></script>
+  <script src="/assets/js/app-main.js?v=bfa59e785b"></script>
   <script src="/assets/js/rr-wrapped.js?v=7c104f999e"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>
   <script src="/assets/js/live-popup-report-prefill.js?v=1"></script>
