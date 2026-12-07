@@ -74,4 +74,17 @@ assert.equal(sandbox.rrUnitLiveMatch({ id: '1811', attributes: { label: '1700' }
 assert.equal(sandbox.rrUnitLiveMatch({ id: '2000', attributes: { label: '2000' } }, ['1030']), false);
 assert.equal(sandbox.rrUnitLiveMatch({ id: '010', attributes: { label: '' } }, ['10']), true);
 
-console.log('unit pairing decision: ok');
+
+const rosterTrip = sandbox.rrUnitRosterTrip;
+const rosterData = { vehicles: { '1811': { days: {
+  '2026-12-06': [{ train: '371', route: 'CR-Fitchburg', headsign: 'North Station', firstSeen: Date.parse('2026-12-06T12:00:00-05:00'), lastSeen: Date.parse('2026-12-06T13:00:00-05:00') }],
+  '2026-12-07': [{ train: '373', route: 'CR-Lowell', headsign: 'Lowell', firstSeen: Date.parse('2026-12-07T12:00:00-05:00'), lastSeen: Date.parse('2026-12-07T13:00:00-05:00') }]
+} } } };
+const historical = rosterTrip(rosterData, '1811', '', Date.parse('2026-12-06T12:30:00-05:00'));
+assert.equal(historical.line, 'Fitchburg Line', 'vehicle-only reports resolve the route for the report date');
+assert.equal(historical.train, '371');
+assert.equal(historical.dest, 'North Station');
+const exactDate = rosterTrip(rosterData, '1811', '373', Date.parse('2026-12-06T12:30:00-05:00'));
+assert.equal(exactDate.line, '', 'do not attach a different service date/train to a historical report');
+
+console.log('unit pairing and historical trip matching: ok');
