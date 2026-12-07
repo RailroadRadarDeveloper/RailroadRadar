@@ -179,6 +179,13 @@ a.pair-line,a.pair-num{color:inherit;text-decoration:none}
 .unit-line-meta{color:var(--muted);font-size:12px;text-align:right}
 .unit-empty,.unit-quiet{margin:0;color:var(--muted)}
 .unit-live{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:14px 16px}
+.unit-trip-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.unit-trip{padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.unit-trip-top{font:700 14px/1.3 var(--font);color:var(--ink)}
+.unit-trip-main{margin-top:2px;font:500 14px/1.35 var(--font)}
+.unit-trip-equip{margin-top:4px;font-size:13px}
+.unit-more{margin-top:10px;height:36px;padding:0 16px;border-radius:4px;border:1px solid var(--field);background:var(--surface);color:var(--ink);font:700 13px/1 var(--font);cursor:pointer}
+.unit-more:hover{background:var(--bg)}
 .unit-live h2{margin:0 0 8px;font:700 16px/1.3 var(--font);color:var(--ink)}
 .unit-live-line{margin:0;font:700 16px/1.3 var(--font);color:var(--ink)}
 .unit-live-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 12px}
@@ -344,7 +351,7 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=0baf32eaa8"></script>
+<script src="/assets/js/unit-page.js?v=e5b5744eb1"></script>
 <script src="/assets/js/mbta-locomotives.js?v=6b34ed2f11"></script>
 <script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>

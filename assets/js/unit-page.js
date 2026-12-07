@@ -142,18 +142,24 @@
     return LINES[r] || r.replace(/^CR-/, '') + (r ? ' Line' : '');
   }
 
-  function lineFromTrips(trips, vehicleId, train) {
-    if (!trips || !trips.vehicles || !vehicleId || !train) return '';
+  function rosterTrip(trips, vehicleId, train) {
+    var out = { line: '', dest: '' };
+    if (!trips || !trips.vehicles || !vehicleId || !train) return out;
     var v = trips.vehicles[vehicleId];
-    if (!v) return '';
+    if (!v) return out;
     var want = String(train).replace(/^0+/, '');
-    var found = '';
     Object.keys(v.days || {}).forEach(function (d) {
       (v.days[d] || []).forEach(function (x) {
-        if (String(x.train || '').replace(/^0+/, '') === want && x.route) found = lineLabel(x.route);
+        if (String(x.train || '').replace(/^0+/, '') !== want) return;
+        if (x.route) out.line = lineLabel(x.route);
+        if (x.headsign) out.dest = String(x.headsign).trim();
       });
     });
-    return found;
+    return out;
+  }
+
+  function lineFromTrips(trips, vehicleId, train) {
+    return rosterTrip(trips, vehicleId, train).line;
   }
 
   function knownLoco(agency, id, unit) {
@@ -385,10 +391,12 @@
         '</div>' +
       '</section>' +
       '<section class="roster-wrap unit-wrap">' + note +
-        '<div id="unit-live" class="unit-live"><p class="unit-quiet">Not Running Now</p></div>' +
         '<article class="unit-now">' + nowHtml + '</article>' +
+        '<div id="unit-live" class="unit-live"><p class="unit-quiet">Not Running Now</p></div>' +
+        '<h2 class="unit-lines-title">Previous Trips</h2>' +
+        '<div id="unit-trips"></div>' +
         '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
-        '<p class="unit-foot">Line names use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
+        '<p class="unit-foot">Line names and destinations use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
       '</section>';
     mount.hidden = false;
     function goPretty() {
@@ -401,6 +409,49 @@
       root.addEventListener('load', goPretty);
     }
     startUnitLive(mount, agency, id, status);
+    paintPreviousTrips(mount, agency, id, reports, trips);
+  }
+
+  var TRIP_PAGE = 8;
+
+  function paintPreviousTrips(mount, agency, id, reports, trips) {
+    var box = mount.querySelector('#unit-trips');
+    if (!box) return;
+    var shown = Number(mount.dataset.tripShown || TRIP_PAGE);
+    if (!shown || shown < TRIP_PAGE) shown = TRIP_PAGE;
+    var rows = (reports || []).slice().sort(function (a, b) { return reportMs(b) - reportMs(a); });
+    if (!rows.length) {
+      box.innerHTML = '<p class="unit-empty">No previous trips in the loaded reports.</p>';
+      return;
+    }
+    var html = '<ul class="unit-trip-list">' + rows.slice(0, shown).map(function (rep) {
+      var train = String(rep.trainNumber || '').trim();
+      var vehicle = String(rep.vehicleId || '').trim();
+      var trip = rosterTrip(trips, vehicle, train);
+      var when = String(rep.serviceDate || '').trim() || fmtDay(reportMs(rep));
+      var others = reportUnits(rep).filter(function (u) { return !sameId(u.id, id); });
+      var equip = others.map(function (u) {
+        var label = u.id + (u.unitName && u.unitName !== u.id ? (' · ' + u.unitName) : '');
+        return link(agency, u.id, knownLoco(agency, u.id, u) ? label : ('Cab ' + label));
+      }).join(', ');
+      var bits = [];
+      if (trip.line) bits.push(trip.line);
+      if (train) bits.push('Train ' + train);
+      if (trip.dest) bits.push('to ' + trip.dest);
+      return '<li class="unit-trip">' +
+        '<div class="unit-trip-top"><strong>' + esc(when) + '</strong></div>' +
+        (bits.length ? ('<div class="unit-trip-main">' + esc(bits.join(' · ')) + '</div>') : '') +
+        (equip ? ('<div class="unit-trip-equip">' + equip + '</div>') : '') +
+        '<div class="unit-meta">' + esc(reporterName(rep)) + '</div>' +
+        '</li>';
+    }).join('') + '</ul>';
+    if (rows.length > shown) html += '<button type="button" class="unit-more" id="unit-trips-more">Load More</button>';
+    box.innerHTML = html;
+    var more = box.querySelector('#unit-trips-more');
+    if (more) more.addEventListener('click', function () {
+      mount.dataset.tripShown = String(shown + TRIP_PAGE);
+      paintPreviousTrips(mount, agency, id, reports, trips);
+    });
   }
 
   var LIVE_API = 'https://railroadradar-proxy.railroadradar.workers.dev';
