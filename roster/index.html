@@ -417,7 +417,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=01c0d00fd3"></script>
+<script src="/assets/js/unit-page.js?v=20261207signin"></script>
 <script src="/assets/js/mbta-locomotives.js?v=c0d0a13860"></script>
 <script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
@@ -761,6 +761,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
       if (!firebase.apps.length) return;
       watchRosterEditor.wired = true;
       firebase.auth().onAuthStateChanged(function (user) {
+        document.querySelectorAll(".unit-trip-signin").forEach(function (el) { el.hidden = !!user; });
         if (!user) {
           document.documentElement.classList.remove('rr-can-suggest');
           window.__rrEditorProfile = null;
