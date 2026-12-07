@@ -155,7 +155,35 @@ html.rr-theme-dark .pill.count{background:rgba(255,255,255,.08)}
 .pairs{display:flex;flex-direction:column;gap:8px;padding:0 14px 12px}
 .pairs-title{margin:0;font:700 13px/1.3 var(--font);color:var(--muted)}
 .pair{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:inherit;text-decoration:none}
-a.pair:hover{border-color:var(--navy)}
+a.pair:hover,.pair:hover{border-color:var(--navy)}
+a.pair-line,a.pair-num{color:inherit;text-decoration:none}
+.rr-unit-link{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.rr-unit-link:hover{color:#0ac700}
+.unit-crumb{margin:0 0 12px;font:700 13px/1 var(--font)}
+.unit-crumb a{color:#0ac700;text-decoration:none}
+.unit-crumb a:hover{text-decoration:underline}
+.unit-hero-row{display:flex;align-items:center;gap:16px}
+.unit-icon{width:72px;height:72px;object-fit:contain;flex:none;background:rgba(255,255,255,.08);border-radius:4px}
+.unit-icon-empty{display:block}
+.unit-wrap{display:flex;flex-direction:column;gap:14px}
+.unit-note,.unit-foot{margin:0;color:var(--muted);font-size:13px}
+.unit-now{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:14px 16px}
+.unit-now h2,.unit-lines-title{margin:0 0 8px;font:700 16px/1.3 var(--font);color:var(--ink)}
+.unit-pair-label,.unit-solo{margin:0;font:700 18px/1.3 var(--font)}
+.unit-solo{color:#0ac700}
+.unit-service{margin:6px 0 0;font:500 14px/1.4 var(--font)}
+.unit-meta{margin:4px 0 0;color:var(--muted);font-size:13px}
+.unit-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.unit-lines li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.unit-line-name{font:700 14px/1.3 var(--font)}
+.unit-line-meta{color:var(--muted);font-size:12px;text-align:right}
+.unit-empty{margin:0;color:var(--muted)}
+@media (max-width:560px){
+  .unit-hero-row{gap:12px}
+  .unit-icon{width:56px;height:56px}
+  .unit-lines li{flex-direction:column;gap:2px}
+  .unit-line-meta{text-align:left}
+}
 .pair-loco{width:36px;height:36px;object-fit:contain;flex:none}
 .pair-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
 .pair-unit{font:700 14px/1.3 var(--font);color:var(--ink)}
@@ -223,7 +251,7 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   </div>
 </header>
 
-<main>
+<main id="roster-home">
   <section class="roster-hero" aria-labelledby="roster-title">
     <div class="roster-hero-inner">
       <h1 id="roster-title">Commuter Rail Vehicle Roster</h1>
@@ -243,6 +271,7 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     <ul class="roster-list" id="roster-list"></ul>
   </section>
 </main>
+<main id="unit-roster" hidden></main>
 
 <footer class="footer">
   <div class="footer-inner">
@@ -291,7 +320,9 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/mbta-locomotives.js?v=1e33c319e2"></script>
+<script src="/assets/js/unit-page.js?v=ef01daa06c"></script>
+<script src="/assets/js/mbta-locomotives.js?v=6b34ed2f11"></script>
+<script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
 <script src="/assets/js/app-cookie-consent.js?v=ce091d5bf9"></script>
@@ -433,19 +464,41 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     init.setAttribute('aria-hidden', 'true');
     return init;
   }
+  function unitAnchor(locoId, label) {
+    var href = (typeof rrUnitPageHref === 'function') ? rrUnitPageHref('mbta', locoId) : '';
+    if (!href) return el('span', '', label);
+    var a = el('a', 'rr-unit-link', label);
+    a.href = href;
+    a.addEventListener('click', function (e) { e.stopPropagation(); });
+    return a;
+  }
   function pairingNode(id, v, rep) {
     var train = String(rep.trainNumber || '').trim();
     var trip = matchTrip(v, train);
     var locos = locoIdsOf(rep);
     var icon = locos.length && typeof rrMbtaLocoIconFor === 'function' ? rrMbtaLocoIconFor(locos[0]) : '';
     var href = train ? ('/map/?train=' + encodeURIComponent('mbta:' + train) + '&trip=' + encodeURIComponent(id)) : '';
-    var row = href ? el('a', 'pair') : el('div', 'pair');
-    if (href) row.href = href;
+    var row = el('div', 'pair');
     if (icon) { var im = el('img', 'pair-loco'); im.src = icon; im.alt = ''; row.appendChild(im); }
     var body = el('span', 'pair-body');
-    if (locos.length) body.appendChild(el('span', 'pair-unit', locos.map(locoLabel).join(', ')));
-    if (trip) body.appendChild(el('span', 'pair-line', lineName(trip.route)));
-    if (train) body.appendChild(el('span', 'pair-num', 'Train ' + train));
+    if (locos.length) {
+      var unit = el('span', 'pair-unit');
+      locos.forEach(function (locoId, i) {
+        if (i) unit.appendChild(document.createTextNode(', '));
+        unit.appendChild(unitAnchor(locoId, locoLabel(locoId)));
+      });
+      body.appendChild(unit);
+    }
+    if (trip) {
+      var lineEl = href ? el('a', 'pair-line', lineName(trip.route)) : el('span', 'pair-line', lineName(trip.route));
+      if (href) lineEl.href = href;
+      body.appendChild(lineEl);
+    }
+    if (train) {
+      var numEl = href ? el('a', 'pair-num', 'Train ' + train) : el('span', 'pair-num', 'Train ' + train);
+      if (href) numEl.href = href;
+      body.appendChild(numEl);
+    }
     if (trip && trip.headsign) body.appendChild(el('span', 'pair-dest', 'To ' + trip.headsign));
     var ms = reportMs(rep);
     if (ms) body.appendChild(el('span', 'pair-time', fmtWhen.format(new Date(ms))));
@@ -465,14 +518,19 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   }
   function renderVehicle(id, v) {
     var li = el('li', 'veh' + (open[id] ? ' open' : '')); li.id = 'vehicle-' + id;
-    var head = el('button', 'veh-head'); head.type = 'button'; head.setAttribute('aria-expanded', open[id] ? 'true' : 'false');
+    var head = el('div', 'veh-head'); head.setAttribute('role', 'button'); head.tabIndex = 0; head.setAttribute('aria-expanded', open[id] ? 'true' : 'false');
     head.appendChild(el('span', 'veh-id', id));
     var main = el('span', 'veh-main'), last = latest(v);
     var running = data.generatedAt - v.lastSeen < 15 * 60;
     var reps = pairings[id] || [];
     var liveEquip = liveLocoId(id, v, reps);
     main.appendChild(el('span', 'veh-line', last ? lineName(last.route) : 'No trips yet'));
-    if (liveEquip) main.appendChild(el('span', 'veh-sub', 'Live equipment ' + locoLabel(liveEquip)));
+    if (liveEquip) {
+      var live = el('span', 'veh-sub');
+      live.appendChild(document.createTextNode('Live equipment '));
+      live.appendChild(unitAnchor(liveEquip, locoLabel(liveEquip)));
+      main.appendChild(live);
+    }
     if (last) main.appendChild(el('span', 'veh-sub', 'Train ' + last.train + (last.headsign ? ' to ' + last.headsign : '') + (v.label && v.label !== id && !sameEquipId(v.label, liveEquip) ? ', labeled ' + v.label : '')));
     head.appendChild(main);
     var tags = el('span', 'veh-tags');
@@ -496,8 +554,15 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
       });
       sec.appendChild(ul); body.appendChild(sec);
     });
-    head.addEventListener('click', function () {
+    head.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('a')) return;
       open[id] = !open[id]; li.classList.toggle('open', open[id]); body.hidden = !open[id]; head.setAttribute('aria-expanded', open[id] ? 'true' : 'false');
+    });
+    head.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target && e.target.closest && e.target.closest('a')) return;
+      e.preventDefault();
+      head.click();
     });
     li.appendChild(head);
     if (reps.length) {
@@ -535,7 +600,7 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   function load() {
     loadedAt = Date.now();
     return fetch(API, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (j) { data = j; render(); })
+      .then(function (j) { data = j; window.__rrRosterTrips = j; render(); if (unitParams) showUnit(); })
       .catch(function () { if (!data) showMsg("We couldn't load the roster right now. Try again in a minute."); });
   }
   function loadPairings() {
@@ -569,11 +634,31 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   };
   window.rrMbtaLocoRosterLoaded = function () { if (data) render(); };
   q.addEventListener('input', function () { shown = PAGE; render(); });
-  try { var pre = new URLSearchParams(location.search).get('vehicle'); if (pre) q.value = pre.slice(0, 64); } catch (_) {}
+  var unitParams = null;
+  try {
+    var qs = new URLSearchParams(location.search);
+    var unitAgency = String(qs.get('agency') || '').toLowerCase();
+    var unitId = String(qs.get('unit') || '');
+    if (/^[a-z]{2,16}$/.test(unitAgency) && unitId) unitParams = { agency: unitAgency, id: unitId };
+    var pre = qs.get('vehicle');
+    if (pre && !unitParams) q.value = pre.slice(0, 64);
+  } catch (_) {}
+  function showUnit() {
+    var home = document.getElementById('roster-home');
+    var pane = document.getElementById('unit-roster');
+    if (home) home.hidden = true;
+    if (pane && window.rrMountUnitRoster) window.rrMountUnitRoster({ agency: unitParams.agency, id: unitParams.id, root: pane, trips: data });
+  }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - loadedAt > 120000) load(); });
-  showMsg('Loading vehicles\u2026');
-  load();
-  loadPairings();
+  if (unitParams) {
+    loadPairings();
+    showUnit();
+    if (unitParams.agency === 'mbta') load();
+  } else {
+    showMsg('Loading vehicles\u2026');
+    load();
+    loadPairings();
+  }
 })();
 </script>
 </body>
