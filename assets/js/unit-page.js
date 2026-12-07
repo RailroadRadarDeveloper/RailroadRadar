@@ -591,29 +591,52 @@
       box.innerHTML = '<p class="unit-empty">No previous trips in the loaded reports.</p>';
       return;
     }
-    var html = '<ul class="unit-trip-list">' + rows.slice(0, shown).map(function (rep) {
-      var train = String(rep.trainNumber || '').trim();
-      var vehicle = String(rep.vehicleId || '').trim();
-      var trip = rosterTrip(trips, vehicle, train, reportMs(rep));
-      var when = String(rep.serviceDate || '').trim() || fmtDay(reportMs(rep));
-      var others = reportUnits(rep).filter(function (u) { return !sameId(u.id, id); });
-      var equip = others.map(function (u) {
-        var label = u.id + (u.unitName && u.unitName !== u.id ? (' · ' + u.unitName) : '');
-        return link(agency, u.id, knownLoco(agency, u.id, u) ? label : ('Cab ' + label));
-      }).join(', ');
-      var displayTrain = train || trip.train;
-      var bits = [];
-      if (trip.line) bits.push(trip.line);
-      if (displayTrain) bits.push('Train ' + displayTrain);
-      if (trip.dest) bits.push('to ' + trip.dest);
-      var seen = trip.firstSeen ? (fmtTripTime(trip.firstSeen) + (trip.lastSeen && trip.lastSeen !== trip.firstSeen ? '–' + fmtTripTime(trip.lastSeen) : '')) : '';
-      return '<li class="unit-trip">' +
-        '<div class="unit-trip-top"><strong>' + esc(when) + '</strong>' + (seen ? '<span class="unit-trip-time">' + esc(seen) + '</span>' : '') + '</div>' +
-        (bits.length ? ('<div class="unit-trip-main">' + esc(bits.join(' · ')) + '</div>') : '<div class="unit-trip-main unit-trip-unavailable">Service details unavailable for this date</div>') +
-        (equip ? ('<div class="unit-trip-equip">Consist: ' + equip + '</div>') : '') +
-        '<div class="unit-meta">Reported by ' + esc(reporterName(rep)) + '</div>' +
-        '</li>';
-    }).join('') + '</ul>';
+    function dayKey(rep) {
+      var ms = reportMs(rep);
+      if (!ms) return 'unknown';
+      try {
+        var parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms));
+        var values = {};
+        parts.forEach(function (p) { values[p.type] = p.value; });
+        return values.year + '-' + values.month + '-' + values.day;
+      } catch (_) { return fmtDay(ms); }
+    }
+    function dayLabel(key) {
+      if (key === 'unknown') return 'Date unavailable';
+      var now = new Date();
+      var today = dayKey({ createdAt: now.toISOString() });
+      var yesterdayDate = new Date(now.getTime() - 86400000);
+      var yesterday = dayKey({ createdAt: yesterdayDate.toISOString() });
+      if (key === today) return 'Today';
+      if (key === yesterday) return 'Yesterday';
+      var p = key.split('-');
+      return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])));
+    }
+    var groups = {};
+    var order = [];
+    rows.slice(0, shown).forEach(function (rep) {
+      var key = dayKey(rep);
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(rep);
+    });
+    var html = order.map(function (key) {
+      var items = groups[key].map(function (rep) {
+        var train = String(rep.trainNumber || '').trim();
+        var vehicle = String(rep.vehicleId || '').trim();
+        var trip = rosterTrip(trips, vehicle, train, reportMs(rep));
+        var displayTrain = train || trip.train;
+        var time = trip.firstSeen ? (fmtTripTime(trip.firstSeen) + (trip.lastSeen && trip.lastSeen !== trip.firstSeen ? ' to ' + fmtTripTime(trip.lastSeen) : '')) : fmtTripTime(reportMs(rep));
+        var where = '<span class="trip-where">' +
+          '<b>' + esc(trip.line || 'Service details unavailable') + '</b>' +
+          (displayTrain ? '<span class="trip-num">Train ' + esc(displayTrain) + '</span>' : '') +
+          (trip.dest ? '<span>To ' + esc(trip.dest) + '</span>' : '') +
+          '</span>';
+        return '<li class="trip">' + where +
+          '<span class="trip-time">' + esc(time ? (trip.firstSeen && trip.lastSeen && trip.firstSeen !== trip.lastSeen ? time : 'Seen at ' + time) : 'Time unavailable') + '</span>' +
+          '</li>';
+      }).join('');
+      return '<section class="day"><h3>' + esc(dayLabel(key)) + '</h3><ul class="trips">' + items + '</ul></section>';
+    }).join('');
     if (rows.length > shown) html += '<button type="button" class="unit-more" id="unit-trips-more">Load More</button>';
     box.innerHTML = html;
     var more = box.querySelector('#unit-trips-more');
