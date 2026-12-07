@@ -439,6 +439,7 @@
         '<article class="unit-now">' + nowHtml + '</article>' +
         '<div id="unit-live" class="unit-live"><p class="unit-quiet">Not Running Now</p></div>' +
         '<h2 class="unit-lines-title">Previous Trips</h2>' +
+        '<div class="unit-trip-signin"><span>Sign in for more details</span><a href="/mytrips/">Sign In</a></div>' +
         '<div id="unit-trips"></div>' +
         '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
         '<p class="unit-foot">Line names and destinations use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
