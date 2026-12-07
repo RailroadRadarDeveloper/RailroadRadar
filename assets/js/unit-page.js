@@ -84,25 +84,34 @@
     var out = [];
     function add(id, extra) {
       extra = extra || {};
-      splitIds(id).forEach(function (one) {
+      var parts = splitIds(id);
+      parts.forEach(function (one) {
         var c = canonId(one);
         if (!c || out.some(function (u) { return sameId(u.id, c); })) return;
+        // A comma-separated id shares one locoType. Only the single-id case keeps it,
+        // so a cab number in that list is not treated as a locomotive.
+        var piece = parts.length === 1 ? extra : {};
+        var name = String(piece.unitName || '').trim();
+        if (/[,+]/.test(name)) name = '';
         out.push({
           id: c,
           raw: one,
-          locoType: String(extra.locoType || '').trim(),
-          unitName: /[,+]/.test(String(extra.unitName || '')) ? '' : String(extra.unitName || '').trim(),
-          specialOverride: !!extra.specialOverride
+          locoType: String(piece.locoType || '').trim(),
+          unitName: name,
+          specialOverride: !!piece.specialOverride
         });
       });
     }
-    if (rep && Array.isArray(rep.locomotives) && rep.locomotives.length) {
+    if (rep && Array.isArray(rep.locomotives)) {
       rep.locomotives.forEach(function (L) {
         if (L) add(L.locomotiveId || L.id, L);
       });
-    } else if (rep) {
-      add(rep.locomotiveId, rep);
+    }
+    if (rep) {
+      add(rep.locomotiveId, { locoType: rep.locoType, unitName: rep.unitName, specialOverride: rep.specialOverride });
       add(rep.locomotiveId2, { locoType: rep.locoType2, unitName: rep.unitName2 });
+      // The cab car is usually the MBTA vehicle id, not a second locomotive.
+      add(rep.vehicleId, {});
     }
     return out;
   }
@@ -231,17 +240,43 @@
     });
   }
 
-  function currentStatus(agency, id, reports) {
-    var newest = reports[0];
-    if (!newest) return null;
-    var units = reportUnits(newest);
+  // Same rule as the map: a cab pairing is a locomotive plus a car that is not one
+  // (often the vehicle id). A report that lists this locomotive alone is a self-report.
+  // Running Solo wins only when that self-report is newer than the latest pairing.
+  function classifyReport(agency, id, rep) {
+    var units = reportUnits(rep);
     var others = units.filter(function (u) { return !sameId(u.id, id); });
     var cabs = others.filter(function (u) { return !knownLoco(agency, u.id, u); });
     var locos = others.filter(function (u) { return knownLoco(agency, u.id, u); });
-    var kind = 'solo';
-    if (cabs.length) kind = 'cab';
-    else if (locos.length) kind = 'with';
-    return { kind: kind, report: newest, cabs: cabs, locos: locos };
+    var vehicleIsSelf = sameId(rep && rep.vehicleId, id);
+    var listsOnlySelf = !others.length;
+    return {
+      report: rep,
+      ms: reportMs(rep),
+      solo: listsOnlySelf || (vehicleIsSelf && !cabs.length && !locos.length),
+      cabs: cabs,
+      locos: locos
+    };
+  }
+
+  function currentStatus(agency, id, reports) {
+    if (!reports || !reports.length) return null;
+    var sorted = reports.slice().sort(function (a, b) { return reportMs(b) - reportMs(a); });
+    var pairing = null;
+    var solo = null;
+    sorted.forEach(function (rep) {
+      var row = classifyReport(agency, id, rep);
+      if (row.solo) { if (!solo) solo = row; }
+      else if (!pairing) pairing = row;
+    });
+    if (solo && (!pairing || solo.ms > pairing.ms)) {
+      return { kind: 'solo', report: solo.report, cabs: [], locos: [] };
+    }
+    if (pairing) {
+      var kind = pairing.cabs.length ? 'cab' : 'with';
+      return { kind: kind, report: pairing.report, cabs: pairing.cabs, locos: pairing.locos };
+    }
+    return null;
   }
 
   function fmtWhen(ms) {
@@ -288,14 +323,14 @@
       var whoName = reporterName(rep);
       var meta = [when, whoName].filter(Boolean).join(' · ');
       var head = '';
-      if (status.kind === 'cab') {
-        head = '<p class="unit-pair-label">Cab Car ' + status.cabs.map(function (c) {
-          return link(agency, c.id, c.unitName && c.unitName !== c.id ? (c.id + ' · ' + c.unitName) : c.id);
-        }).join(', ') + '</p>';
-      } else if (status.kind === 'with') {
-        head = '<p class="unit-pair-label">Running With ' + status.locos.map(function (c) {
-          return link(agency, c.id, c.id);
-        }).join(', ') + '</p>';
+      function unitLabel(u) {
+        return link(agency, u.id, u.unitName && u.unitName !== u.id ? (u.id + ' · ' + u.unitName) : u.id);
+      }
+      if (status.kind === 'cab' || status.kind === 'with') {
+        var pairBits = [];
+        if (status.cabs.length) pairBits.push('Cab Car ' + status.cabs.map(unitLabel).join(', '));
+        if (status.locos.length) pairBits.push((status.cabs.length ? '' : 'With ') + status.locos.map(unitLabel).join(', '));
+        head = '<p class="unit-pair-label">' + pairBits.join(' · ') + '</p>';
       } else {
         head = '<p class="unit-solo">Running Solo</p>';
       }
@@ -392,5 +427,6 @@
   root.rrUnitAgency = agencyOf;
   root.rrUnitPageHref = unitHref;
   root.rrReportUnitIds = reportUnits;
+  root.rrUnitPairingDecision = currentStatus;
   root.rrMountUnitRoster = mountUnit;
 })(typeof window !== 'undefined' ? window : globalThis);
