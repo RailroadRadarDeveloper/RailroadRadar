@@ -576,6 +576,67 @@ service cloud.firestore {
       allow create, update, delete: if isBootstrapAdmin() || isAdmin();
     }
 
+    // Trusted roster editors, picked in the admin panel. No email is stored.
+    function isRosterEditor() {
+      return isAdmin()
+        || (activeUser() && exists(/databases/$(database)/documents/rosterEditors/$(request.auth.uid)));
+    }
+
+    match /rosterEditors/{uid} {
+      allow get: if isAdmin() || (activeUser() && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update: if (isBootstrapAdmin() || isAdmin())
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'username', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && strOk(request.resource.data.displayName, 80)
+        && request.resource.data.displayName is string
+        && strOk(request.resource.data.username, 24)
+        && request.resource.data.username is string
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isBootstrapAdmin() || isAdmin();
+    }
+
+    match /rosterEditRequests/{id} {
+      function rosterRequestOk() {
+        return request.resource.data.keys().hasOnly([
+            'agency', 'unitId', 'action', 'name', 'type', 'iconUrl', 'notes', 'reason',
+            'current', 'uid', 'displayName', 'status', 'createdAt'])
+          && request.resource.data.agency is string
+          && request.resource.data.agency.matches('[a-z]{2,16}')
+          && request.resource.data.unitId is string
+          && request.resource.data.unitId.size() > 0
+          && request.resource.data.unitId.size() <= 64
+          && request.resource.data.action in ['update', 'add', 'remove']
+          && request.resource.data.status == 'pending'
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 80
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.reason.size() <= 500
+          && request.resource.data.createdAt == request.time
+          && strOk(request.resource.data.get('name', null), 120)
+          && strOk(request.resource.data.get('type', null), 80)
+          && strOk(request.resource.data.get('notes', null), 500)
+          && strOk(request.resource.data.get('iconUrl', null), 200)
+          && (!('iconUrl' in request.resource.data)
+              || request.resource.data.iconUrl == null
+              || request.resource.data.iconUrl.matches('/assets/.+[.]png'))
+          && request.resource.data.current is map
+          && request.resource.data.current.keys().size() <= 8;
+      }
+      allow create: if isRosterEditor() && rosterRequestOk();
+      allow get: if isAdmin() || (activeUser() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || (activeUser() && resource.data.uid == request.auth.uid);
+      allow update, delete: if isBootstrapAdmin() || isAdmin();
+    }
+
+    // Approved roster changes. The built-in lists are static files, so the site merges these over them.
+    match /rosterOverrides/{id} {
+      allow read: if true;
+      allow create, update, delete: if isBootstrapAdmin() || isAdmin();
+    }
+
     // Public so everyone sees the checkmarks, so it holds no email or name.
     match /verifiedReporters/{uid} {
       allow read: if true;

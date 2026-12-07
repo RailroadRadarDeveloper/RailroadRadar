@@ -157,6 +157,17 @@ html.rr-theme-dark .pill.count{background:rgba(255,255,255,.08)}
 .pair{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:inherit;text-decoration:none}
 a.pair:hover,.pair:hover{border-color:var(--navy)}
 a.pair-line,a.pair-num{color:inherit;text-decoration:none}
+.rr-suggest{display:none}
+html.rr-can-suggest .rr-suggest{display:inline-flex;align-items:center;height:32px;margin-top:8px;padding:0 12px;border:0;border-radius:4px;background:#0ac700;color:#fff;font:700 13px/1 var(--font);cursor:pointer}
+.veh-suggest{margin-top:0;margin-left:8px}
+#rr-roster-edit{position:fixed;inset:0;z-index:80;background:rgba(7,9,62,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+#rr-roster-edit[hidden]{display:none}
+.rr-edit-card{width:min(520px,100%);max-height:min(86vh,720px);overflow:auto;background:var(--surface);color:var(--ink);border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.rr-edit-card h2{margin:0;font:700 18px/1.3 var(--font)}
+.rr-edit-card label{display:flex;flex-direction:column;gap:4px;font:700 13px/1.3 var(--font)}
+.rr-edit-card input,.rr-edit-card select,.rr-edit-card textarea{font:400 14px/1.4 var(--font);padding:8px;border:1px solid var(--field);border-radius:4px;background:var(--bg);color:var(--ink)}
+.rr-edit-actions{display:flex;justify-content:flex-end;gap:8px}
+.rr-edit-save{background:#0ac700;color:#fff;border-color:#0ac700}
 .rr-unit-link{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .rr-unit-link:hover{color:#0ac700}
 .unit-crumb{margin:0 0 12px;font:700 13px/1 var(--font)}
@@ -351,11 +362,12 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=e5b5744eb1"></script>
-<script src="/assets/js/mbta-locomotives.js?v=6b34ed2f11"></script>
+<script src="/assets/js/unit-page.js?v=01c0d00fd3"></script>
+<script src="/assets/js/mbta-locomotives.js?v=c0d0a13860"></script>
 <script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
 <script src="/assets/js/app-cookie-consent.js?v=ce091d5bf9"></script>
 <script src="/assets/js/site-nav.js?v=79d01a5530" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
@@ -585,6 +597,13 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
       });
       sec.appendChild(ul); body.appendChild(sec);
     });
+    var suggest = el('button', 'rr-suggest veh-suggest', 'Suggest Edit');
+    suggest.type = 'button';
+    suggest.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (window.rrOpenRosterEdit) window.rrOpenRosterEdit({ agency: 'mbta', unitId: id });
+    });
+    head.appendChild(suggest);
     head.addEventListener('click', function (e) {
       if (e.target && e.target.closest && e.target.closest('a')) return;
       open[id] = !open[id]; li.classList.toggle('open', open[id]); body.hidden = !open[id]; head.setAttribute('aria-expanded', open[id] ? 'true' : 'false');
@@ -681,6 +700,36 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     if (pane && window.rrMountUnitRoster) window.rrMountUnitRoster({ agency: unitParams.agency, id: unitParams.id, root: pane, trips: data });
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - loadedAt > 120000) load(); });
+  function watchRosterEditor() {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.auth || watchRosterEditor.wired) return;
+      if (!firebase.apps.length) return;
+      watchRosterEditor.wired = true;
+      firebase.auth().onAuthStateChanged(function (user) {
+        if (!user) {
+          document.documentElement.classList.remove('rr-can-suggest');
+          window.__rrEditorProfile = null;
+          return;
+        }
+        var email = String(user.email || '').toLowerCase();
+        var store = firebase.firestore();
+        Promise.all([
+          store.collection('rosterEditors').doc(user.uid).get().catch(function () { return null; }),
+          email ? store.collection('admins').doc(email).get().catch(function () { return null; }) : Promise.resolve(null)
+        ]).then(function (snaps) {
+          var trusted = !!(snaps[0] && snaps[0].exists);
+          var adminDoc = snaps[1] && snaps[1].exists ? (snaps[1].data() || {}) : null;
+          var perms = adminDoc && adminDoc.perms;
+          var admin = !!(adminDoc && (email === 'turokerr@gmail.com' || email === 'railroadradar@gmail.com' || (perms && (perms.viewReports || perms.banUsers || perms.manageAdmins || perms.deleteReports))));
+          var ok = trusted || admin;
+          document.documentElement.classList.toggle('rr-can-suggest', ok);
+          var editor = snaps[0] && snaps[0].exists ? (snaps[0].data() || {}) : {};
+          window.__rrEditorProfile = ok ? { uid: user.uid, name: String(editor.displayName || user.displayName || editor.username || 'Editor').slice(0, 80) } : null;
+          if (ok && unitParams && window.rrShowOwnRosterRequests) window.rrShowOwnRosterRequests(unitParams.agency, unitParams.id);
+        });
+      });
+    } catch (_) {}
+  }
   if (unitParams) {
     loadPairings();
     showUnit();
@@ -690,6 +739,7 @@ html.rr-theme-dark .pair-name,html.rr-theme-dark .pair-pfp.is-initials{color:var
     load();
     loadPairings();
   }
+  watchRosterEditor();
 })();
 </script>
 </body>

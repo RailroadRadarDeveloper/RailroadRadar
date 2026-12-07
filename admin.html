@@ -12,7 +12,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
   <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-  <script src="/assets/js/mbta-locomotives.js?v=6b34ed2f11"></script>
+  <script src="/assets/js/mbta-locomotives.js?v=c0d0a13860"></script>
   <link rel="stylesheet" href="/assets/fonts/roboto.css">
   <style>
     :root {
@@ -696,6 +696,8 @@
         <button type="button" class="rr-admin-tab" data-admin-tab="issues" id="admin-tab-issues">Issue Reports</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="survey" id="admin-tab-survey">Survey</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="facilities" id="admin-tab-facilities">Facilities</button>
+        <button type="button" class="rr-admin-tab" data-admin-tab="editors" id="admin-tab-editors">Roster Editors</button>
+        <button type="button" class="rr-admin-tab" data-admin-tab="requests" id="admin-tab-requests">Roster Requests</button>
       </div>
       <div class="rr-lightbox-body">
         <div class="rr-modal-error" id="admin-dashboard-error"></div>
@@ -1053,6 +1055,32 @@
               <tbody id="admin-facilities-list"></tbody>
             </table>
           </div>
+        </div>
+        <div class="rr-admin-pane" id="admin-pane-editors" data-admin-pane="editors">
+          <p class="rr-modal-hint" style="margin-top:0;">Search by username and add people who may suggest roster edits. Only you can approve those edits.</p>
+          <div class="rr-admin-toolbar">
+            <input type="search" id="admin-editor-search" placeholder="Username Or Name" aria-label="Search by username or display name" autocomplete="off">
+            <button type="button" class="rr-btn secondary" id="admin-editors-refresh">Refresh</button>
+          </div>
+          <div id="admin-editor-results" class="rr-lightbox-actions"></div>
+          <div class="rr-admin-table-wrap">
+            <table class="rr-admin-table">
+              <thead><tr><th>Name</th><th>Username</th><th></th></tr></thead>
+              <tbody id="admin-editors-tbody"></tbody>
+            </table>
+          </div>
+          <p class="rr-modal-hint" id="admin-editors-status"></p>
+        </div>
+        <div class="rr-admin-pane" id="admin-pane-requests" data-admin-pane="requests">
+          <p class="rr-modal-hint" style="margin-top:0;">Pending suggestions. Approving saves an override that the site shows on top of the built-in roster.</p>
+          <div class="rr-admin-toolbar"><button type="button" class="rr-btn secondary" id="admin-requests-refresh">Refresh</button></div>
+          <div class="rr-admin-table-wrap">
+            <table class="rr-admin-table">
+              <thead><tr><th>Unit</th><th>Current → Proposed</th><th></th></tr></thead>
+              <tbody id="admin-requests-tbody"></tbody>
+            </table>
+          </div>
+          <p class="rr-modal-hint" id="admin-requests-status"></p>
         </div>
       </div>
     </div>
@@ -1459,7 +1487,7 @@
       err.textContent = msg;
       err.classList.add('visible');
     }
-    const ADMIN_TAB_KEYS = ['reports', 'pending', 'audit', 'bans', 'admins', 'roster', 'verified', 'accounts', 'points', 'trips', 'survey', 'facilities', 'issues'];
+    const ADMIN_TAB_KEYS = ['reports', 'pending', 'audit', 'bans', 'admins', 'roster', 'verified', 'accounts', 'points', 'trips', 'survey', 'facilities', 'issues', 'editors', 'requests'];
     function adminTabFromUrl(fallback) {
       const params = new URLSearchParams(window.location.search);
       const requested = String(params.get('section') || '').toLowerCase();
@@ -1525,7 +1553,142 @@
       } else if (tab === 'issues') {
         if (!perms.viewReports) { setAdminError('Missing viewReports permission.'); return; }
         await loadAdminIssueReports();
+      } else if (tab === 'editors') {
+        await loadRosterEditors();
+      } else if (tab === 'requests') {
+        await loadRosterRequests();
       }
+    }
+    async function searchRosterEditorUsers(q) {
+      q = String(q || '').trim();
+      const box = document.getElementById('admin-editor-results');
+      if (!box) return;
+      if (q.length < 2 || !db) { box.innerHTML = ''; return; }
+      const lower = q.toLowerCase();
+      const titled = q.charAt(0).toUpperCase() + q.slice(1);
+      const byUid = new Map();
+      function addEditorHit(row) {
+        if (!row || !row.uid) return;
+        const prev = byUid.get(row.uid) || { uid: row.uid, username: '', displayName: '' };
+        if (row.username) prev.username = String(row.username);
+        const name = String(row.displayName || '');
+        if (name && name.indexOf('@') === -1) prev.displayName = name;
+        byUid.set(row.uid, prev);
+      }
+      const jobs = [
+        db.collection('usernames').orderBy(firebase.firestore.FieldPath.documentId()).startAt(lower).endAt(lower + '\uf8ff').limit(8).get().then(function(snap) {
+          snap.forEach(function(doc) {
+            const d = doc.data() || {};
+            addEditorHit({ uid: String(d.uid || '').trim(), username: String(d.username || doc.id || '') });
+          });
+        }).catch(function() {})
+      ];
+      [q, titled, lower].forEach(function(prefix, index, list) {
+        if (list.indexOf(prefix) !== index) return;
+        jobs.push(db.collection('publicProfiles').orderBy('displayName').startAt(prefix).endAt(prefix + '\uf8ff').limit(8).get().then(function(snap) {
+          snap.forEach(function(doc) {
+            const d = doc.data() || {};
+            addEditorHit({ uid: doc.id, username: d.username, displayName: d.displayName });
+          });
+        }).catch(function() {}));
+      });
+      await Promise.all(jobs);
+      const rows = Array.from(byUid.values()).slice(0, 8);
+      await Promise.all(rows.map(function(row) {
+        if (row.displayName) return null;
+        return db.collection('publicProfiles').doc(row.uid).get().then(function(doc) {
+          if (!doc.exists) return;
+          const d = doc.data() || {};
+          addEditorHit({ uid: row.uid, username: d.username, displayName: d.displayName });
+        }).catch(function() {});
+      }));
+      box.innerHTML = rows.filter(function(row) { return row.uid; }).map(function(row) {
+        const label = (row.displayName ? row.displayName + ' · ' : '') + row.username;
+        return '<button type="button" class="rr-btn secondary" data-editor-add="' + escapeHtmlLite(row.uid) + '" data-editor-name="' + escapeHtmlLite(row.displayName || row.username) + '" data-editor-user="' + escapeHtmlLite(row.username) + '">Add ' + escapeHtmlLite(label) + '</button>';
+      }).join(' ') || '<p class="rr-modal-hint">No Matching User.</p>';
+    }
+    async function loadRosterEditors() {
+      const body = document.getElementById('admin-editors-tbody');
+      const status = document.getElementById('admin-editors-status');
+      if (!db) { if (status) status.textContent = 'Firestore unavailable.'; return; }
+      if (status) status.textContent = 'Loading roster editors…';
+      const snap = await db.collection('rosterEditors').limit(50).get();
+      const rows = [];
+      snap.forEach(function(doc) { rows.push(Object.assign({ id: doc.id }, doc.data() || {})); });
+      if (body) {
+        body.innerHTML = rows.map(function(row) {
+          return '<tr><td>' + escapeHtmlLite(row.displayName || 'Editor') + '</td><td>' + escapeHtmlLite(row.username || '') + '</td><td><button type="button" class="rr-btn secondary" data-editor-remove="' + escapeHtmlLite(row.id) + '">Remove</button></td></tr>';
+        }).join('') || '<tr><td colspan="3">No trusted roster editors yet.</td></tr>';
+      }
+      if (status) status.textContent = rows.length + ' trusted editor' + (rows.length === 1 ? '' : 's');
+    }
+    async function setRosterEditor(uid, name, username, on) {
+      if (!db || !uid) return;
+      const ref = db.collection('rosterEditors').doc(uid);
+      if (!on) { await ref.delete(); }
+      else {
+        await ref.set({
+          uid: uid,
+          displayName: String(name || 'Editor').slice(0, 80),
+          username: String(username || '').slice(0, 24),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+      await loadRosterEditors();
+    }
+    function rosterDiff(current, proposed) {
+      const cur = current || {};
+      return ['name', 'type', 'iconUrl', 'notes'].map(function(key) {
+        const before = cur[key] || '—';
+        const after = proposed[key] || '—';
+        if (String(before) === String(after)) return '';
+        return '<div><strong>' + escapeHtmlLite(key) + '</strong> ' + escapeHtmlLite(before) + ' → ' + escapeHtmlLite(after) + '</div>';
+      }).filter(Boolean).join('') || '<div>No field changes.</div>';
+    }
+    async function loadRosterRequests() {
+      const body = document.getElementById('admin-requests-tbody');
+      const status = document.getElementById('admin-requests-status');
+      if (!db) { if (status) status.textContent = 'Firestore unavailable.'; return; }
+      if (status) status.textContent = 'Loading roster requests…';
+      const snap = await db.collection('rosterEditRequests').where('status', '==', 'pending').limit(40).get();
+      const rows = [];
+      snap.forEach(function(doc) { rows.push(Object.assign({ id: doc.id }, doc.data() || {})); });
+      if (body) {
+        body.innerHTML = rows.map(function(row) {
+          return '<tr><td>' + escapeHtmlLite((row.agency || '') + ' ' + (row.unitId || '')) + '<div class="meta">' + escapeHtmlLite(row.displayName || 'Editor') + ' · ' + escapeHtmlLite(row.action || 'update') + '</div><div class="meta">' + escapeHtmlLite(row.reason || '') + '</div></td><td>' + rosterDiff(row.current, row) + '</td><td><button type="button" class="rr-btn" data-request-approve="' + escapeHtmlLite(row.id) + '">Approve</button> <button type="button" class="rr-btn secondary" data-request-reject="' + escapeHtmlLite(row.id) + '">Reject</button></td></tr>';
+        }).join('') || '<tr><td colspan="3">No pending roster requests.</td></tr>';
+      }
+      if (status) status.textContent = rows.length + ' pending request' + (rows.length === 1 ? '' : 's');
+      window.__rrRosterRequestRows = rows;
+    }
+    async function reviewRosterRequest(id, approve) {
+      if (!db || !id) return;
+      const row = (window.__rrRosterRequestRows || []).find(function(item) { return item.id === id; });
+      const typed = window.prompt(approve ? 'Note for the editor (optional)' : 'Reason for rejecting (optional)');
+      if (typed === null) return;
+      const note = typed;
+      if (approve && row) {
+        const unitId = String(row.unitId || '').trim();
+        const agency = String(row.agency || '').trim().toLowerCase();
+        await db.collection('rosterOverrides').doc((agency + '_' + unitId).slice(0, 180)).set({
+          agency: agency,
+          unitId: unitId,
+          action: row.action || 'update',
+          name: row.name || '',
+          type: row.type || '',
+          iconUrl: row.iconUrl || null,
+          notes: row.notes || '',
+          active: row.action !== 'remove',
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        try { if (window.rrFsCache && window.rrFsCache.drop) window.rrFsCache.drop('rosterOverrides'); } catch (_) {}
+      }
+      await db.collection('rosterEditRequests').doc(id).update({
+        status: approve ? 'approved' : 'rejected',
+        reviewNote: String(note || '').slice(0, 300),
+        reviewedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      await loadRosterRequests();
     }
     var BUILTIN_FACILITIES = [
       { id: 'southampton-street-yard', name: 'Southampton Street Yard', agency: 'amtrak', color: '#00529B', lat: 42.33293, lng: -71.06091 },
@@ -4880,6 +5043,28 @@
           if (e.target === adminModal) closeAdminDashboard();
         });
       }
+      const editorSearch = document.getElementById('admin-editor-search');
+      const editorResults = document.getElementById('admin-editor-results');
+      const editorsBody = document.getElementById('admin-editors-tbody');
+      const requestsBody = document.getElementById('admin-requests-tbody');
+      if (editorSearch) editorSearch.addEventListener('input', function() { searchRosterEditorUsers(editorSearch.value); });
+      if (document.getElementById('admin-editors-refresh')) document.getElementById('admin-editors-refresh').addEventListener('click', loadRosterEditors);
+      if (document.getElementById('admin-requests-refresh')) document.getElementById('admin-requests-refresh').addEventListener('click', loadRosterRequests);
+      if (editorResults) editorResults.addEventListener('click', function(ev) {
+        const btn = ev.target.closest('[data-editor-add]');
+        if (!btn) return;
+        setRosterEditor(btn.getAttribute('data-editor-add'), btn.getAttribute('data-editor-name'), btn.getAttribute('data-editor-user'), true);
+      });
+      if (editorsBody) editorsBody.addEventListener('click', function(ev) {
+        const btn = ev.target.closest('[data-editor-remove]');
+        if (btn) setRosterEditor(btn.getAttribute('data-editor-remove'), '', '', false);
+      });
+      if (requestsBody) requestsBody.addEventListener('click', function(ev) {
+        const yes = ev.target.closest('[data-request-approve]');
+        const no = ev.target.closest('[data-request-reject]');
+        if (yes) reviewRosterRequest(yes.getAttribute('data-request-approve'), true);
+        else if (no) reviewRosterRequest(no.getAttribute('data-request-reject'), false);
+      });
       document.querySelectorAll('.rr-admin-tab').forEach(function(btn) {
         btn.addEventListener('click', async function() {
           const tab = btn.getAttribute('data-admin-tab');
