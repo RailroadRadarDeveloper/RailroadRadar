@@ -2237,6 +2237,46 @@
      max-height: min(88vh, 820px);
      font-family: "Google Sans", Roboto, Arial, sans-serif;
    }
+   .rr-board-see-all {
+     margin-left: auto;
+     margin-right: 12px;
+     color: #0ac700;
+     font-size: 13px;
+     font-weight: 700;
+     text-decoration: none;
+   }
+   .rr-board-see-all:hover { text-decoration: underline; }
+   html.rr-reports-page #map,
+   html.rr-reports-page .footer,
+   html.rr-reports-page #control-panel,
+   html.rr-reports-page #overlay,
+   html.rr-reports-page #loading-screen {
+     visibility: hidden;
+   }
+   html.rr-reports-page #specials-board-modal.open {
+     top: 60px;
+     padding: 0;
+     background: #f4f6fa;
+     align-items: stretch;
+     justify-content: center;
+   }
+   html.rr-reports-page #specials-board-modal .rr-lightbox {
+     width: min(960px, 100%);
+     max-width: none;
+     height: 100%;
+     max-height: none;
+     box-shadow: none;
+     background: #f4f6fa;
+   }
+   html.rr-reports-page #specials-board-modal .rr-modal-header {
+     background: #07093e;
+   }
+   html.rr-reports-page #specials-board-modal .rr-admin-tab.active {
+     background: #07093e;
+     border-bottom: 3px solid #0ac700;
+   }
+   html.rr-reports-page .rr-board-see-all,
+   html.rr-reports-page #specials-board-close { display: none; }
    @media (max-width: 700px) {
      .rr-board-card { padding: 8px 10px; }
      .rr-board-loco { width: 36px; height: 36px; }

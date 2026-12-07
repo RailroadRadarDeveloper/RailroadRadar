@@ -13033,13 +13033,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const btnP = document.getElementById('btn-specials-panel');
         const btnC = document.getElementById('specials-board-close');
         const modal = document.getElementById('specials-board-modal');
-        function openFromLink(e) {
-          if (e && e.preventDefault) e.preventDefault();
-          openSpecialsBoard();
-        }
-        if (btnH) btnH.addEventListener('click', openFromLink);
-        if (btnP) btnP.addEventListener('click', openFromLink);
-        if (btnC) btnC.addEventListener('click', closeSpecialsBoard);
+        if (btnC) btnC.addEventListener('click', function() {
+          if (document.documentElement.classList.contains('rr-reports-page')) {
+            location.href = '/map/';
+            return;
+          }
+          closeSpecialsBoard();
+        });
         if (modal) modal.addEventListener('click', function(e) { if (e.target === modal) closeSpecialsBoard(); });
         document.querySelectorAll('[data-board-tab]').forEach(function(btn) {
           btn.addEventListener('click', function() { setBoardTab(btn.getAttribute('data-board-tab')); });
@@ -13060,6 +13060,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (search) search.addEventListener('input', renderReportsBoard);
         document.addEventListener('keydown', function(e) {
           if (e.key !== 'Escape') return;
+          if (document.documentElement.classList.contains('rr-reports-page')) return;
           const m = document.getElementById('specials-board-modal');
           if (m && m.classList.contains('open')) {
             closeSpecialsBoard();
@@ -13068,7 +13069,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         });
         try {
           var reportsPath = (location.pathname || '/').replace(/\/index\.html$/i, '').replace(/\/+$/, '') || '/';
-          if (reportsPath === '/specials' || reportsPath === '/recent-reports') openSpecialsBoard();
+          if (reportsPath === '/reports') {
+            document.documentElement.classList.add('rr-reports-page');
+            openSpecialsBoard();
+            setBoardTab('reports');
+          } else if (reportsPath === '/recent-reports') {
+            openSpecialsBoard();
+            setBoardTab('reports');
+          } else if (reportsPath === '/specials') {
+            var boardTitle = document.getElementById('specials-board-title');
+            if (boardTitle) boardTitle.textContent = 'Special Interest';
+            openSpecialsBoard();
+            setBoardTab('specials');
+          }
         } catch (_) {}
       }
 
@@ -19876,7 +19889,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const picked = {};
         rrNotifyNormList(rrNotifyDraftTrains).forEach(function(k) { picked[k] = true; });
         const rails = rrNotifyCheckedRails();
-        let html = '<option value="">Specials — pick one to add</option>';
+        let html = '<option value="">Special Interest — Pick One to Add</option>';
         rrNotifyRosterUnits().forEach(function(u) {
           const agency = String(u.agency || '').toLowerCase();
           const id = String(u.id || '').trim();
@@ -21248,7 +21261,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       /* General, how-to and policy questions are answered from assets/data/site-index.json: hand-picked
          sentences quoted word for word from RailroadRadar's own pages (tests/static/check.js keeps them true).
          The file is fetched once, the first time Ask gets this far, and costs no MBTA or worker request. */
-      const RR_ASK_SITE_INDEX_URL = '/assets/data/site-index.json?v=74bb568d39';
+      const RR_ASK_SITE_INDEX_URL = '/assets/data/site-index.json?v=d9a291b3dd';
       const RR_ASK_SITE_STOP = new Set(('a about am an and any are as at be been by can could d did do does dont for from get got have '
         + 'how i if im in is it its ll me my number of on or our phone please re s should so t tell that the there this to us use using '
         + 've want was we what whats when where which who why will with would you your railroadradar site website app page').split(' '));
@@ -22083,7 +22096,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const answer = rrAskAscii(data && data.answer);
           if (!res.ok || !answer) return null;
           const links = [];
-          if (evidence.reports.length) links.push({ href: '/specials/', text: 'Open Recent Reports' });
+          if (evidence.reports.length) links.push({ href: '/reports/', text: 'Open Recent Reports' });
           if (evidence.roster.length) links.push({ href: '/roster/', text: 'Open Equipment Roster' });
           return {
             answer: answer,
