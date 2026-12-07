@@ -10535,6 +10535,27 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const vid = String(opts.vehicleId || '').trim();
         const trainNumber = String(opts.trainNumber || '').trim();
         const escFn = (typeof escapeHtml === 'function') ? escapeHtml : function(s) { return String(s).replace(/</g, '<'); };
+        function popupUnitLinks(rep, agency) {
+          const locos = normalizeReportLocomotives(rep);
+          const parts = [];
+          (locos.length ? locos : [{ locomotiveId: rep && rep.locomotiveId, locoType: rep && rep.locoType, unitName: rep && rep.unitName }]).forEach(function (L) {
+            if (!L) return;
+            const bits = (typeof window.rrUnitSplitIds === 'function') ? window.rrUnitSplitIds(L.locomotiveId) : [String(L.locomotiveId || '').trim()].filter(Boolean);
+            (bits.length ? bits : ['']).forEach(function (one) {
+              let label = '';
+              if (agency === 'mbta' && one) {
+                const d = rrMbtaLocoDisplay(one, L.locoType);
+                if (d.type && (d.number || one)) label = d.type + ' #' + (d.number || one);
+              }
+              if (!label) label = formatOneLocoLabel(one, L.locoType, bits.length > 1 ? '' : L.unitName, rep && rep.vehicleId);
+              if (!label) return;
+              const href = one && typeof window.rrUnitPageHref === 'function' ? window.rrUnitPageHref(agency, one) : '';
+              const text = escFn(label);
+              parts.push(href ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(href) + '">' + text + '</a>') : text);
+            });
+          });
+          return parts.join(' + ');
+        }
         let rep = null;
         if (!trainReportsLoadFailed) {
           if (a === 'mbta') {
@@ -10571,8 +10592,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           body = '<div class="loco-report-label">Report</div><div class="loco-report-unit">Unavailable</div>';
         } else if (!hasUnit && feedLocoKnown && feedLoco) {
           const unit = feedLoco.type ? (feedLoco.type + ' #' + (feedLoco.number || feedLocoNum)) : String(feedLoco.number || feedLocoNum);
+          const feedHref = (typeof window.rrUnitPageHref === 'function') ? window.rrUnitPageHref('mbta', feedLoco.number || feedLocoNum) : '';
+          const feedHtml = feedHref ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(feedHref) + '">' + escFn(unit) + '</a>') : escFn(unit);
           body = '<div class="loco-report-label">' + (feedLoco.paint ? 'Special unit' : 'Locomotive') + '</div>' +
-            '<div class="loco-report-unit">' + escFn(unit) + '</div>' +
+            '<div class="loco-report-unit">' + feedHtml + '</div>' +
             (feedLoco.paint ? ('<div class="loco-report-meta">' + escFn(feedLoco.paint) + '</div>') : '');
         } else if (!hasUnit) {
           body = '<div class="loco-report-label">Reported unit</div><div class="loco-report-unit is-empty">' + (window.__rrTrainReportsLoadedAt ? 'None yet' : 'Checking reports...') + '</div>';
@@ -10602,8 +10625,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let meta = when ? escFn(when) : '';
           if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
           const comment = String(rep.comment || '').trim();
+          const unitHtml = popupUnitLinks(rep, a) || escFn(unit);
           body = '<div class="loco-report-label">Reported unit</div>' +
-            '<div class="loco-report-unit">' + escFn(unit) + '</div>' +
+            '<div class="loco-report-unit">' + unitHtml + '</div>' +
             (paintLine ? ('<div class="loco-report-meta">' + escFn(paintLine) + '</div>') : '') +
             (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
             (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
@@ -10619,7 +10643,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             let meta = when ? escFn(when) : '';
             if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
             const comment = String(rep.comment || '').trim();
-            unitHtml = '<div class="acela-equip-pop-unit">Unit ' + escFn(formatTrainReportLocoLabel(rep)) + '</div>' +
+            unitHtml = '<div class="acela-equip-pop-unit">Unit ' + (popupUnitLinks(rep, a) || escFn(formatTrainReportLocoLabel(rep))) + '</div>' +
               (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
               (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
               rrRenderHeartAction(rep);
@@ -12477,25 +12501,36 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             : reporterNameWithBadgeHtml(who.name, { uid: who.uid, verified: who.verified }))
           : '';
         const icon = boardLocoIconUrl(opts);
-        return '<button type="button" class="rr-board-card" data-rep-id="' + escapeHtmlLite(opts.id || '') + '">' +
+        const titleHtml = opts.titleHtml || title;
+        return '<div class="rr-board-card" data-rep-id="' + escapeHtmlLite(opts.id || '') + '" role="button" tabindex="0">' +
           '<div class="rr-board-card-main">' +
           (icon ? '<img class="rr-board-loco" src="' + escapeHtmlLite(icon) + '" alt="">' : '') +
           '<div class="rr-board-card-body">' +
           '<div class="rr-board-card-top"><span class="rr-board-agency">' + agency + '</span><span class="rr-board-time">' + time + '</span></div>' +
-          '<div class="rr-board-title">' + title + '</div>' +
+          '<div class="rr-board-title">' + titleHtml + '</div>' +
           (bits.length ? '<div class="rr-board-meta">' + escapeHtmlLite(bits.join(' · ')) + '</div>' : '') +
           (showWho ? ('<div class="rr-board-reporter">' + boardAvatarHtml(who) + '<span class="rr-board-reporter-name">' + nameHtml + '</span></div>') : '') +
           (note ? '<div class="rr-board-note">“' + escapeHtmlLite(note) + '”</div>' : '') +
-          '</div></div></button>';
+          '</div></div></div>';
       }
       try { window.rrFormatBoardCard = boardCardHtml; } catch (_) {}
       function bindBoardCards(container, byId) {
         if (!container) return;
         container.querySelectorAll('.rr-board-card').forEach(function(el) {
-          el.addEventListener('click', function() {
+          function open() {
             const id = el.getAttribute('data-rep-id');
             const row = byId[id];
             if (row && row.rep) focusReportedTrain(row.rep);
+          }
+          el.addEventListener('click', function(e) {
+            if (e.target && e.target.closest && e.target.closest('a')) return;
+            open();
+          });
+          el.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            if (e.target && e.target.closest && e.target.closest('a')) return;
+            e.preventDefault();
+            open();
           });
         });
         container.querySelectorAll('img.rr-board-pfp').forEach(function(img) {
@@ -12508,6 +12543,49 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (img.parentNode) img.parentNode.replaceChild(span, img);
           });
         });
+      }
+      function boardReportUnits(rep, agency) {
+        const locos = (typeof normalizeReportLocomotives === 'function') ? normalizeReportLocomotives(rep) : [];
+        const out = [];
+        locos.forEach(function(L) {
+          const raw = String((L && L.locomotiveId) || '').trim();
+          if (!raw) return;
+          const parts = (typeof window.rrUnitSplitIds === 'function') ? window.rrUnitSplitIds(raw) : [raw];
+          parts.forEach(function(one) {
+            const canon = (typeof window.rrUnitCanonId === 'function') ? window.rrUnitCanonId(one) : one;
+            if (!canon) return;
+            const key = agency + '|' + canon;
+            if (out.some(function(u) { return u.key === key; })) return;
+            const href = (typeof window.rrUnitPageHref === 'function') ? window.rrUnitPageHref(agency, canon) : '';
+            let label = one;
+            try {
+              if (agency === 'mbta' && typeof rrMbtaLocoDisplay === 'function') {
+                const d = rrMbtaLocoDisplay(one, L && L.locoType);
+                if (d.paint && d.paint !== one && !/[,+]/.test(d.paint)) label = one + ' · ' + d.paint;
+                else if (d.type) label = d.type + ' #' + (d.number || one);
+              } else if (typeof rosterEntry === 'function') {
+                const re = rosterEntry(agency, one);
+                if (re && re.name && re.name !== one && !/[,+]/.test(re.name)) label = one + ' · ' + re.name;
+              }
+            } catch (_) {}
+            out.push({
+              key: key,
+              agency: agency,
+              id: canon,
+              label: label,
+              href: href
+            });
+          });
+        });
+        return out;
+      }
+      function boardUnitTitleHtml(rep, agency) {
+        const units = boardReportUnits(rep, agency);
+        if (!units.length) return escapeHtmlLite(reportLocoLabel(agency, null, rep));
+        return units.map(function(u) {
+          const text = escapeHtmlLite(u.label);
+          return u.href ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(u.href) + '">' + text + '</a>') : text;
+        }).join(', ');
       }
       function renderSpecialsBoard() {
         const agencyF = ((document.getElementById('board-specials-agency') || {}).value || 'all');
@@ -12539,6 +12617,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             agency: r.agency,
             ms: r.ms,
             title: r.title,
+            titleHtml: (r.locoId && typeof window.rrUnitPageHref === 'function' && window.rrUnitPageHref(r.agency, r.locoId))
+              ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(window.rrUnitPageHref(r.agency, r.locoId)) + '">' + escapeHtmlLite(r.title) + '</a>')
+              : '',
             trainNumber: r.trainNumber,
             vehicleId: r.vehicleId,
             locoId: r.locoId,
@@ -12553,7 +12634,50 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const agencyF = ((document.getElementById('board-reports-agency') || {}).value || 'all');
         const sort = ((document.getElementById('board-reports-sort') || {}).value || 'newest');
         const q = String(((document.getElementById('board-reports-search') || {}).value || '')).trim().toLowerCase();
+        const locoQ = String(((document.getElementById('board-reports-loco') || {}).value || '')).trim().toLowerCase();
+        function unitMatchesLoco(u) {
+          if (!locoQ) return true;
+          const blob = (u.agency + ' ' + u.id + ' ' + u.label).toLowerCase();
+          if (blob.indexOf(locoQ) !== -1) return true;
+          const parts = locoQ.split(/\s+/).filter(Boolean);
+          const token = parts[parts.length - 1] || '';
+          if (typeof window.rrUnitSameId !== 'function' || !window.rrUnitSameId(u.id, token)) return false;
+          if (parts.length > 1 && parts[0] !== u.agency && blob.indexOf(parts[0]) === -1) return false;
+          return true;
+        }
         let rows = collectBoardReports();
+        const unitIndex = {};
+        rows.forEach(function(r) {
+          boardReportUnits(r.rep, r.agency).forEach(function(u) {
+            if (!unitIndex[u.key]) unitIndex[u.key] = u;
+          });
+        });
+        const locoList = document.getElementById('board-reports-loco-list');
+        if (locoList) {
+          const opts = Object.keys(unitIndex).map(function(k) { return unitIndex[k]; });
+          opts.sort(function(a, b) {
+            const c = String(a.agency).localeCompare(String(b.agency));
+            return c || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
+          });
+          locoList.innerHTML = opts.map(function(u) {
+            return '<option value="' + escapeHtmlLite(u.agency + ' ' + u.id) + '">' + escapeHtmlLite(agencyPrettyName(u.agency) + ' ' + u.label) + '</option>';
+          }).join('');
+        }
+        const pageLink = document.getElementById('board-reports-loco-page');
+        if (pageLink) {
+          const matches = Object.keys(unitIndex).map(function(k) { return unitIndex[k]; }).filter(function(u) {
+            return locoQ && unitMatchesLoco(u);
+          });
+          const one = matches.length === 1 ? matches[0] : null;
+          if (one && one.href) {
+            pageLink.hidden = false;
+            pageLink.href = one.href;
+            pageLink.textContent = agencyPrettyName(one.agency) + ' ' + one.id;
+          } else {
+            pageLink.hidden = true;
+            pageLink.removeAttribute('href');
+          }
+        }
         if (agencyF !== 'all') rows = rows.filter(function(r) { return r.agency === agencyF; });
         if (q) {
           rows = rows.filter(function(r) {
@@ -12561,31 +12685,33 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             return blob.indexOf(q) !== -1;
           });
         }
-        rows = sortBoardRows(rows, sort);
+        if (locoQ) {
+          rows = rows.filter(function(r) {
+            return boardReportUnits(r.rep, r.agency).some(unitMatchesLoco);
+          });
+        }
         const list = document.getElementById('board-reports-list');
         const empty = document.getElementById('board-reports-empty');
         const byId = {};
         if (!list) return;
         if (!rows.length) {
           list.innerHTML = '';
-          if (empty) empty.hidden = false;
+          if (empty) {
+            empty.hidden = false;
+            empty.textContent = locoQ ? 'No reports for that locomotive.' : 'No reports yet.';
+          }
           return;
         }
         if (empty) empty.hidden = true;
         let html = '';
-        let lastAg = null;
-        rows.forEach(function(r, i) {
-          const id = (r.rep && r.rep.id) ? (r.rep.id + ':' + i) : String(i);
+        function cardFor(r, id) {
           byId[id] = r;
-          if (sort === 'railroad' && r.agency !== lastAg) {
-            html += '<div class="rr-board-group">' + escapeHtmlLite(agencyPrettyName(r.agency)) + '</div>';
-            lastAg = r.agency;
-          }
-          html += boardCardHtml({
+          return boardCardHtml({
             id: id,
             agency: r.agency,
             ms: r.ms,
             title: r.locoTxt,
+            titleHtml: boardUnitTitleHtml(r.rep, r.agency),
             trainNumber: r.trainNumber,
             vehicleId: r.vehicleId,
             locoId: r.locoId,
@@ -12593,7 +12719,53 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             extra: '',
             note: r.comment
           });
-        });
+        }
+        if (sort === 'by-loco') {
+          const groups = {};
+          const order = [];
+          rows.forEach(function(r) {
+            boardReportUnits(r.rep, r.agency).forEach(function(u) {
+              if (locoQ && !unitMatchesLoco(u)) return;
+              if (!groups[u.key]) {
+                groups[u.key] = { unit: u, rows: [], latest: 0 };
+                order.push(u.key);
+              }
+              groups[u.key].rows.push(r);
+              if ((r.ms || 0) > groups[u.key].latest) groups[u.key].latest = r.ms || 0;
+            });
+          });
+          order.sort(function(a, b) {
+            return (groups[b].latest - groups[a].latest) || String(groups[a].unit.id).localeCompare(String(groups[b].unit.id), undefined, { numeric: true });
+          });
+          if (!order.length) {
+            list.innerHTML = '';
+            if (empty) { empty.hidden = false; empty.textContent = 'No reports for that locomotive.'; }
+            return;
+          }
+          order.forEach(function(key) {
+            const g = groups[key];
+            g.rows.sort(function(a, b) { return (b.ms || 0) - (a.ms || 0); });
+            const head = agencyPrettyName(g.unit.agency) + ' · ' + g.unit.label;
+            html += g.unit.href
+              ? ('<a class="rr-board-group" href="' + escapeHtmlLite(g.unit.href) + '">' + escapeHtmlLite(head) + '</a>')
+              : ('<div class="rr-board-group">' + escapeHtmlLite(head) + '</div>');
+            g.rows.forEach(function(r, i) {
+              const id = (r.rep && r.rep.id) ? (r.rep.id + ':' + key + ':' + i) : (key + ':' + i);
+              html += cardFor(r, id);
+            });
+          });
+        } else {
+          rows = sortBoardRows(rows, sort);
+          let lastAg = null;
+          rows.forEach(function(r, i) {
+            const id = (r.rep && r.rep.id) ? (r.rep.id + ':' + i) : String(i);
+            if (sort === 'railroad' && r.agency !== lastAg) {
+              html += '<div class="rr-board-group">' + escapeHtmlLite(agencyPrettyName(r.agency)) + '</div>';
+              lastAg = r.agency;
+            }
+            html += cardFor(r, id);
+          });
+        }
         list.innerHTML = html;
         bindBoardCards(list, byId);
       }
@@ -12648,6 +12820,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             agency: r.agency,
             ms: r.ms,
             title: r.locoTxt,
+            titleHtml: boardUnitTitleHtml(r.rep, r.agency),
             trainNumber: r.trainNumber,
             vehicleId: '',
             locoId: r.locoId,
@@ -12658,7 +12831,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         });
         list.innerHTML = html;
         list.querySelectorAll('.rr-board-card').forEach(function(el) {
-          el.addEventListener('click', function() {
+          el.addEventListener('click', function(e) {
+            if (e.target && e.target.closest && e.target.closest('a')) return;
             const id = el.getAttribute('data-rep-id');
             const row = byId[id];
             if (row && row.rep) focusReportedTrain(row.rep);
@@ -13058,6 +13232,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         });
         const search = document.getElementById('board-reports-search');
         if (search) search.addEventListener('input', renderReportsBoard);
+        const locoSearch = document.getElementById('board-reports-loco');
+        if (locoSearch) locoSearch.addEventListener('input', renderReportsBoard);
         document.addEventListener('keydown', function(e) {
           if (e.key !== 'Escape') return;
           if (document.documentElement.classList.contains('rr-reports-page')) return;
@@ -13071,6 +13247,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           var reportsPath = (location.pathname || '/').replace(/\/index\.html$/i, '').replace(/\/+$/, '') || '/';
           if (reportsPath === '/reports') {
             document.documentElement.classList.add('rr-reports-page');
+            try {
+              var wantSort = new URLSearchParams(location.search).get('sort');
+              var sortEl = document.getElementById('board-reports-sort');
+              if (sortEl && wantSort) {
+                var sortOk = false;
+                for (var si = 0; si < sortEl.options.length; si++) if (sortEl.options[si].value === wantSort) sortOk = true;
+                if (sortOk) sortEl.value = wantSort;
+              }
+            } catch (_) {}
             openSpecialsBoard();
             setBoardTab('reports');
           } else if (reportsPath === '/recent-reports') {

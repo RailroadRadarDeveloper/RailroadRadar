@@ -197,6 +197,7 @@ button, input { font: inherit; color: inherit; }
   line-height: 1.1;
   white-space: normal;
 }
+.train-sub a.rr-unit-link { color: #0ac700; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .train-sub {
   max-width: 100%;
   margin-top: 0.28em;

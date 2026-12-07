@@ -194,6 +194,33 @@
     }
     return parts.join(' + ');
   }
+  function equipLinks(rep, agency) {
+    var units = rrEquipUnits(rep);
+    if (!units.length) return '';
+    return units.map(function (u) {
+      var label = '';
+      var name = String(u.unitName || '').trim();
+      var type = String(u.locoType || '').trim();
+      var id = String(u.id || '').trim();
+      var ids = window.rrUnitSplitIds ? window.rrUnitSplitIds(id) : [id].filter(Boolean);
+      if (!ids.length) {
+        if (name) return esc(name);
+        if (type) return esc(type);
+        return '';
+      }
+      return ids.map(function (one) {
+        var label = '';
+        if (ids.length === 1 && name) label = name;
+        else if (type && one) label = type + ' #' + one;
+        else if (one) label = '#' + one;
+        else if (type) label = type;
+        if (!label) return '';
+        var href = one && window.rrUnitPageHref ? window.rrUnitPageHref(agency, one) : '';
+        if (!href) return esc(label);
+        return '<a class="rr-unit-link" href="' + esc(href) + '">' + esc(label) + '</a>';
+      }).filter(Boolean).join(', ');
+    }).filter(Boolean).join(' + ');
+  }
   function rrSameEquipId(a, b) {
     a = String(a || '').trim();
     b = String(b || '').trim();
@@ -275,10 +302,19 @@
       if (agency !== 'mbta' && sd && sd !== nyDate()) return '';
       if (agency === 'mbta') {
         var self = rrLocoSelfEquipment(rep, vehicleId, vehicleLabel);
-        if (self) return self;
+        if (self) {
+          var units = rrEquipUnits(rep);
+          var hit = null;
+          [vehicleLabel, vehicleId].forEach(function (n) {
+            if (hit) return;
+            units.forEach(function (u) { if (rrSameEquipId(u.id, n)) hit = u; });
+          });
+          return { text: self, html: hit ? equipLinks({ locomotives: [hit] }, agency) : esc(self) };
+        }
       }
-      return equipLabel(rep);
-    }).catch(function () { return ''; });
+      var text = equipLabel(rep);
+      return { text: text, html: equipLinks(rep, agency) || esc(text) };
+    }).catch(function () { return null; });
   }
   function reportIds(r) {
     var ids = [];
@@ -304,7 +340,10 @@
       return Promise.all(reportIds(r).map(function (id) {
         return reportDoc(id, r.vehicleId, r.vehicleLabel);
       })).then(function (labels) {
-        r.equipment = labels.filter(Boolean)[0] || '';
+        var hit = null;
+        labels.forEach(function (item) { if (!hit && item && item.text) hit = item; });
+        r.equipment = hit ? hit.text : '';
+        r.equipmentHtml = hit ? hit.html : '';
       });
     })).then(function () { return list; });
   }
@@ -773,15 +812,15 @@
     if (num && route && new RegExp('\\b' + num.replace(/[^\w]/g, '') + '$').test(route)) num = '';
     var title = (route + ' ' + num).trim();
     var nextBit = r.nextStop ? 'Next: ' + r.nextStop : '';
-    var equipBit = r.equipment ? r.equipment : 'No Equipment Reported';
-    var sub = nextBit ? nextBit + ' · ' + equipBit : equipBit;
+    var equipHtml = r.equipmentHtml || esc(r.equipment || 'No Equipment Reported');
+    var sub = nextBit ? esc(nextBit) + ' · ' + equipHtml : equipHtml;
     return '<div class="cols row" style="--rr-sp-line:' + esc(r.lineColor || '#07093E') + '">' +
       '<div class="line line-when">' +
       '<span class="time"><span class="time-exp">' + esc(clock(when)) + '</span>' +
       (late ? '<span class="time-sch">' + esc(clock(r.scheduled)) + '</span>' : '') + '</span>' +
       '<span class="mins">' + esc(soonText(when)) + '</span></div>' +
       '<div class="line line-route">' +
-      '<span class="train"><span class="train-name">' + esc(title) + '</span><span class="train-sub">' + esc(sub) + '</span></span>' +
+      '<span class="train"><span class="train-name">' + esc(title) + '</span><span class="train-sub">' + sub + '</span></span>' +
       '<span class="dest">' + esc(r.destination || '') + '</span></div>' +
       '<div class="line line-extra">' +
       '<span class="col-track">' + esc(r.track || '') + '</span>' +

@@ -1,0 +1,396 @@
+/* Locomotive roster pages.
+   Shareable URL: /reports/unit/<agency>/<id>
+   GitHub Pages has no dynamic paths, so 404.html sends that address to
+   /roster/?agency=&unit= and this page puts the pretty URL back.
+   A unit with only a name and no locomotiveId is skipped: there is no stable id to key.
+   Reports are not queried by the locomotives[] array (that would need a new field).
+   MBTA uses the roster page's existing agency read. Other railroads use bounded
+   equality reads on locomotiveId and locomotiveId2, plus the newest 200 reports,
+   then this file keeps the ones that list the unit. */
+(function (root) {
+  'use strict';
+
+  var AGENCY_NAMES = {
+    mbta: 'MBTA', amtrak: 'Amtrak', mnr: 'Metro-North', lirr: 'LIRR',
+    njt: 'NJ Transit', ctrail: 'CTrail', marc: 'MARC', via: 'VIA Rail'
+  };
+  var LINES = {
+    'CR-Fairmount': 'Fairmount Line', 'CR-Fitchburg': 'Fitchburg Line', 'CR-Worcester': 'Framingham/Worcester Line',
+    'CR-Franklin': 'Franklin/Foxboro Line', 'CR-Foxboro': 'Foxboro Line', 'CR-Greenbush': 'Greenbush Line',
+    'CR-Haverhill': 'Haverhill Line', 'CR-Kingston': 'Kingston Line', 'CR-Lowell': 'Lowell Line',
+    'CR-Middleborough': 'Middleborough/Lakeville Line', 'CR-NewBedford': 'Fall River/New Bedford Line',
+    'CR-Needham': 'Needham Line', 'CR-Newburyport': 'Newburyport/Rockport Line',
+    'CR-Providence': 'Providence/Stoughton Line', 'CapeFlyer': 'CapeFlyer'
+  };
+
+  function agencyOf(name) {
+    var a = String(name || '').trim().toLowerCase();
+    if (a === 'metro-north' || a === 'metronorth' || a === 'metro_north') return 'mnr';
+    if (a === 'long island' || a === 'long-island') return 'lirr';
+    if (a === 'nj transit' || a === 'njtransit' || a === 'nj-transit' || a === 'njt rail') return 'njt';
+    if (a === 'marc train' || a === 'marc trains' || a === 'maryland transit' || a === 'mta maryland') return 'marc';
+    return a;
+  }
+
+  function splitIds(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return [];
+    if (/[,+]/.test(s)) return s.split(/\s*[,+]\s*/).map(function (p) { return p.trim(); }).filter(Boolean);
+    return [s];
+  }
+
+  function canonId(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s || /[\/\\?#]/.test(s) || s.length > 64) return '';
+    if (/^\d+$/.test(s)) {
+      var n = String(parseInt(s, 10));
+      return n === 'NaN' ? '' : n;
+    }
+    return s;
+  }
+
+  function sameId(a, b) {
+    a = String(a || '').trim();
+    b = String(b || '').trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (/^\d+$/.test(a) && /^\d+$/.test(b)) return String(parseInt(a, 10)) === String(parseInt(b, 10));
+    return false;
+  }
+
+  function agencyOk(agency) {
+    return /^[a-z]{2,16}$/.test(agencyOf(agency));
+  }
+
+  function unitHref(agency, id) {
+    var a = agencyOf(agency);
+    var c = canonId(id);
+    if (!agencyOk(a) || !c) return '';
+    return '/reports/unit/' + encodeURIComponent(a) + '/' + encodeURIComponent(c);
+  }
+
+  function agencyName(agency) {
+    var a = agencyOf(agency);
+    return AGENCY_NAMES[a] || a.toUpperCase();
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function reportUnits(rep) {
+    var out = [];
+    function add(id, extra) {
+      extra = extra || {};
+      splitIds(id).forEach(function (one) {
+        var c = canonId(one);
+        if (!c || out.some(function (u) { return sameId(u.id, c); })) return;
+        out.push({
+          id: c,
+          raw: one,
+          locoType: String(extra.locoType || '').trim(),
+          unitName: /[,+]/.test(String(extra.unitName || '')) ? '' : String(extra.unitName || '').trim(),
+          specialOverride: !!extra.specialOverride
+        });
+      });
+    }
+    if (rep && Array.isArray(rep.locomotives) && rep.locomotives.length) {
+      rep.locomotives.forEach(function (L) {
+        if (L) add(L.locomotiveId || L.id, L);
+      });
+    } else if (rep) {
+      add(rep.locomotiveId, rep);
+      add(rep.locomotiveId2, { locoType: rep.locoType2, unitName: rep.unitName2 });
+    }
+    return out;
+  }
+
+  function reportMs(rep) {
+    var t = rep && (rep.updatedAt || rep.createdAt);
+    if (t == null) return 0;
+    if (typeof t === 'number') return t < 1e12 ? t * 1000 : t;
+    if (typeof t.toMillis === 'function') return t.toMillis();
+    if (typeof t.toDate === 'function') {
+      try { return t.toDate().getTime(); } catch (_) {}
+    }
+    if (typeof t.seconds === 'number') return t.seconds * 1000;
+    var n = Date.parse(t);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function reporterName(rep) {
+    var mode = String(rep && rep.reportedByDisplayMode || '');
+    var label = String(rep && rep.reportedByLabel || '').trim();
+    if (!rep || mode === 'anonymous' || /^anonymous$/i.test(label) || !label) return 'Anonymous';
+    return label;
+  }
+
+  function lineLabel(route) {
+    var r = String(route || '').trim();
+    if (!r) return '';
+    return LINES[r] || r.replace(/^CR-/, '') + (r ? ' Line' : '');
+  }
+
+  function lineFromTrips(trips, vehicleId, train) {
+    if (!trips || !trips.vehicles || !vehicleId || !train) return '';
+    var v = trips.vehicles[vehicleId];
+    if (!v) return '';
+    var want = String(train).replace(/^0+/, '');
+    var found = '';
+    Object.keys(v.days || {}).forEach(function (d) {
+      (v.days[d] || []).forEach(function (x) {
+        if (String(x.train || '').replace(/^0+/, '') === want && x.route) found = lineLabel(x.route);
+      });
+    });
+    return found;
+  }
+
+  function knownLoco(agency, id, unit) {
+    if (unit && (unit.specialOverride || unit.locoType)) return true;
+    if (agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' && root.rrMbtaLocoByNumber(id)) return true;
+    if (agency === 'amtrak' && typeof root.rrAmtrakLocoByNumber === 'function' && root.rrAmtrakLocoByNumber(id)) return true;
+    if (typeof root.rrEquipmentLocoLookup === 'function' && root.rrEquipmentLocoLookup(agency, id)) return true;
+    return false;
+  }
+
+  function identity(agency, id) {
+    var equip = typeof root.rrEquipmentLocoLookup === 'function' ? root.rrEquipmentLocoLookup(agency, id) : null;
+    var mbta = agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' ? root.rrMbtaLocoByNumber(id) : null;
+    var amtrak = agency === 'amtrak' && typeof root.rrAmtrakLocoByNumber === 'function' ? root.rrAmtrakLocoByNumber(id) : null;
+    var row = equip || null;
+    var type = (row && row.type) || (mbta && mbta.type) || (amtrak && amtrak.type) || '';
+    var paint = (row && (row.name || row.paint)) || (mbta && mbta.paint) || (amtrak && amtrak.paint) || '';
+    var icon = (row && row.iconUrl) || '';
+    if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoIconFor === 'function') icon = root.rrMbtaLocoIconFor(id) || '';
+    if (!icon && agency === 'amtrak' && typeof root.rrAmtrakLocoIconFor === 'function') icon = root.rrAmtrakLocoIconFor(id) || '';
+    if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoTypeIcon === 'function') icon = root.rrMbtaLocoTypeIcon(type) || '';
+    var rostered = !!(mbta || amtrak || (equip && (equip.type || equip.name || equip.paint || equip.iconUrl)));
+    return { id: canonId(id), type: type, paint: paint, icon: icon, rostered: rostered };
+  }
+
+  function idVariants(id) {
+    var c = canonId(id);
+    var out = [];
+    function add(v) {
+      v = String(v || '').trim();
+      if (v && out.indexOf(v) === -1) out.push(v);
+    }
+    add(c);
+    add(String(id || '').trim());
+    if (/^\d+$/.test(c) && c.length < 3) add(('000' + c).slice(-3));
+    if (/^\d+$/.test(c) && c.length < 4) add(('0000' + c).slice(-4));
+    return out.slice(0, 3);
+  }
+
+  function rowsFromSnap(snap) {
+    var rows = [];
+    if (!snap || !snap.forEach) return rows;
+    snap.forEach(function (doc) {
+      var d = (doc.data && doc.data()) || {};
+      d.id = doc.id;
+      rows.push(d);
+    });
+    return rows;
+  }
+
+  function loadReports(agency, id) {
+    if (!root.firebase || !root.firebase.apps || !root.firebase.apps.length) return Promise.resolve([]);
+    var db = root.firebase.firestore();
+    var col = db.collection('trainReports');
+    var cache = root.rrFsCache;
+    var ttl = cache && cache.PUBLIC_TTL ? cache.PUBLIC_TTL : 5 * 60 * 1000;
+    function read(key, run) {
+      if (cache && cache.query) return cache.query(key, ttl, run).then(rowsFromSnap, function () { return []; });
+      return run().then(rowsFromSnap, function () { return []; });
+    }
+    var jobs = [];
+    if (agency === 'mbta') {
+      jobs.push(read('trainReports:mbta', function () { return col.where('agency', '==', 'mbta').get(); }));
+    } else {
+      idVariants(id).forEach(function (n) {
+        jobs.push(read('trainReports:loco:' + n, function () { return col.where('locomotiveId', '==', n).limit(40).get(); }));
+        jobs.push(read('trainReports:loco2:' + n, function () { return col.where('locomotiveId2', '==', n).limit(40).get(); }));
+      });
+      jobs.push(read('trainReports:recent200', function () { return col.orderBy('updatedAt', 'desc').limit(200).get(); }));
+    }
+    return Promise.all(jobs).then(function (groups) {
+      var byId = {};
+      groups.forEach(function (rows) {
+        rows.forEach(function (rep) {
+          if (!rep || !rep.id || byId[rep.id]) return;
+          if (agencyOf(rep.agency) !== agency) return;
+          if (!reportUnits(rep).some(function (u) { return sameId(u.id, id); })) return;
+          byId[rep.id] = rep;
+        });
+      });
+      return Object.keys(byId).map(function (k) { return byId[k]; })
+        .sort(function (a, b) { return reportMs(b) - reportMs(a); })
+        .slice(0, 200);
+    });
+  }
+
+  function currentStatus(agency, id, reports) {
+    var newest = reports[0];
+    if (!newest) return null;
+    var units = reportUnits(newest);
+    var others = units.filter(function (u) { return !sameId(u.id, id); });
+    var cabs = others.filter(function (u) { return !knownLoco(agency, u.id, u); });
+    var locos = others.filter(function (u) { return knownLoco(agency, u.id, u); });
+    var kind = 'solo';
+    if (cabs.length) kind = 'cab';
+    else if (locos.length) kind = 'with';
+    return { kind: kind, report: newest, cabs: cabs, locos: locos };
+  }
+
+  function fmtWhen(ms) {
+    if (!ms) return '';
+    try {
+      return new Date(ms).toLocaleString('en-US', {
+        timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+      });
+    } catch (_) { return ''; }
+  }
+
+  function fmtDay(ms) {
+    if (!ms) return '';
+    try {
+      return new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
+    } catch (_) { return ''; }
+  }
+
+  function link(agency, id, label) {
+    var href = unitHref(agency, id);
+    if (!href) return esc(label);
+    return '<a class="rr-unit-link" href="' + esc(href) + '">' + esc(label) + '</a>';
+  }
+
+  function render(mount, agency, id, who, reports, trips, pretty) {
+    trips = trips || root.__rrRosterTrips || null;
+    var name = agencyName(agency);
+    var title = name + ' ' + who.id;
+    if (who.paint && who.paint !== who.id) title += ' · ' + who.paint;
+    else if (who.type) title += ' · ' + who.type;
+    document.title = title + ' | Roster | RailroadRadar';
+    var status = currentStatus(agency, id, reports);
+    var nowHtml = '';
+    if (!status) {
+      nowHtml = '<h2>Current Pairing</h2><p class="unit-empty">No recent report for this locomotive.</p>';
+    } else {
+      var rep = status.report;
+      var train = String(rep.trainNumber || '').trim();
+      var line = lineFromTrips(trips, String(rep.vehicleId || '').trim(), train);
+      var service = line || (train ? ('Train ' + train) : 'Reported service');
+      var bits = [service];
+      if (line && train) bits.push('Train ' + train);
+      var when = fmtWhen(reportMs(rep));
+      var whoName = reporterName(rep);
+      var meta = [when, whoName].filter(Boolean).join(' · ');
+      var head = '';
+      if (status.kind === 'cab') {
+        head = '<p class="unit-pair-label">Cab Car ' + status.cabs.map(function (c) {
+          return link(agency, c.id, c.unitName && c.unitName !== c.id ? (c.id + ' · ' + c.unitName) : c.id);
+        }).join(', ') + '</p>';
+      } else if (status.kind === 'with') {
+        head = '<p class="unit-pair-label">Running With ' + status.locos.map(function (c) {
+          return link(agency, c.id, c.id);
+        }).join(', ') + '</p>';
+      } else {
+        head = '<p class="unit-solo">Running Solo</p>';
+      }
+      nowHtml = '<h2>Current Pairing</h2>' + head +
+        '<p class="unit-service">' + esc(bits.join(' · ')) + '</p>' +
+        (meta ? '<p class="unit-meta">' + esc(meta) + '</p>' : '');
+    }
+    var groups = {};
+    var order = [];
+    reports.forEach(function (rep) {
+      var train = String(rep.trainNumber || '').trim();
+      var line = lineFromTrips(trips, String(rep.vehicleId || '').trim(), train);
+      var key = line || (train ? ('Train ' + train) : 'Reported service');
+      if (!groups[key]) {
+        groups[key] = { name: key, count: 0, last: 0 };
+        order.push(key);
+      }
+      groups[key].count += 1;
+      var ms = reportMs(rep);
+      if (ms > groups[key].last) groups[key].last = ms;
+    });
+    order.sort(function (a, b) { return groups[b].last - groups[a].last || a.localeCompare(b); });
+    var linesHtml = '';
+    if (!order.length) {
+      linesHtml = '<p class="unit-empty">No line history in the loaded reports.</p>';
+    } else {
+      linesHtml = '<ul class="unit-lines">' + order.map(function (key) {
+        var g = groups[key];
+        var seen = g.last ? ('Last seen ' + fmtDay(g.last)) : '';
+        var count = g.count + (g.count === 1 ? ' report' : ' reports');
+        return '<li><span class="unit-line-name">' + esc(g.name) + '</span><span class="unit-line-meta">' +
+          esc(count + (seen ? ' · ' + seen : '')) + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    var note = '';
+    if (!who.rostered && reports.length) {
+      note = '<p class="unit-note">This number is not on the equipment roster. Reports that named it are listed below.</p>';
+    } else if (!who.rostered) {
+      note = '<p class="unit-note">This number is not on the equipment roster, and there are no reports for it in the loaded window.</p>';
+    }
+    var icon = who.icon
+      ? '<img class="unit-icon" src="' + esc(who.icon) + '" alt="">'
+      : '<span class="unit-icon unit-icon-empty" aria-hidden="true"></span>';
+    mount.innerHTML =
+      '<section class="roster-hero" aria-labelledby="unit-title">' +
+        '<div class="roster-hero-inner">' +
+          '<p class="unit-crumb"><a href="/roster/">Roster</a></p>' +
+          '<div class="unit-hero-row">' + icon +
+            '<div><h1 id="unit-title">' + esc(title) + '</h1>' +
+            '<p class="roster-lead">' + esc(who.type ? (who.type + ' locomotive') : 'Locomotive') + '</p></div>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="roster-wrap unit-wrap">' + note +
+        '<article class="unit-now">' + nowHtml + '</article>' +
+        '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
+        '<p class="unit-foot">Line names use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
+      '</section>';
+    mount.hidden = false;
+    function goPretty() {
+      if (!pretty || location.pathname.replace(/\/+$/, '') === pretty) return;
+      try { history.replaceState({ rrUnit: pretty }, '', pretty); } catch (_) {}
+    }
+    if (document.readyState === 'complete') goPretty();
+    else if (!mount.dataset.rrPretty) {
+      mount.dataset.rrPretty = '1';
+      root.addEventListener('load', goPretty);
+    }
+  }
+
+  function mountUnit(opts) {
+    opts = opts || {};
+    var agency = agencyOf(opts.agency);
+    var id = canonId(opts.id);
+    var mount = opts.root;
+    if (!mount || !agencyOk(agency) || !id) return Promise.resolve();
+    var pretty = unitHref(agency, id);
+    function show(reports) {
+      render(mount, agency, id, identity(agency, id), reports || [], opts.trips || null, pretty);
+    }
+    var ready = [];
+    if (root.rrMbtaLocoRosterReady && typeof root.rrMbtaLocoRosterReady.then === 'function') ready.push(root.rrMbtaLocoRosterReady);
+    if (agency === 'amtrak' && root.rrAmtrakLocoRosterReady && typeof root.rrAmtrakLocoRosterReady.then === 'function') ready.push(root.rrAmtrakLocoRosterReady);
+    return Promise.all(ready).then(function () {
+      show([]);
+      return loadReports(agency, id);
+    }).then(function (reports) { show(reports); })
+      .catch(function () { show([]); });
+  }
+
+  root.rrUnitSplitIds = splitIds;
+  root.rrUnitCanonId = canonId;
+  root.rrUnitSameId = sameId;
+  root.rrUnitAgency = agencyOf;
+  root.rrUnitPageHref = unitHref;
+  root.rrReportUnitIds = reportUnits;
+  root.rrMountUnitRoster = mountUnit;
+})(typeof window !== 'undefined' ? window : globalThis);

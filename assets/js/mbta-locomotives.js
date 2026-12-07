@@ -21,6 +21,49 @@
   };
   var byKey = Object.create(null);
   var list = [];
+  var equipIndex = Object.create(null);
+
+  function canonEquipId(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return String(parseInt(s, 10));
+    return s;
+  }
+
+  function equipAgency(name) {
+    var a = String(name || '').trim().toLowerCase();
+    if (!a) return '';
+    if (a === 'metro-north' || a === 'metronorth' || a.indexOf('metro-north') === 0) return 'mnr';
+    if (a === 'long island' || a === 'long-island' || a.indexOf('long island') === 0) return 'lirr';
+    if (a === 'nj transit' || a === 'njtransit' || a === 'nj-transit') return 'njt';
+    if (a.indexOf('marc') === 0) return 'marc';
+    if (a === 'ct rail' || a === 'ctrail') return 'ctrail';
+    if (a.indexOf('via') === 0) return 'via';
+    if (a === 'mbta' || a.indexOf('mbta') === 0) return 'mbta';
+    if (a === 'amtrak') return 'amtrak';
+    return a.replace(/[^a-z]/g, '').slice(0, 16);
+  }
+
+  function rememberEquip(agency, number, extra) {
+    agency = equipAgency(agency);
+    var id = canonEquipId(number);
+    if (!agency || !id) return;
+    var prev = equipIndex[agency + '|' + id] || {};
+    extra = extra || {};
+    function pick(next, old) {
+      next = String(next == null ? '' : next).trim();
+      return next || old || '';
+    }
+    equipIndex[agency + '|' + id] = {
+      agency: agency,
+      id: id,
+      number: pick(number, prev.number) || id,
+      type: pick(extra.type || extra.locoType, prev.type),
+      paint: pick(extra.paint, prev.paint),
+      name: pick(extra.name || extra.paint, prev.name),
+      iconUrl: pick(extra.iconUrl, prev.iconUrl)
+    };
+  }
 
   function typeIcon(type) {
     var t = String(type || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -67,6 +110,7 @@
       };
       if (!entry.number) return;
       list.push(entry);
+      rememberEquip('mbta', entry.number, entry);
       keysFor(entry.number).forEach(function (k) {
         if (!byKey[k]) byKey[k] = entry;
       });
@@ -120,6 +164,25 @@
     return scored.slice(0, cap).map(function (s) { return s.row; });
   }
 
+  root.rrEquipmentLocoLookup = function (agency, raw) {
+    var a = equipAgency(agency);
+    var id = canonEquipId(raw);
+    if (a && id && equipIndex[a + '|' + id]) return equipIndex[a + '|' + id];
+    if (a === 'mbta') {
+      var row = byNumber(raw);
+      if (!row) return null;
+      return {
+        agency: 'mbta',
+        id: canonEquipId(row.number),
+        number: row.number,
+        type: row.type || '',
+        paint: row.paint || '',
+        name: row.paint || '',
+        iconUrl: row.iconUrl || ''
+      };
+    }
+    return null;
+  };
   root.rrMbtaLocoByNumber = byNumber;
   root.rrMbtaLocoIconFor = iconFor;
   root.rrMbtaLocoPaintIconFor = paintIconFor;
@@ -182,8 +245,13 @@
         var unifiedKeys = Object.create(null);
         if (snaps[2]) snaps[2].forEach(function (doc) {
           var d = doc.data() || {};
+          var equipNumber = String(d.id || '').trim();
+          var equipKind = String(d.type || '').trim().toLowerCase();
+          if (equipNumber && d.active !== false && (!equipKind || equipKind === 'locomotive')) {
+            rememberEquip(d.railroad || d.agency || '', equipNumber, d);
+          }
           if (String(d.railroad || '').trim().toUpperCase() !== 'MBTA' ||
-              String(d.type || '').trim().toLowerCase() !== 'locomotive') return;
+              equipKind !== 'locomotive') return;
           var number = String(d.id || '').trim();
           if (!number) return;
           var key = number.toUpperCase();
@@ -198,6 +266,8 @@
         });
         if (snaps[1]) snaps[1].forEach(function (doc) {
           var d = doc.data() || {};
+          var specialNumber = String(d.id || '').trim();
+          if (specialNumber) rememberEquip(d.agency || '', specialNumber, { type: d.locoType, paint: d.name, name: d.name, iconUrl: d.iconUrl });
           if (String(d.agency || '').trim().toLowerCase() !== 'mbta') return;
           var number = String(d.id || '').trim();
           if (!number) return;

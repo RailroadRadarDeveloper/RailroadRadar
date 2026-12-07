@@ -11,6 +11,13 @@
         location.replace('/press/?id=' + encodeURIComponent(press[1]));
         return;
       }
+      var loco = location.pathname.match(/^\/reports\/unit\/([a-z]{2,16})\/([^\/]+)\/?$/i);
+      if (loco && loco[1] && loco[2] && loco[2] !== 'index.html') {
+        var locoId = loco[2];
+        try { locoId = decodeURIComponent(locoId); } catch (_) {}
+        location.replace('/roster/?agency=' + encodeURIComponent(loco[1].toLowerCase()) + '&unit=' + encodeURIComponent(locoId));
+        return;
+      }
       var user = location.pathname.match(/^\/user\/([^\/]+)\/?$/);
       if (user && user[1] && user[1] !== 'index.html') {
         location.replace('/user/?u=' + encodeURIComponent(user[1]));

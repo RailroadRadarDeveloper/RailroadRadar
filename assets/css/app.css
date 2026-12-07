@@ -2147,6 +2147,23 @@
      font-weight: 700;
      color: #5b6275;
    }
+   a.rr-board-group {
+     display: block;
+     color: #07093e;
+     text-decoration: none;
+   }
+   a.rr-board-group:hover { color: #0ac700; }
+   .rr-unit-link { color: #07093e; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+   .rr-unit-link:hover { color: #0ac700; }
+   .rr-board-loco-page {
+     color: #0ac700;
+     font-size: 13px;
+     font-weight: 700;
+     text-decoration: none;
+     white-space: nowrap;
+   }
+   .rr-board-loco-page:hover { text-decoration: underline; }
+   .loco-report-unit .rr-unit-link { color: #07093e; }
    .rr-board-card {
      display: block;
      width: 100%;
