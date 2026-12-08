@@ -2120,6 +2120,7 @@ __name(warmLiveCaches, "warmLiveCaches");
 
 var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-v1";
 var ROSTER_KV_WRITE_EVERY_S = 15 * 60;
+var ROSTER_HISTORY_DAYS = 90;
 // Scheduled triggers run every two minutes. Keep expensive cache-warming and roster
 // collection work on a five-minute cadence; live request handlers still refresh on demand.
 async function scheduledTaskDue(name, intervalSeconds) {
@@ -2153,7 +2154,7 @@ async function collectRosterHistory(env) {
   const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
   const today = p.year + "-" + p.month + "-" + p.day;
   const days = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < ROSTER_HISTORY_DAYS; i++) {
     const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - i);
     days.push(d.toISOString().slice(0, 10));
   }
@@ -2186,11 +2187,21 @@ async function collectRosterHistory(env) {
     const vehicle = vehicles[id] || { label: a.label || id, lastSeen: seen, days: {} };
     vehicle.label = a.label || vehicle.label || id;
     vehicle.lastSeen = Math.max(vehicle.lastSeen || 0, seen);
-    const day = today;
-    const list = vehicle.days[day] || (vehicle.days[day] = []);
-    const old = list.find(x => x.tripId === tripId || x.train === train);
-    if (old) old.lastSeen = Math.max(old.lastSeen || 0, seen);
-    else list.push({ tripId: tripId || "", train, route: routeId || "", headsign: ta.headsign || "", firstSeen: seen, lastSeen: seen });
+    // Attribute the sighting to the vehicle feed's actual update date, not the
+    // collector's current date. Delayed/stale feed records must not be filed as today.
+    const seenDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date(seen * 1000));
+    if (days.indexOf(seenDate) < 0) return;
+    const list = vehicle.days[seenDate] || (vehicle.days[seenDate] = []);
+    const old = list.find(x => tripId ? x.tripId === tripId : (!x.tripId && x.train === train));
+    if (old) {
+      old.lastSeen = Math.max(old.lastSeen || 0, seen);
+      if (!old.route && routeId) old.route = routeId;
+      if (!old.headsign && ta.headsign) old.headsign = ta.headsign;
+    } else {
+      list.push({ tripId: tripId || "", train, route: routeId || "", headsign: ta.headsign || "", firstSeen: seen, lastSeen: seen });
+    }
     vehicles[id] = vehicle;
   });
   Object.keys(vehicles).forEach(id => {
@@ -2203,7 +2214,7 @@ async function collectRosterHistory(env) {
   try {
     await caches.default.put(ROSTER_CACHE_URL, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" } }));
   } catch (_) {}
-  if (due) await env.PUSH_SUBS.put("public-roster:v1", body, { expirationTtl: 432000 });
+  if (due) await env.PUSH_SUBS.put("public-roster:v1", body, { expirationTtl: ROSTER_HISTORY_DAYS * 86400 });
 }
 // OSM railway ways for the Fitchburg pilot. Successes stay in the Cache API for a day.
 // Empty and failed Overpass replies are cached for 10 minutes so one bad cell cannot

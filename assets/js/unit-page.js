@@ -595,6 +595,10 @@
       return;
     }
     function dayKey(rep) {
+      // serviceDate is the service's calendar date; createdAt remains the fallback
+      // for older reports that predate the explicit service-date field.
+      var serviceDate = String(rep && rep.serviceDate || '').trim();
+      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(serviceDate)) return serviceDate;
       var ms = reportMs(rep);
       if (!ms) return 'unknown';
       try {
