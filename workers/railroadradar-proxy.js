@@ -2500,23 +2500,35 @@ var worker_default = {
     }
   },
   async scheduled(event, env, ctx) {
+    // Keep CPU-heavy scheduled jobs in separate Cron Trigger invocations. Combining
+    // feed collection, cache warming, Firestore report scans, and per-user trip alerts
+    // in one Free-tier invocation can exceed its CPU budget even when normal requests
+    // have very low median CPU time.
+    const cron = String(event && event.cron || "");
     ctx.waitUntil((async () => {
-      try {
-        if (await scheduledTaskDue("roster-history", 300)) await collectRosterHistory(env);
-      } catch (_) {
+      if (cron === "*/2 * * * *") {
+        try { await scanAndNotify(env); } catch (_) {}
+        return;
       }
-      try {
-        if (await scheduledTaskDue("live-cache-warm", 300)) await warmLiveCaches(env);
-      } catch (_) {
+      if (cron === "1-59/2 * * * *") {
+        try { await scanTripAlerts(env); } catch (_) {}
+        return;
       }
-      try {
-        await scanAndNotify(env);
-      } catch (_) {
+      if (cron === "*/5 * * * *") {
+        try {
+          if (await scheduledTaskDue("roster-history", 300)) await collectRosterHistory(env);
+        } catch (_) {}
+        return;
       }
-      try {
-        await scanTripAlerts(env);
-      } catch (_) {
+      if (cron === "2-59/5 * * * *") {
+        try {
+          if (await scheduledTaskDue("live-cache-warm", 300)) await warmLiveCaches(env);
+        } catch (_) {}
+        return;
       }
+      // Unknown/legacy trigger: run only the lightweight notification scan rather
+      // than stacking every scheduled workload into one invocation.
+      try { await scanAndNotify(env); } catch (_) {}
     })());
   }
 };
