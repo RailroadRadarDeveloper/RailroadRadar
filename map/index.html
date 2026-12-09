@@ -899,6 +899,24 @@
         </div>
         <label for="report-sighting-location">Sighting location (town)</label>
         <div class="rr-sighting-location-field"><input type="text" id="report-sighting-location" maxlength="120" placeholder="Search or enter a town…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="report-sighting-location-suggestions"><div id="report-sighting-location-suggestions" class="rr-sighting-location-suggestions" role="listbox" hidden></div></div>
+        <section class="rr-train-section-fields" aria-labelledby="rr-train-section-title">
+          <label for="rr-train-section-mode" id="rr-train-section-title">Does this train split into sections?</label>
+          <select id="rr-train-section-mode">
+            <option value="">No split / not applicable</option>
+            <option value="not_sure">Not sure — end this report at the split</option>
+            <option value="specific">Assign equipment to a section</option>
+          </select>
+          <div id="rr-train-section-details" hidden>
+            <label for="rr-train-section-number">Section train number</label>
+            <input id="rr-train-section-number" type="text" maxlength="32" placeholder="e.g. 448">
+            <label for="rr-train-section-destination">Section destination</label>
+            <input id="rr-train-section-destination" type="text" maxlength="80" placeholder="e.g. Boston (BOS)">
+            <label for="rr-train-section-split-point">Where does the train split?</label>
+            <input id="rr-train-section-split-point" type="text" maxlength="80" placeholder="e.g. Albany-Rensselaer">
+            <p class="rr-modal-hint">The equipment stays with the original train until this point, then follows the selected section.</p>
+          </div>
+          <p id="rr-train-section-unsure-hint" class="rr-modal-hint" hidden>The report stays with the original train and ends at the split. No destination is assumed.</p>
+        </section>
         <label for="report-comment">Comment (optional)</label>
         <textarea id="report-comment" maxlength="280" placeholder="Anything else about this train…"></textarea>
         <div class="rr-modal-error" id="report-train-error"></div>
