@@ -9234,14 +9234,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       rrSyncFooterHeight();
       window.addEventListener('resize', rrSyncFooterHeight);
-      // Keep the main map predictable on touch devices: whole zoom levels, no custom
-      // wheel acceleration, and no post-gesture fling. Avoid fractional zoom transforms
-      // that make train markers and route overlays appear to lag behind the basemap.
+      // Use moderate fractional zoom steps and Leaflet's native zoom animation.
+      // Keep drag inertia off so the map stops exactly when the user releases it;
+      // native Leaflet marker/overlay transforms stay synchronized with the tiles.
       const map = L.map('map', {
         renderer: L.svg({ padding: 1 }),
-        zoomAnimation: false,
-        zoomSnap: 1,
-        zoomDelta: 1,
+        zoomAnimation: true,
+        markerZoomAnimation: true,
+        zoomSnap: 0.5,
+        zoomDelta: 0.5,
+        wheelPxPerZoomLevel: 120,
         inertia: false
       }).setView([43.0, -71.5], 7);
       function rrIsBoardEmbed() {
