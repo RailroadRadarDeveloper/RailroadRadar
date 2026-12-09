@@ -10947,6 +10947,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           reportedByVerified: !!reporterVerified,
           updatedAt: now,
           comment: payload.comment ? String(payload.comment).trim().slice(0, 280) : '',
+          sectionMode: ['not_sure', 'specific'].indexOf(String(payload.sectionMode || '')) >= 0 ? String(payload.sectionMode) : '',
+          sectionTrainNumber: String(payload.sectionTrainNumber || '').trim().slice(0, 32),
+          sectionDestination: String(payload.sectionDestination || '').trim().slice(0, 80),
+          sectionSplitPoint: String(payload.sectionSplitPoint || '').trim().slice(0, 80),
+          sectionStopAtSplit: String(payload.sectionMode || '') === 'not_sure',
           // Remove legacy sighting fields from public reports; current values live in reportAudit.
           sightingMethod: fvDelete,
           sightingOther: fvDelete,
@@ -11659,6 +11664,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         resetReportLocoSlots();
         const commentEl = document.getElementById('report-comment');
         if (commentEl) commentEl.value = '';
+        ['rr-train-section-mode', 'rr-train-section-number', 'rr-train-section-destination', 'rr-train-section-split-point'].forEach(function(id) {
+          const field = document.getElementById(id);
+          if (field) field.value = '';
+        });
+        if (typeof window.rrUpdateTrainSectionFields === 'function') window.rrUpdateTrainSectionFields();
         const serviceDateInput = document.getElementById('report-service-date');
         const today = nyServiceDateToday();
         if (serviceDateInput) {
@@ -11691,6 +11701,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           modal.setAttribute('aria-hidden', 'true');
         }
       }
+      window.rrUpdateTrainSectionFields = function() {
+        const mode = (document.getElementById('rr-train-section-mode') || {}).value || '';
+        const details = document.getElementById('rr-train-section-details');
+        const unsure = document.getElementById('rr-train-section-unsure-hint');
+        if (details) details.hidden = mode !== 'specific';
+        if (unsure) unsure.hidden = mode !== 'not_sure';
+      };
+      const sectionModeControl = document.getElementById('rr-train-section-mode');
+      if (sectionModeControl) sectionModeControl.addEventListener('change', window.rrUpdateTrainSectionFields);
       async function handleReportTrainSubmit() {
         const err = document.getElementById('report-train-error');
         const setErr = function(msg) {
@@ -11718,6 +11737,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         const mbtaApiVehicleId = ((document.getElementById('report-mbta-vehicle-id') || {}).value || '').trim();
         const acelaEquipment = (typeof window.rrAcelaEquipGetFormData === 'function') ? window.rrAcelaEquipGetFormData(agency, trainNumber) : null;
+        const sectionMode = ((document.getElementById('rr-train-section-mode') || {}).value || '');
+        if (sectionMode === 'specific') {
+          if (!((document.getElementById('rr-train-section-number') || {}).value || '').trim()
+              || !((document.getElementById('rr-train-section-destination') || {}).value || '').trim()
+              || !((document.getElementById('rr-train-section-split-point') || {}).value || '').trim()) {
+            setErr('Enter the section train number, destination, and split point.');
+            return;
+          }
+        }
         if (acelaEquipment && acelaEquipment.error) { setErr(acelaEquipment.error); return; }
         syncReportLocoSlotsFromDom();
         if (!isMbta) {
@@ -11765,6 +11793,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               locoType: first.locoType, locoIconUrl: first.locoIconUrl,
               specialOverride: first.specialOverride, customLoco: first.customLoco,
               locomotives: resolved, comment: comment,
+              sectionMode: ((document.getElementById('rr-train-section-mode') || {}).value || ''),
+              sectionTrainNumber: ((document.getElementById('rr-train-section-number') || {}).value || '').trim(),
+              sectionDestination: ((document.getElementById('rr-train-section-destination') || {}).value || '').trim(),
+              sectionSplitPoint: ((document.getElementById('rr-train-section-split-point') || {}).value || '').trim(),
               sightingMethod: ((document.getElementById('report-sighting-method') || {}).value || ''),
               sightingOther: ((document.getElementById('report-sighting-other') || {}).value || ''),
               sightingLocation: ((document.getElementById('report-sighting-location') || {}).value || '')
