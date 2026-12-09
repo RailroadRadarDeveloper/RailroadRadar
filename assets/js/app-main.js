@@ -9995,6 +9995,57 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (activeReportVehicleIds.has(id)) return true;
         return false;
       }
+      // Match an Amtrak train's live feed entry by service number.
+      function rrAmtrakLiveInfoForTrainNumber(trainNumber) {
+        const wanted = String(trainNumber || '').replace(/^0+/, '').trim();
+        if (!wanted || typeof amtrakTrainInfo === 'undefined' || !amtrakTrainInfo) return null;
+        const keys = Object.keys(amtrakTrainInfo);
+        for (let i = 0; i < keys.length; i++) {
+          const info = amtrakTrainInfo[keys[i]];
+          const number = String(info && (info.trainNum || info.trainNumRaw) || '').replace(/^0+/, '').trim();
+          if (number && number === wanted) return info;
+        }
+        return null;
+      }
+      // A split is considered reached only after the live Amtrak feed marks the
+      // configured split station as departed. Missing/ambiguous stop data fails closed.
+      function rrAmtrakReportPassedSplit(report) {
+        const split = String(report && report.sectionSplitPoint || '').trim().toLowerCase();
+        const originalNumber = String(report && report.trainNumber || '').trim();
+        if (!split || !originalNumber) return false;
+        const info = rrAmtrakLiveInfoForTrainNumber(originalNumber);
+        const stations = info && Array.isArray(info.stations) ? info.stations : [];
+        const normalize = function(value) {
+          return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        };
+        const wanted = normalize(split);
+        if (!wanted) return false;
+        return stations.some(function(station) {
+          if (!station) return false;
+          const status = String(station.status || '').toLowerCase();
+          if (status !== 'departed') return false;
+          const name = normalize(station.name || station.stationName || '');
+          const code = normalize(station.code || station.stationCode || '');
+          return name === wanted || code === wanted || (name && name.indexOf(wanted) >= 0);
+        });
+      }
+      function rrAmtrakSectionReportForTrain(trainNumber) {
+        const wanted = String(trainNumber || '').replace(/^0+/, '').trim();
+        if (!wanted) return null;
+        const today = nyServiceDateToday();
+        const rows = Array.isArray(allTrainReports) ? allTrainReports : [];
+        for (let i = 0; i < rows.length; i++) {
+          const report = rows[i];
+          if (!report || normalizeAgency(report.agency) !== 'amtrak') continue;
+          const serviceDate = String(report.serviceDate || '').trim();
+          if (serviceDate && serviceDate !== today) continue;
+          if (String(report.sectionMode || '') !== 'specific') continue;
+          const assigned = String(report.sectionTrainNumber || '').replace(/^0+/, '').trim();
+          if (assigned !== wanted) continue;
+          if (rrAmtrakReportPassedSplit(report)) return report;
+        }
+        return null;
+      }
       function getSpecialForVehicle(agency, vehicleId, trainNumber) {
         const a = normalizeAgency(agency);
         const vid = String(vehicleId || '').trim();
@@ -10051,6 +10102,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let rep = null;
           if (tn && activeTrainNumberReports[a]) {
             rep = activeTrainNumberReports[a][tn] || activeTrainNumberReports[a][tnAlt] || null;
+          }
+          if (a === 'amtrak') {
+            if (rep && (rep.sectionMode === 'not_sure' || rep.sectionMode === 'specific')) {
+              // The original service keeps its report only up to the split point.
+              if (rrAmtrakReportPassedSplit(rep)) rep = null;
+            }
+            // A specific section inherits the original report only after the
+            // original train has departed the configured split station.
+            if (!rep) rep = rrAmtrakSectionReportForTrain(tn);
           }
           if (rep) {
             const locos = normalizeReportLocomotives(rep);
