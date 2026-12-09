@@ -167,6 +167,26 @@ service cloud.firestore {
         && strOk(d.serviceDate, 10)
         && d.unitName.matches('.{0,120}')
         && d.comment.matches('(?s).{0,280}')
+        && d.get('sectionMode', '') in ['', 'not_sure', 'specific']
+        && strOk(d.get('sectionTrainNumber', ''), 32)
+        && strOk(d.get('sectionDestination', ''), 80)
+        && strOk(d.get('sectionSplitPoint', ''), 80)
+        && d.get('sectionStopAtSplit', false) is bool
+        && (d.get('sectionMode', '') != 'not_sure'
+            || (d.get('sectionStopAtSplit', false) == true
+                && d.get('sectionTrainNumber', '') == ''
+                && d.get('sectionDestination', '') == ''
+                && d.get('sectionSplitPoint', '') == ''))
+        && (d.get('sectionMode', '') != 'specific'
+            || (d.get('sectionStopAtSplit', false) == false
+                && d.get('sectionTrainNumber', '') != ''
+                && d.get('sectionDestination', '') != ''
+                && d.get('sectionSplitPoint', '') != ''))
+        && (d.get('sectionMode', '') != ''
+            || (d.get('sectionStopAtSplit', false) == false
+                && d.get('sectionTrainNumber', '') == ''
+                && d.get('sectionDestination', '') == ''
+                && d.get('sectionSplitPoint', '') == ''))
         && d.reportedByLabel.matches('.{0,120}')
         && displayModeOk(d.reportedByDisplayMode)
         && d.locomotiveId2.matches('.{0,64}')
@@ -194,7 +214,8 @@ service cloud.firestore {
         'reportedByEmail', 'reportedByName', 'firstReportedByEmail', 'firstReportedByName',
         'firstReportedByUid', 'firstReportedByDisplayMode', 'firstReportedByLabel',
         'locomotives', 'locomotiveId', 'locomotiveId2', 'unitName2',
-        'locoType', 'locoType2', 'locoIconUrl', 'locoIconUrl2', 'specialOverride'
+        'locoType', 'locoType2', 'locoIconUrl', 'locoIconUrl2', 'specialOverride',
+        'sectionMode', 'sectionTrainNumber', 'sectionDestination', 'sectionSplitPoint', 'sectionStopAtSplit'
       ];
     }
 
