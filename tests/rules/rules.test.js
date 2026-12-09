@@ -157,6 +157,32 @@ describe('trainReports', () => {
     await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', { locoIconUrl: 'https://example.com/x.png' })));
     await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', { unitName: ['x'.repeat(200)] })));
   });
+  it('accepts a Not sure section that ends at the split without a destination', async () => {
+    await ok(as('bob').doc('trainReports/mbta_1700').set(report('bob', {
+      sectionMode: 'not_sure', sectionTrainNumber: '', sectionDestination: '',
+      sectionSplitPoint: '', sectionStopAtSplit: true
+    })));
+  });
+  it('accepts a specific section only with train, destination, and split point', async () => {
+    await ok(as('bob').doc('trainReports/mbta_1700').set(report('bob', {
+      sectionMode: 'specific', sectionTrainNumber: '448', sectionDestination: 'Boston (BOS)',
+      sectionSplitPoint: 'Albany-Rensselaer', sectionStopAtSplit: false
+    })));
+    await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', {
+      sectionMode: 'specific', sectionTrainNumber: '448', sectionDestination: '',
+      sectionSplitPoint: 'Albany-Rensselaer', sectionStopAtSplit: false
+    })));
+  });
+  it('rejects a Not sure report that assigns a destination or does not stop at the split', async () => {
+    await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', {
+      sectionMode: 'not_sure', sectionTrainNumber: '448', sectionDestination: '',
+      sectionSplitPoint: '', sectionStopAtSplit: true
+    })));
+    await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', {
+      sectionMode: 'not_sure', sectionTrainNumber: '', sectionDestination: '',
+      sectionSplitPoint: '', sectionStopAtSplit: false
+    })));
+  });
   it('the verified badge needs a verifiedReporters doc', async () => {
     await no(as('bob').doc('trainReports/mbta_1700').set(report('bob', { reportedByVerified: true, contributors: [entry('bob', { verified: true })] })));
     await ok(as('ver').doc('trainReports/mbta_1700').set(report('ver', { reportedByVerified: true, contributors: [entry('ver', { verified: true })] })));
