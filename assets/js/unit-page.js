@@ -169,7 +169,7 @@
       if (vehicleKey) v = trips.vehicles[vehicleKey];
     }
     if (!v) return out;
-    var day = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(serviceDate || '').trim())
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(serviceDate || '').trim())
       ? String(serviceDate).trim()
       : easternDay(when);
     var want = String(train || '').replace(/^0+/, '');
@@ -449,7 +449,7 @@
         '<div class="unit-trip-signin"><span>Sign in for more details</span><a href="/mytrips/">Sign In</a></div>' +
         '<div id="unit-trips"></div>' +
         '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
-        '<p class="unit-foot">Line names and destinations use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
+        '<p class="unit-foot">Line names and destinations use the 90-day MBTA vehicle history archive when a report names a vehicle. History is available only for dates collected after the archive was enabled; older reports may not have recoverable service details.</p>' +
       '</section>';
     mount.hidden = false;
     var tripSignin = mount.querySelector(".unit-trip-signin");
