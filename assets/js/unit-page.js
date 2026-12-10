@@ -160,12 +160,18 @@
     catch (_) { return ''; }
   }
 
-  function rosterTrip(trips, vehicleId, train, when) {
-    var out = { line: '', dest: '', train: '', firstSeen: 0, lastSeen: 0 };
+  function rosterTrip(trips, vehicleId, train, when, serviceDate) {
+    var out = { line: '', dest: '', train: '', tripId: '', firstSeen: 0, lastSeen: 0 };
     if (!trips || !trips.vehicles || !vehicleId) return out;
-    var v = trips.vehicles[vehicleId];
+    var v = trips.vehicles[vehicleId] || trips.vehicles[canonId(vehicleId)] || null;
+    if (!v) {
+      var vehicleKey = Object.keys(trips.vehicles).find(function (key) { return sameId(key, vehicleId); });
+      if (vehicleKey) v = trips.vehicles[vehicleKey];
+    }
     if (!v) return out;
-    var day = easternDay(when);
+    var day = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(serviceDate || '').trim())
+      ? String(serviceDate).trim()
+      : easternDay(when);
     var want = String(train || '').replace(/^0+/, '');
     var candidates = [];
     Object.keys(v.days || {}).forEach(function (d) {
@@ -175,6 +181,7 @@
         candidates.push(x);
       });
     });
+    // Never attach a different day's service to a report when its service date is known.
     if (!candidates.length && day) return out;
     if (!candidates.length && want) {
       Object.keys(v.days || {}).forEach(function (d) {
@@ -192,11 +199,11 @@
     out.line = lineLabel(found.route);
     out.dest = String(found.headsign || '').trim();
     out.train = String(found.train || '').trim();
+    out.tripId = String(found.tripId || '').trim();
     out.firstSeen = Number(found.firstSeen || 0);
     out.lastSeen = Number(found.lastSeen || 0);
     return out;
   }
-
   function lineFromTrips(trips, vehicleId, train) {
     return rosterTrip(trips, vehicleId, train).line;
   }
@@ -589,16 +596,11 @@
     if (!box) return;
     var shown = Number(mount.dataset.tripShown || TRIP_PAGE);
     if (!shown || shown < TRIP_PAGE) shown = TRIP_PAGE;
-    var rows = (reports || []).slice().sort(function (a, b) { return reportMs(b) - reportMs(a); });
-    if (!rows.length) {
-      box.innerHTML = '<p class="unit-empty">No previous trips in the loaded reports.</p>';
-      return;
-    }
+
     function dayKey(rep) {
-      // serviceDate is the service's calendar date; createdAt remains the fallback
-      // for older reports that predate the explicit service-date field.
+      // serviceDate is the service's calendar date; createdAt is only a fallback.
       var serviceDate = String(rep && rep.serviceDate || '').trim();
-      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(serviceDate)) return serviceDate;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(serviceDate)) return serviceDate;
       var ms = reportMs(rep);
       if (!ms) return 'unknown';
       try {
@@ -612,37 +614,75 @@
       if (key === 'unknown') return 'Date unavailable';
       var now = new Date();
       var today = dayKey({ createdAt: now.toISOString() });
-      var yesterdayDate = new Date(now.getTime() - 86400000);
-      var yesterday = dayKey({ createdAt: yesterdayDate.toISOString() });
+      var yesterday = dayKey({ createdAt: new Date(now.getTime() - 86400000).toISOString() });
       if (key === today) return 'Today';
       if (key === yesterday) return 'Yesterday';
       var p = key.split('-');
       return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])));
     }
+
+    // Resolve each report to its actual service day before sorting or matching it.
+    // Multiple sightings/reports of the same train on the same day represent one trip.
+    var unique = {};
+    (reports || []).forEach(function (rep) {
+      var day = dayKey(rep);
+      var train = String(rep && rep.trainNumber || '').trim();
+      var vehicle = String(rep && rep.vehicleId || '').trim();
+      var trip = rosterTrip(trips, vehicle, train, reportMs(rep), rep && rep.serviceDate);
+      var displayTrain = train || trip.train;
+      var normalizedTrain = String(displayTrain || '').replace(/^0+/, '');
+      var identity = trip.tripId
+        ? 'trip:' + trip.tripId
+        : (normalizedTrain ? 'train:' + normalizedTrain : 'report:' + String(rep && rep.id || reportMs(rep)));
+      var key = day + '|' + identity;
+      if (!unique[key]) unique[key] = { rep: rep, day: day, trip: trip, train: displayTrain };
+      else {
+        // Keep the richer service match if a duplicate report has more feed details.
+        var old = unique[key];
+        if ((!old.trip.line && trip.line) || (!old.trip.dest && trip.dest)) {
+          if (!old.trip.line && trip.line) old.trip.line = trip.line;
+          if (!old.trip.dest && trip.dest) old.trip.dest = trip.dest;
+          if (!old.trip.firstSeen && trip.firstSeen) old.trip.firstSeen = trip.firstSeen;
+          if (!old.trip.lastSeen && trip.lastSeen) old.trip.lastSeen = trip.lastSeen;
+        }
+        if (reportMs(rep) > reportMs(old.rep)) old.rep = rep;
+      }
+    });
+    var rows = Object.keys(unique).map(function (key) { return unique[key]; });
+    rows.sort(function (a, b) {
+      if (a.day !== b.day) return b.day.localeCompare(a.day);
+      return reportMs(b.rep) - reportMs(a.rep);
+    });
+    if (!rows.length) {
+      box.innerHTML = '<p class="unit-empty">No previous trips in the loaded reports.</p>';
+      return;
+    }
+
     var groups = {};
     var order = [];
-    rows.slice(0, shown).forEach(function (rep) {
-      var key = dayKey(rep);
-      if (!groups[key]) { groups[key] = []; order.push(key); }
-      groups[key].push(rep);
+    rows.slice(0, shown).forEach(function (row) {
+      if (!groups[row.day]) { groups[row.day] = []; order.push(row.day); }
+      groups[row.day].push(row);
     });
-    var html = order.map(function (key) {
-      var items = groups[key].map(function (rep) {
-        var train = String(rep.trainNumber || '').trim();
-        var vehicle = String(rep.vehicleId || '').trim();
-        var trip = rosterTrip(trips, vehicle, train, reportMs(rep));
-        var displayTrain = train || trip.train;
-        var time = trip.firstSeen ? (fmtTripTime(trip.firstSeen) + (trip.lastSeen && trip.lastSeen !== trip.firstSeen ? ' to ' + fmtTripTime(trip.lastSeen) : '')) : fmtTripTime(reportMs(rep));
+    var html = order.map(function (day) {
+      var items = groups[day].map(function (row) {
+        var rep = row.rep;
+        var trip = row.trip;
+        var displayTrain = row.train;
+        var time = trip.firstSeen
+          ? (fmtTripTime(trip.firstSeen) + (trip.lastSeen && trip.lastSeen !== trip.firstSeen ? ' to ' + fmtTripTime(trip.lastSeen) : ''))
+          : fmtTripTime(reportMs(rep));
+        var heading = trip.line || (displayTrain ? 'Train ' + displayTrain : 'Service details unavailable');
         var where = '<span class="trip-where">' +
-          '<b>' + esc(trip.line || 'Service details unavailable') + '</b>' +
-          (displayTrain ? '<span class="trip-num">Train ' + esc(displayTrain) + '</span>' : '') +
+          '<b>' + esc(heading) + '</b>' +
+          (displayTrain && trip.line ? '<span class="trip-num">Train ' + esc(displayTrain) + '</span>' : '') +
           (trip.dest ? '<span>To ' + esc(trip.dest) + '</span>' : '') +
           '</span>';
         return '<li class="trip">' + where +
           '<span class="trip-time">' + esc(time ? (trip.firstSeen && trip.lastSeen && trip.firstSeen !== trip.lastSeen ? time : 'Seen at ' + time) : 'Time unavailable') + '</span>' +
           '</li>';
       }).join('');
-      return '<section class="day"><h3>' + esc(dayLabel(key)) + '</h3><ul class="trips">' + items + '</ul></section>';
+      return '<section class="day"><h3>' + esc(dayLabel(day)) + '</h3><ul class="trips">' + items + '</ul></section>';
     }).join('');
     if (rows.length > shown) html += '<button type="button" class="unit-more" id="unit-trips-more">Load More</button>';
     box.innerHTML = html;
@@ -652,7 +692,6 @@
       paintPreviousTrips(mount, agency, id, reports, trips);
     });
   }
-
   var LIVE_API = 'https://railroadradar-proxy.railroadradar.workers.dev';
   var LIVE_MS = 15000;
   var liveTimer = 0;
