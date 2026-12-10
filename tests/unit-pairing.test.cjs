@@ -84,6 +84,11 @@ const historical = rosterTrip(rosterData, '1811', '', Date.parse('2026-12-06T12:
 assert.equal(historical.line, 'Fitchburg Line', 'vehicle-only reports resolve the route for the report date');
 assert.equal(historical.train, '371');
 assert.equal(historical.dest, 'North Station');
+const explicitServiceDate = rosterTrip(rosterData, '1811', '', Date.parse('2026-12-07T12:30:00-05:00'), '2026-12-07');
+assert.equal(explicitServiceDate.line, 'Lowell Line', 'an explicit YYYY-MM-DD serviceDate matches the archived day');
+assert.equal(explicitServiceDate.train, '373');
+const unavailableExplicitDate = rosterTrip(rosterData, '1811', '', Date.parse('2026-12-06T12:30:00-05:00'), '2026-12-08');
+assert.equal(unavailableExplicitDate.line, '', 'an explicit serviceDate never falls back to a different archived day');
 const exactDate = rosterTrip(rosterData, '1811', '373', Date.parse('2026-12-06T12:30:00-05:00'));
 assert.equal(exactDate.line, '', 'do not attach a different service date/train to a historical report');
 

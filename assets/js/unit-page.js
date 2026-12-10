@@ -169,7 +169,7 @@
       if (vehicleKey) v = trips.vehicles[vehicleKey];
     }
     if (!v) return out;
-    var day = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(serviceDate || '').trim())
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(serviceDate || '').trim())
       ? String(serviceDate).trim()
       : easternDay(when);
     var want = String(train || '').replace(/^0+/, '');
@@ -449,7 +449,7 @@
         '<div class="unit-trip-signin"><span>Sign in for more details</span><a href="/mytrips/">Sign In</a></div>' +
         '<div id="unit-trips"></div>' +
         '<h2 class="unit-lines-title">Lines</h2>' + linesHtml +
-        '<p class="unit-foot">Line names and destinations use the last 4 days of MBTA trips when a report names a vehicle. Older reports stay under the train number.</p>' +
+        '<p class="unit-foot">Line names and destinations use the 90-day MBTA vehicle history archive when a report names a vehicle. History is available only for dates collected after the archive was enabled; older reports may not have recoverable service details.</p>' +
       '</section>';
     mount.hidden = false;
     var tripSignin = mount.querySelector(".unit-trip-signin");
@@ -631,14 +631,19 @@
       var trip = rosterTrip(trips, vehicle, train, reportMs(rep), rep && rep.serviceDate);
       var displayTrain = train || trip.train;
       var normalizedTrain = String(displayTrain || '').replace(/^0+/, '');
+      var timestamp = reportMs(rep);
       var identity = trip.tripId
         ? 'trip:' + trip.tripId
-        : (normalizedTrain ? 'train:' + normalizedTrain : 'report:' + String(rep && rep.id || reportMs(rep)));
+        : (normalizedTrain ? 'train:' + normalizedTrain
+          : (timestamp ? 'unidentified:' + canonId(id) + ':' + Math.floor(timestamp / 60000)
+            : 'report:' + String(rep && rep.id || timestamp)));
       var key = day + '|' + identity;
-      if (!unique[key]) unique[key] = { rep: rep, day: day, trip: trip, train: displayTrain };
+      if (!unique[key]) unique[key] = { rep: rep, day: day, trip: trip, train: displayTrain, reportCount: 1 };
       else {
-        // Keep the richer service match if a duplicate report has more feed details.
+        // Multiple same-minute sightings of this same unit with no train number are one
+        // unidentified trip entry, not separate Previous Trips rows.
         var old = unique[key];
+        old.reportCount = (old.reportCount || 1) + 1;
         if ((!old.trip.line && trip.line) || (!old.trip.dest && trip.dest)) {
           if (!old.trip.line && trip.line) old.trip.line = trip.line;
           if (!old.trip.dest && trip.dest) old.trip.dest = trip.dest;
@@ -678,8 +683,10 @@
           (displayTrain && trip.line ? '<span class="trip-num">Train ' + esc(displayTrain) + '</span>' : '') +
           (trip.dest ? '<span>To ' + esc(trip.dest) + '</span>' : '') +
           '</span>';
+        var timeLabel = time ? (trip.firstSeen && trip.lastSeen && trip.firstSeen !== trip.lastSeen ? time : 'Seen at ' + time) : 'Time unavailable';
+        if (row.reportCount > 1) timeLabel = row.reportCount + ' reports · ' + timeLabel;
         return '<li class="trip">' + where +
-          '<span class="trip-time">' + esc(time ? (trip.firstSeen && trip.lastSeen && trip.firstSeen !== trip.lastSeen ? time : 'Seen at ' + time) : 'Time unavailable') + '</span>' +
+          '<span class="trip-time">' + esc(timeLabel) + '</span>' +
           '</li>';
       }).join('');
       return '<section class="day"><h3>' + esc(dayLabel(day)) + '</h3><ul class="trips">' + items + '</ul></section>';
