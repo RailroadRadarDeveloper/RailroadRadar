@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#07093e">
 <title>Commuter Rail Vehicle Roster | RailroadRadar</title>
-<meta name="description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 4 days, searchable by vehicle ID.">
+<meta name="description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 90 days, searchable by vehicle ID.">
 <link rel="canonical" href="https://railroadradar.com/roster/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RailroadRadar">
 <meta property="og:title" content="Commuter Rail Vehicle Roster | RailroadRadar">
-<meta property="og:description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 4 days, searchable by vehicle ID.">
+<meta property="og:description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 90 days, searchable by vehicle ID.">
 <meta property="og:url" content="https://railroadradar.com/roster/">
 <meta property="og:image" content="https://railroadradar.com/assets/icons/icon-512.png">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Commuter Rail Vehicle Roster | RailroadRadar">
-<meta name="twitter:description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 4 days, searchable by vehicle ID.">
+<meta name="twitter:description" content="See which trips each MBTA Commuter Rail vehicle ran over the last 90 days, searchable by vehicle ID.">
 <meta name="twitter:image" content="https://railroadradar.com/assets/icons/icon-512.png">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/assets/icons/favicon-32.png?v=3" type="image/png">
@@ -353,7 +353,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
   <section class="roster-hero" aria-labelledby="roster-title">
     <div class="roster-hero-inner">
       <h1 id="roster-title">Commuter Rail Vehicle Roster</h1>
-      <p class="roster-lead">See which trips each MBTA Commuter Rail vehicle ran over the last 4 days. Search by the vehicle ID the MBTA gives each train.</p>
+      <p class="roster-lead">See which trips each MBTA Commuter Rail vehicle ran over the last 90 days. Search by the vehicle ID the MBTA gives each train.</p>
     </div>
   </section>
   <section class="roster-wrap" aria-label="Vehicles">
@@ -428,7 +428,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
 <script src="/assets/js/site-nav.js?v=79d01a5530" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 <script>
-/* Roster: reads /api/roster (last 4 service days, one cached call) and renders vehicles by MBTA vehicle id. */
+/* Roster: reads /api/roster (last 90 service days, one cached call) and renders vehicles by MBTA vehicle id. */
 (function () {
   var API = 'https://railroadradar-proxy.railroadradar.workers.dev/api/roster';
   var LINES = { 'CR-Fairmount': 'Fairmount Line', 'CR-Fitchburg': 'Fitchburg Line', 'CR-Worcester': 'Framingham/Worcester Line',
@@ -695,7 +695,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
     msg.hidden = true;
     if (ids.length === 1 && term && open[ids[0]] === undefined) open[ids[0]] = true;
     ids.slice(0, shown).forEach(function (id) { list.appendChild(renderVehicle(id, data.vehicles[id])); });
-    count.textContent = term ? ids.length + ' of ' + total + ' vehicles' : total + ' vehicles in the last 4 days';
+    count.textContent = term ? ids.length + ' of ' + total + ' vehicles' : total + ' vehicles in the last 90 days';
     if (ids.length > shown) {
       var more = el('button', 'rr-btn ghost roster-more', 'Show more vehicles'); more.type = 'button';
       more.addEventListener('click', function () { shown += PAGE; render(); });
