@@ -7781,7 +7781,7 @@ html.rr-train-page .header-logo {
   }
 }
 
-/* MyTrips Wrapped. Admin-only. No track art. */
+/* MyTrips Wrapped story cards. Admin-only. No track art. */
 #rr-wrapped-open { display: none !important; }
 #rr-wrapped-open.is-visible { display: inline-flex !important; }
 .rr-tracked-banner {
@@ -7851,162 +7851,330 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   .rr-tracked-banner-icon { flex-basis: 40px; width: 40px; height: 40px; }
   .rr-tracked-banner-icon svg { width: 18px; height: 18px; }
 }
+
 #rr-wrapped {
+  --rrw-stage: #14082a;
   position: fixed;
   inset: 0;
   z-index: 10080;
-  background: rgba(7, 9, 62, 0.72);
+  background: rgba(8, 2, 24, 0.84);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
   box-sizing: border-box;
+  font-family: "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
 }
 #rr-wrapped[hidden] { display: none !important; }
-.rr-wrapped-shell {
-  width: min(420px, 100%);
+#rr-wrapped .rr-wrapped-shell {
+  width: min(460px, 100%);
   max-height: 100%;
   overflow: auto;
-  background: #07093e;
+  background: transparent;
   color: #fff;
-  padding: 16px;
+  padding: 0;
   box-sizing: border-box;
 }
-.rr-wrapped-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.rr-wrapped-top h2 { margin: 0; font-size: 18px; font-weight: 700; }
-#rr-wrapped-count { color: #d5d8ea; font-size: 13px; }
-.rr-wrapped-close, .rr-wrapped-actions button {
+#rr-wrapped .rr-wrapped-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 2px 10px;
+}
+#rr-wrapped .rr-wrapped-top h2 {
+  margin: 0;
+  color: #fff;
+  font-family: "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+#rr-wrapped-count {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+#rr-wrapped .rr-wrapped-close,
+#rr-wrapped .rr-wrapped-actions button {
   background: #fff;
   color: #07093e;
   border: 0;
-  font: 700 14px/1 "Segoe UI", system-ui, sans-serif;
-  padding: 10px 12px;
+  border-radius: 999px;
+  font: 700 14px/1.2 "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  padding: 10px 14px;
   cursor: pointer;
 }
-.rr-wrapped-close { margin-left: auto; }
-.rr-wrapped-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.rr-wrapped-note { min-height: 1.2em; margin: 8px 0 0; font-size: 13px; color: #d5d8ea; }
-.rr-wrapped-card {
-  aspect-ratio: 9 / 16;
-  max-height: min(70vh, 640px);
-  width: 100%;
-  box-sizing: border-box;
-  background: #07093e;
-  border-top: 8px solid #0ac700;
-  padding: 18px 18px 16px;
+#rr-wrapped .rr-wrapped-close { margin-left: auto; }
+#rr-wrapped #rr-wrapped-next { background: #0ac700; color: #07093e; }
+#rr-wrapped .rr-wrapped-actions {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }
-.rr-wrapped-card.is-ticket { background: #fff; color: #07093e; border-top-color: #0ac700; }
-.rr-wrapped-lockup { width: min(100%, 280px); height: auto; object-fit: contain; align-self: flex-start; }
-.rr-wrapped-kicker { margin: 16px 0 0; color: #0ac700; font-size: 13px; font-weight: 700; }
-.rr-wrapped-card h2 { margin: 6px 0 0; font-size: 28px; line-height: 1.1; font-weight: 700; }
-.rr-wrapped-big { margin-top: 18px; font-size: 52px; line-height: 1; font-weight: 700; }
-.rr-wrapped-card p { margin: 8px 0 0; font-size: 15px; line-height: 1.35; color: #d5d8ea; }
-.rr-wrapped-card.is-ticket p, .rr-wrapped-card.is-ticket h2, .rr-wrapped-card.is-ticket .rr-wrapped-big { color: #07093e; }
-.rr-wrapped-card.is-ticket .rr-wrapped-kicker { color: #0a8f00; }
-.rr-wrapped-mark { width: 120px; height: auto; margin-top: auto; align-self: flex-end; object-fit: contain; }
-
-
-/* Wrapped cards: richer editorial layout while retaining RailroadRadar colors. */
-.rr-wrapped-shell {
-  width: min(460px, 100%);
-  padding: 18px;
-  background: #05072f;
+#rr-wrapped .rr-wrapped-note {
+  min-height: 1.2em;
+  margin: 8px 2px 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
 }
+#rr-wrapped button:focus-visible {
+  outline: 3px solid #FFE14A;
+  outline-offset: 2px;
+}
+
 .rr-wrapped-card {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
-  border: 1px solid rgba(255,255,255,.14);
-  border-top: 7px solid #0ac700;
-  border-radius: 16px;
-  padding: 22px 22px 18px;
-  background:
-    radial-gradient(ellipse at 100% 12%, rgba(10,199,0,.16), transparent 38%),
-    linear-gradient(145deg, #10154f 0%, #07093e 62%, #05072f 100%);
-  box-shadow: 0 18px 44px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+  width: min(100%, calc(min(74vh, 760px) * 0.5625));
+  height: min(74vh, 760px);
+  margin: 0 auto;
+  border: 0;
+  border-radius: 28px;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 8.6% 7% 4.6%;
+  display: flex;
+  flex-direction: column;
+  color: var(--rrw-ink, #fff);
+  background: linear-gradient(165deg, var(--rrw-a, #6D28D9) 0%, var(--rrw-b, #07093e) 46%, var(--rrw-c, #3B0764) 100%);
+  font-family: "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
-.rr-wrapped-card::after {
-  content: "";
+.rr-wrapped-card.is-square {
+  width: min(100%, 520px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  padding: 7% 6.5% 4.5%;
+}
+.rr-wrapped-progress {
   position: absolute;
-  z-index: -1;
-  right: 22px;
-  top: 42%;
-  width: 3px;
-  height: 34%;
-  border-radius: 3px;
-  opacity: .24;
-  background: repeating-linear-gradient(to bottom, #0ac700 0 10px, transparent 10px 18px);
+  z-index: 4;
+  top: 3.1%;
+  left: 4.5%;
+  right: 4.5%;
+  display: flex;
+  gap: 4px;
+  height: 5px;
 }
-.rr-wrapped-lockup { width: min(100%, 250px); }
+.rr-wrapped-progress i {
+  flex: 1 1 0;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--rrw-bar, rgba(255, 255, 255, 0.35));
+  overflow: hidden;
+  display: block;
+}
+.rr-wrapped-progress i > b {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--rrw-bar-on, #fff);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.rr-wrapped-progress i.is-done > b,
+.rr-wrapped-progress i.is-now > b { transform: scaleX(1); }
+.rr-wrapped-progress i.is-now > b { animation: rr-wrapped-bar 0.55s ease both; }
+.rr-wrapped-shapes { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.rr-wrapped-blob {
+  position: absolute;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  opacity: 0.5;
+  filter: blur(12px);
+}
+.rr-wrapped-bit {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+  animation: rr-wrapped-pop 0.55s cubic-bezier(.16, 1, .3, 1) both;
+}
+.rr-wrapped-bit.is-dot,
+.rr-wrapped-bit.is-sq { width: var(--s, 2%); aspect-ratio: 1; }
+.rr-wrapped-bit.is-dot { border-radius: 50%; }
+.rr-wrapped-bit.is-sq { border-radius: 4px; }
+.rr-wrapped-bit.is-pill { width: var(--s, 2.4%); aspect-ratio: 2.4 / 1; border-radius: 999px; }
+.rr-wrapped-plate {
+  position: relative;
+  z-index: 2;
+  width: 74%;
+  flex: 0 0 auto;
+  background: #07093e;
+  border-radius: 16px;
+  padding: 7px 10px 6px;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 3px #0ac700, 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+.rr-wrapped-plate.is-mark {
+  width: 42%;
+  align-self: flex-end;
+  margin-top: 2%;
+  border-radius: 14px;
+}
+.rr-wrapped-plate img { display: block; width: 100%; height: auto; }
+.rr-wrapped-story {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1.2%;
+}
+.rr-wrapped-emoji {
+  width: 18cqw;
+  height: 18cqw;
+  min-width: 58px;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11cqw;
+  line-height: 1;
+  border-radius: 28%;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.3);
+}
+.rr-wrapped-card.is-light .rr-wrapped-emoji {
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 0 0 3px rgba(7, 9, 62, 0.14);
+}
 .rr-wrapped-kicker {
-  margin-top: 22px;
-  color: #72ed69;
-  font-size: 12px;
-  letter-spacing: .13em;
-  text-transform: uppercase;
+  margin: 0;
+  color: var(--rrw-kicker, #FFE14A);
+  font-size: 15px;
+  font-size: 3.5cqw;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
 }
 .rr-wrapped-card h2 {
-  max-width: 88%;
-  margin-top: 8px;
-  font-size: clamp(27px, 7vw, 34px);
-  letter-spacing: -.025em;
+  margin: 0;
+  max-width: 100%;
+  color: var(--rrw-ink, #fff);
+  font-family: inherit;
+  font-size: 34px;
+  font-size: 8cqw;
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
 }
 .rr-wrapped-big {
-  width: fit-content;
+  margin: 0;
   max-width: 100%;
-  margin-top: 22px;
-  padding: 8px 14px 10px 0;
-  color: #fff;
-  font-size: clamp(48px, 12vw, 62px);
-  line-height: .98;
-  letter-spacing: -.045em;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 4px 22px rgba(10,199,0,.14);
+  color: var(--rrw-ink, #fff);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.88;
+  overflow-wrap: anywhere;
 }
-.rr-wrapped-card p {
-  max-width: 88%;
-  margin-top: 10px;
-  color: #e0e4f4;
-  font-size: 15px;
-  line-height: 1.42;
+.rr-wrapped-big.is-num { font-size: 92px; font-size: 26cqw; }
+.rr-wrapped-big.is-short { font-size: 48px; font-size: 12cqw; line-height: 0.95; }
+.rr-wrapped-big.is-mid { font-size: 36px; font-size: 8.4cqw; line-height: 0.98; letter-spacing: -0.03em; }
+.rr-wrapped-big.is-long { font-size: 30px; font-size: 6.8cqw; line-height: 1; letter-spacing: -0.03em; }
+.rr-wrapped-lines { max-width: 100%; }
+.rr-wrapped-lines p {
+  margin: 0;
+  max-width: 100%;
+  color: var(--rrw-ink, #fff);
+  font-size: 18px;
+  font-size: 4.6cqw;
+  font-weight: 700;
+  line-height: 1.2;
 }
-.rr-wrapped-card p + p {
-  padding-top: 9px;
-  border-top: 1px solid rgba(255,255,255,.13);
+.rr-wrapped-lines p + p { margin-top: 0.35em; }
+.rr-wrapped-card.is-ticket .rr-wrapped-lines {
+  width: 100%;
+  margin-top: 1%;
+  padding-top: 3.5%;
+  border-top: 3px dashed rgba(7, 9, 62, 0.4);
 }
-.rr-wrapped-mark { width: 104px; opacity: .92; }
-.rr-wrapped-card.is-ticket {
-  border-color: rgba(7,9,62,.12);
-  border-top-color: #0ac700;
-  background:
-    radial-gradient(ellipse at 100% 0%, rgba(10,199,0,.14), transparent 40%),
-    linear-gradient(145deg, #fff 0%, #f0f3ff 100%);
-  box-shadow: 0 18px 44px rgba(0,0,0,.25);
+.rr-wrapped-notch {
+  position: absolute;
+  z-index: 3;
+  top: 58%;
+  width: 28px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: 50%;
+  background: var(--rrw-stage, #14082a);
 }
-.rr-wrapped-card.is-ticket::after { background: repeating-linear-gradient(to bottom, #078f00 0 10px, transparent 10px 18px); }
-.rr-wrapped-card.is-ticket p + p { border-top-color: rgba(7,9,62,.14); }
-.rr-wrapped-card.is-ticket .rr-wrapped-big { color: #07093e; }
-@media (max-width: 420px) {
-  .rr-wrapped-shell { padding: 12px; }
-  .rr-wrapped-card { padding: 18px 18px 15px; border-radius: 13px; }
-  .rr-wrapped-card::after { right: 17px; }
-  .rr-wrapped-card h2 { max-width: 92%; }
-  .rr-wrapped-card p { max-width: 92%; }
+.rr-wrapped-notch.is-left { left: -14px; }
+.rr-wrapped-notch.is-right { right: -14px; }
+.rr-wrapped-hit {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  cursor: pointer;
 }
+.rr-wrapped-hit.is-prev { left: 0; }
+.rr-wrapped-hit.is-next { right: 0; width: 66%; }
+.rr-wrapped-story > * { animation: rr-wrapped-rise 0.6s cubic-bezier(.16, 1, .3, 1) both; }
+.rr-wrapped-story > *:nth-child(1) { animation-delay: 0.02s; }
+.rr-wrapped-story > *:nth-child(2) { animation-delay: 0.08s; }
+.rr-wrapped-story > *:nth-child(3) { animation-delay: 0.14s; }
+.rr-wrapped-story > *:nth-child(4) { animation-delay: 0.2s; }
+.rr-wrapped-story > *:nth-child(5) { animation-delay: 0.26s; }
+.rr-wrapped-story > *:nth-child(6) { animation-delay: 0.32s; }
 
-/* Keep the final Wrapped recap card in the same RailroadRadar navy theme. */
-.rr-wrapped-card.is-ticket {
-  border-color: rgba(255,255,255,.14);
-  border-top-color: #0ac700;
-  background:
-    radial-gradient(ellipse at 100% 0%, rgba(10,199,0,.16), transparent 40%),
-    linear-gradient(145deg, #10154f 0%, #07093e 62%, #05072f 100%);
-  box-shadow: 0 18px 44px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+.rr-wrapped-card.is-square .rr-wrapped-plate { width: 62%; }
+.rr-wrapped-card.is-square .rr-wrapped-plate.is-mark { width: 36%; }
+.rr-wrapped-card.is-square .rr-wrapped-emoji {
+  width: 14cqw;
+  height: 14cqw;
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 8.5cqw;
 }
-.rr-wrapped-card.is-ticket h2,
-.rr-wrapped-card.is-ticket .rr-wrapped-big { color: #fff; }
-.rr-wrapped-card.is-ticket p { color: #e0e4f4; }
-.rr-wrapped-card.is-ticket .rr-wrapped-kicker { color: #72ed69; }
-.rr-wrapped-card.is-ticket p + p { border-top-color: rgba(255,255,255,.13); }
+.rr-wrapped-card.is-square h2 { font-size: 6.2cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-big.is-num { font-size: 18cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-big.is-short { font-size: 8.5cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-big.is-mid { font-size: 6.4cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-big.is-long { font-size: 5.2cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-kicker { font-size: 3cqw; }
+.rr-wrapped-card.is-square .rr-wrapped-lines p { font-size: 3.7cqw; }
+
+@keyframes rr-wrapped-rise {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rr-wrapped-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes rr-wrapped-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(0.2); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)) scale(1); }
+}
+.rr-wrapped-card.is-still *,
+.rr-wrapped-card.is-still .rr-wrapped-bit { animation: none !important; }
+.rr-wrapped-card.is-still .rr-wrapped-progress i.is-done > b,
+.rr-wrapped-card.is-still .rr-wrapped-progress i.is-now > b { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rr-wrapped-card *,
+  .rr-wrapped-card .rr-wrapped-bit { animation: none !important; }
+  .rr-wrapped-progress i.is-done > b,
+  .rr-wrapped-progress i.is-now > b { transform: none; }
+}
+@media (max-width: 420px) {
+  #rr-wrapped { padding: 8px; }
+  #rr-wrapped .rr-wrapped-shell { width: 100%; }
+  .rr-wrapped-card { border-radius: 22px; height: min(70vh, 680px); width: min(100%, calc(min(70vh, 680px) * 0.5625)); }
+  #rr-wrapped .rr-wrapped-actions button,
+  #rr-wrapped .rr-wrapped-close { padding: 9px 12px; font-size: 13px; }
+}
