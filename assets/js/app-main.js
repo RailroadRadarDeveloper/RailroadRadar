@@ -4477,7 +4477,7 @@ function closeTripDetailView(opts) {
       const key = a + '|' + sd;
       if (tripScheduleCache[key]) return tripScheduleCache[key];
       const url = tripScheduleApiBase() + '/api/schedules?agency=' + encodeURIComponent(a) + '&date=' + encodeURIComponent(sd);
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) {
         let detail = '';
         try {
