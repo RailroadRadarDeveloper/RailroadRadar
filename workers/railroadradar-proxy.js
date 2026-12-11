@@ -1655,7 +1655,7 @@ var GTFS_ZIP_URLS = {
   // CTrail Hartford Line trains appear in Amtrak GTFS; filtered by route name below
   ctrail: "https://content.amtrak.com/content/gtfs/GTFS.zip"
 };
-var GTFS_CACHE_TTL_SEC = 6 * 60 * 60;
+var GTFS_CACHE_TTL_SEC = 6 * 60 * 60; // Other GTFS-derived caches\nvar GTFS_ZIP_CACHE_TTL_SEC = 60 * 60; // Refresh source timetables hourly\nvar GTFS_SCHEDULE_CACHE_TTL_SEC = 15 * 60; // Refresh report-form train lists every 15 minutes
 var MBTA_CR_ROUTES = [
   "CR-Fairmount",
   "CR-NewBedford",
@@ -1672,7 +1672,7 @@ var MBTA_CR_ROUTES = [
   "CR-Foxboro"
 ];
 function schedulesCacheUrl(kind, agency, date) {
-  return "https://railroadradar.internal/schedules-v1/" + kind + "/" + agency + (date ? "/" + date : "");
+  return "https://railroadradar.internal/schedules-v2/" + kind + "/" + agency + (date ? "/" + date : "");
 }
 __name(schedulesCacheUrl, "schedulesCacheUrl");
 async function cacheGetText(url) {
@@ -1967,7 +1967,7 @@ async function fetchGtfsZip(agency) {
   const url = GTFS_ZIP_URLS[agency] || GTFS_ZIP_URLS[cacheAgency];
   if (!url)
     throw new Error("No GTFS URL for agency " + agency);
-  const cacheKey = schedulesCacheUrl("zip", cacheAgency, "");
+  const cacheKey = schedulesCacheUrl("zip-v2", cacheAgency, "");
   const cached = await cacheGetBuf(cacheKey);
   if (cached)
     return cached;
@@ -1975,7 +1975,7 @@ async function fetchGtfsZip(agency) {
   if (!res.ok)
     throw new Error("GTFS fetch failed " + agency + " HTTP " + res.status);
   const buf = await res.arrayBuffer();
-  await cachePutBuf(cacheKey, buf, GTFS_CACHE_TTL_SEC);
+  await cachePutBuf(cacheKey, buf, GTFS_ZIP_CACHE_TTL_SEC);
   return buf;
 }
 __name(fetchGtfsZip, "fetchGtfsZip");
@@ -2078,7 +2078,7 @@ async function handleSchedules(request, env, cors) {
   else
     trains = await schedulesFromStaticGtfs(agency, date);
   const body = JSON.stringify(trains);
-  await cachePutText(resultKey, body, GTFS_CACHE_TTL_SEC, "application/json; charset=utf-8");
+  await cachePutText(resultKey, body, GTFS_SCHEDULE_CACHE_TTL_SEC, "application/json; charset=utf-8");
   return new Response(body, {
     status: 200,
     headers: {
