@@ -8178,3 +8178,45 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   #rr-wrapped .rr-wrapped-actions button,
   #rr-wrapped .rr-wrapped-close { padding: 9px 12px; font-size: 13px; }
 }
+
+
+/* MyTrips Wrapped: full-page story cards with one consistent size. */
+#rr-wrapped { padding: 0 !important; align-items: stretch !important; justify-content: stretch !important; }
+#rr-wrapped .rr-wrapped-shell {
+  width: 100% !important; max-width: none !important; height: 100dvh !important; max-height: 100dvh !important;
+  overflow: hidden !important; display: flex !important; flex-direction: column !important;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) !important;
+}
+#rr-wrapped .rr-wrapped-top, #rr-wrapped .rr-wrapped-actions, #rr-wrapped .rr-wrapped-note {
+  flex: 0 0 auto; width: min(100%, 1100px); margin-left: auto; margin-right: auto;
+}
+#rr-wrapped-stage { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: stretch; justify-content: center; }
+#rr-wrapped .rr-wrapped-card, #rr-wrapped .rr-wrapped-card.is-square {
+  width: min(100%, 1100px) !important; height: 100% !important; max-height: none !important; aspect-ratio: auto !important;
+  margin: 0 auto !important; border-radius: 18px; padding: clamp(24px, 5vh, 56px) clamp(24px, 6vw, 76px) clamp(20px, 4vh, 44px);
+}
+#rr-wrapped .rr-wrapped-story { gap: clamp(10px, 2vh, 22px); }
+#rr-wrapped .rr-wrapped-card h2 { font-size: clamp(30px, 5vw, 64px); line-height: 1.02; }
+#rr-wrapped .rr-wrapped-big.is-num { font-size: clamp(64px, 14vw, 170px); }
+#rr-wrapped .rr-wrapped-big.is-short { font-size: clamp(42px, 8vw, 96px); }
+#rr-wrapped .rr-wrapped-big.is-mid { font-size: clamp(32px, 6vw, 72px); }
+#rr-wrapped .rr-wrapped-big.is-long { font-size: clamp(28px, 4.8vw, 58px); }
+#rr-wrapped .rr-wrapped-kicker { font-size: clamp(12px, 1.5vw, 18px); }
+#rr-wrapped .rr-wrapped-lines p { font-size: clamp(16px, 2.2vw, 25px); line-height: 1.35; }
+#rr-wrapped .rr-wrapped-plate { width: min(42%, 360px); }
+#rr-wrapped .rr-wrapped-plate.is-mark { width: min(20%, 170px); }
+#rr-wrapped .rr-wrapped-notch { display: none; }
+@media (max-width: 600px) {
+  #rr-wrapped .rr-wrapped-shell { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important; }
+  #rr-wrapped .rr-wrapped-top { margin-bottom: 8px; }
+  #rr-wrapped .rr-wrapped-card, #rr-wrapped .rr-wrapped-card.is-square { border-radius: 12px; padding: 28px 22px 20px; }
+  #rr-wrapped .rr-wrapped-plate { width: 58%; }
+  #rr-wrapped .rr-wrapped-plate.is-mark { width: 28%; }
+  #rr-wrapped .rr-wrapped-story { gap: 12px; }
+  #rr-wrapped .rr-wrapped-card h2 { font-size: clamp(27px, 8vw, 42px); }
+  #rr-wrapped .rr-wrapped-big.is-num { font-size: clamp(58px, 18vw, 100px); }
+  #rr-wrapped .rr-wrapped-big.is-short { font-size: clamp(36px, 10vw, 54px); }
+  #rr-wrapped .rr-wrapped-big.is-mid { font-size: clamp(30px, 8vw, 42px); }
+  #rr-wrapped .rr-wrapped-big.is-long { font-size: clamp(25px, 7vw, 36px); }
+  #rr-wrapped .rr-wrapped-lines p { font-size: clamp(15px, 4.2vw, 19px); }
+}
