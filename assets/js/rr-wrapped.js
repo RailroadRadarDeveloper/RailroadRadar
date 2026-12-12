@@ -100,17 +100,17 @@
   function riderType(summary) {
     var miles = summary.miles || 0;
     var longest = summary.longest && summary.longest.miles > 0 ? summary.longest.miles : 0;
-    if (miles >= 24901) return { name: 'Earth Lapper' };
-    if (miles >= 2800) return { name: 'Coast to Coast Rider' };
-    if (longest >= 500) return { name: 'Long Haul Legend' };
-    if (summary.railroadCount >= 4) return { name: 'Railroad Hopper' };
-    if (summary.placeCount >= 12) return { name: 'Station Collector' };
-    if (summary.trips >= 40) return { name: "Conductor's Favorite" };
-    if (summary.trips >= 12) return { name: 'Window Seat Regular' };
-    if (miles >= 400) return { name: 'Mileage Collector' };
-    if (summary.trips >= 3) return { name: 'Getting the Hang of It' };
-    if (summary.trips === 2) return { name: 'Back for Seconds' };
-    return { name: 'First Timer' };
+    if (miles >= 24901) return { name: 'High-mileage traveler' };
+    if (miles >= 2800) return { name: 'Long-distance traveler' };
+    if (longest >= 500) return { name: 'Long-distance rider' };
+    if (summary.railroadCount >= 4) return { name: 'Multi-railroad traveler' };
+    if (summary.placeCount >= 12) return { name: 'Frequent station visitor' };
+    if (summary.trips >= 40) return { name: 'Frequent rider' };
+    if (summary.trips >= 12) return { name: 'Regular rider' };
+    if (miles >= 400) return { name: 'Distance traveled' };
+    if (summary.trips >= 3) return { name: 'Returning rider' };
+    if (summary.trips === 2) return { name: 'Two trips logged' };
+    return { name: 'New rider' };
   }
   function hashId(id) {
     var s = String(id || 'x'), h = 2166136261;
@@ -254,7 +254,7 @@
     var when = year ? ' this year' : '';
     var coverLine = n === 1
       ? ('You logged 1 trip' + when + '.')
-      : ('You logged ' + n + ' trips' + when + '.'');
+      : ('You logged ' + n + ' trips' + when + '.');
     var rhythm = rhythmCard(n, year);
     var mileLines = [];
     if (!(totalMiles > 0)) {
@@ -277,7 +277,7 @@
       id: 'line',
       tone: 'line',
       kicker: 'MyTrips Wrapped',
-      title: 'The Route You Repeat',
+      title: 'Most Used Route',
       big: summary.topLine || '',
       lines: [summary.topLine
         ? ('You logged ' + summary.topLineTrips + (summary.topLineTrips === 1 ? ' trip' : ' trips') + ' on this route.')
@@ -290,11 +290,11 @@
     else if (summary.placeCount === 1) {
       placeBig = '1';
       placeCountUp = 1;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' is the only station recorded so far.') : 'One place so far. A perfect start.'];
+      placeLines = [summary.topPlace ? (summary.topPlace + ' is the only station recorded so far.') : 'One station is recorded in the trip log.'];
     } else {
       placeBig = String(summary.placeCount);
       placeCountUp = summary.placeCount;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' is your most frequently recorded station.') : 'Look at you, getting around.'];
+      placeLines = [summary.topPlace ? (summary.topPlace + ' is your most frequently recorded station.') : 'Multiple stations are recorded in the trip log.'];
     }
     var longLines;
     var longBig = '';
@@ -306,7 +306,7 @@
         ? (longest.origin + ' to ' + longest.dest + '. This was your longest trip by recorded distance.')
         : 'The trip distance is available, but its endpoints are not recorded.'];
     } else if (longest && longest.origin && longest.dest) {
-      longLines = [longest.origin + ' to ' + longest.dest + '. The miles never got written down.'];
+      longLines = [longest.origin + ' to ' + longest.dest + '. Distance data is not available for this trip.'];
     } else {
       longLines = ['A longest trip cannot be determined from the available distance data.'];
     }
@@ -375,10 +375,10 @@
         title: 'Trip Summary',
         big: rider.name,
         lines: [
-          (year ? year + ' Rider' : 'All Time Rider'),
-          n + (n === 1 ? ' trip in the books' : ' trips in the books'),
+          (year ? 'Trips recorded in ' + year : 'All-time trip records'),
+          n + (n === 1 ? ' trip recorded' : ' trips recorded'),
           mileText,
-          railLabel ? (railLabel + ' was the usual') : 'Most-used railroad is not available'
+          railLabel ? (railLabel + ' was the most-used railroad') : 'Most-used railroad is not available'
         ]
       }
     ];
@@ -393,7 +393,7 @@
     if (year && n > 1 && n < 365) {
       var every = Math.max(1, Math.round(365 / n));
       if (every === 1) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged at least one trip per day.'] };
-      return { title: 'Average Days Between Trips', big: String(every), countUp: every, lines: ['Based on the number of trips logged during the selected year.'] };
+      return { title: 'Approx. Days Between Trips', big: String(every), countUp: every, lines: ['Based on the number of trips logged during the selected year.'] };
     }
     if (year && n >= 365) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged more than one trip per day.'] };
     if (n === 1) return { title: 'Trips Logged', big: '1', countUp: 1, lines: ['One trip is currently recorded.'] };
