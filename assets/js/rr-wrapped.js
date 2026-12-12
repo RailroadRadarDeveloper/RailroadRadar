@@ -4,7 +4,6 @@
   'use strict';
 
   var DISPLAY = '"RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
-  var EMOJI = '"Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
   var STAGE = '#14082a';
   /* Approximate statute miles. A line is shown only when the logged total reaches it, and multiples round down. */
   var MILE_HOPS = [
@@ -87,12 +86,12 @@
       }
     });
     if (!best) {
-      if (n >= 27) return 'Longer than a marathon, and you got a seat.';
-      if (n >= 10) return 'A cozy mileage total with a view.';
-      return 'A short hop with a great view.';
+      if (n >= 27) return 'Your logged trips total more than a marathon in distance.';
+      if (n >= 10) return 'Your logged trips total at least 10 miles.';
+      return 'Your logged trips cover a short distance.';
     }
-    if (best.times === 1) return 'That is about ' + best.hop.one + '.';
-    return 'That is about ' + best.times + ' ' + best.hop.many + '.';
+    if (best.times === 1) return 'Approximately ' + best.hop.one + '.';
+    return 'Approximately ' + best.times + ' ' + best.hop.many + '.';
   }
   function withYear(year, sentence) {
     if (!year || !sentence) return sentence;
@@ -101,17 +100,17 @@
   function riderType(summary) {
     var miles = summary.miles || 0;
     var longest = summary.longest && summary.longest.miles > 0 ? summary.longest.miles : 0;
-    if (miles >= 24901) return { name: 'Earth Lapper', emoji: '🌍' };
-    if (miles >= 2800) return { name: 'Coast to Coast Rider', emoji: '🌅' };
-    if (longest >= 500) return { name: 'Long Haul Legend', emoji: '🥇' };
-    if (summary.railroadCount >= 4) return { name: 'Railroad Hopper', emoji: '🎟️' };
-    if (summary.placeCount >= 12) return { name: 'Station Collector', emoji: '📍' };
-    if (summary.trips >= 40) return { name: "Conductor's Favorite", emoji: '🚆' };
-    if (summary.trips >= 12) return { name: 'Window Seat Regular', emoji: '🪟' };
-    if (miles >= 400) return { name: 'Mileage Collector', emoji: '✨' };
-    if (summary.trips >= 3) return { name: 'Getting the Hang of It', emoji: '😎' };
-    if (summary.trips === 2) return { name: 'Back for Seconds', emoji: '✌️' };
-    return { name: 'First Timer', emoji: '🌟' };
+    if (miles >= 24901) return { name: 'Earth Lapper' };
+    if (miles >= 2800) return { name: 'Coast to Coast Rider' };
+    if (longest >= 500) return { name: 'Long Haul Legend' };
+    if (summary.railroadCount >= 4) return { name: 'Railroad Hopper' };
+    if (summary.placeCount >= 12) return { name: 'Station Collector' };
+    if (summary.trips >= 40) return { name: "Conductor's Favorite" };
+    if (summary.trips >= 12) return { name: 'Window Seat Regular' };
+    if (miles >= 400) return { name: 'Mileage Collector' };
+    if (summary.trips >= 3) return { name: 'Getting the Hang of It' };
+    if (summary.trips === 2) return { name: 'Back for Seconds' };
+    return { name: 'First Timer' };
   }
   function hashId(id) {
     var s = String(id || 'x'), h = 2166136261;
@@ -192,11 +191,10 @@
         cards: [{
           id: 'empty',
           tone: 'empty',
-          emoji: '✨',
           kicker: 'MyTrips Wrapped',
-          title: 'Your Story Starts Here',
+          title: 'No trips logged yet',
           big: '',
-          lines: ['Log a trip in MyTrips and we will roll out the good stuff.']
+          lines: ['Log a trip in MyTrips to see your trip statistics here.']
         }]
       };
     }
@@ -255,49 +253,48 @@
     var n = chosen.length;
     var when = year ? ' this year' : '';
     var coverLine = n === 1
-      ? ('You rode 1 trip' + when + '. A classic opening act.')
-      : ('You rode ' + n + ' trips' + when + '. Someone call the conductor 🚆');
+      ? ('You logged 1 trip' + when + '.')
+      : ('You logged ' + n + ' trips' + when + '.'');
     var rhythm = rhythmCard(n, year);
     var mileLines = [];
     if (!(totalMiles > 0)) {
-      mileLines.push(year ? ('No miles written down for ' + year + ' yet. The ride still counts.') : 'No miles written down yet. The ride still counts.');
+      mileLines.push(year ? ('No distance data is available for ' + year + '.') : 'No distance data is available.');
     } else {
       mileLines.push(withYear(year, mileQuip(totalMiles)));
-      if (milesKnown < n) mileLines.push('Some rides never wrote their miles down.');
-      else if (api.approximate) mileLines.push('Give or take a station or two.');
+      if (milesKnown < n) mileLines.push('Distance is missing for some trips.');
+      else if (api.approximate) mileLines.push('Distance is approximate.');
     }
     var railLines = [];
-    if (!railLabel) railLines.push('The railroad never made the log. It can come to the next party.');
-    else if (topRail.count === n && n > 1) railLines.push(railLabel + ' got every trip. Loyal, and it noticed.');
-    else if (topRail.count === 1) railLines.push(railLabel + ' showed up on your ride. A promising start.');
-    else railLines.push(railLabel + ' showed up on ' + topRail.count + ' trips. It basically knows your coffee order.');
+    if (!railLabel) railLines.push('No railroad information is available in the saved trip data.');
+    else if (topRail.count === n && n > 1) railLines.push(railLabel + ' was recorded for every trip.');
+    else if (topRail.count === 1) railLines.push(railLabel + ' was recorded for one trip.');
+    else railLines.push(railLabel + ' was recorded for ' + topRail.count + ' trips.');
     if (railLabel && railIds.length > 1) {
       var others = railIds.length - 1;
-      railLines.push('You also hopped ' + others + ' other ' + (others === 1 ? 'railroad' : 'railroads') + '.');
+      railLines.push('You also traveled on ' + others + ' other ' + (others === 1 ? 'railroad' : 'railroads') + '.');
     }
     var lineCard = {
       id: 'line',
       tone: 'line',
-      emoji: '🔁',
       kicker: 'MyTrips Wrapped',
       title: 'The Route You Repeat',
       big: summary.topLine || '',
       lines: [summary.topLine
-        ? ('You came back ' + summary.topLineTrips + (summary.topLineTrips === 1 ? ' time' : ' times') + '. It missed you too.')
-        : 'No favorite route yet. Every line is still a maybe.']
+        ? ('You logged ' + summary.topLineTrips + (summary.topLineTrips === 1 ? ' trip' : ' trips') + ' on this route.')
+        : 'No route appears more than once in the trip log yet.']
     };
     var placeLines;
     var placeBig = '';
     var placeCountUp = null;
-    if (!summary.placeCount) placeLines = ['The stations are still a secret. Add a stop next time.'];
+    if (!summary.placeCount) placeLines = ['No station names are available in the saved trip data.'];
     else if (summary.placeCount === 1) {
       placeBig = '1';
       placeCountUp = 1;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' is your one and only so far.') : 'One place so far. A perfect start.'];
+      placeLines = [summary.topPlace ? (summary.topPlace + ' is the only station recorded so far.') : 'One place so far. A perfect start.'];
     } else {
       placeBig = String(summary.placeCount);
       placeCountUp = summary.placeCount;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' saw you the most.') : 'Look at you, getting around.'];
+      placeLines = [summary.topPlace ? (summary.topPlace + ' is your most frequently recorded station.') : 'Look at you, getting around.'];
     }
     var longLines;
     var longBig = '';
@@ -306,22 +303,21 @@
       longBig = formatNum(longest.miles);
       longCount = Math.round(longest.miles);
       longLines = [(longest.origin && longest.dest)
-        ? (longest.origin + ' to ' + longest.dest + '. Stretch day, and worth it.')
-        : 'The endpoints stayed home, but the miles did not.'];
+        ? (longest.origin + ' to ' + longest.dest + '. This was your longest trip by recorded distance.')
+        : 'The trip distance is available, but its endpoints are not recorded.'];
     } else if (longest && longest.origin && longest.dest) {
       longLines = [longest.origin + ' to ' + longest.dest + '. The miles never got written down.'];
     } else {
-      longLines = ['Your longest ride is still a mystery. Next time, write it down.'];
+      longLines = ['A longest trip cannot be determined from the available distance data.'];
     }
     var rider = riderType(summary);
-    var mileText = totalMiles > 0 ? (formatNum(totalMiles) + ' miles of good windows') : 'Miles still catching up';
+    var mileText = totalMiles > 0 ? (formatNum(totalMiles) + ' miles traveled') : 'Distance not available';
     var cards = [
       {
         id: 'cover',
         tone: 'cover',
-        emoji: '🚆',
         kicker: 'MyTrips Wrapped',
-        title: year ? ('Your ' + year) : 'Your Trips',
+        title: year ? ('Trips in ' + year) : 'Your Trips',
         big: String(n),
         countUp: n,
         lines: [coverLine]
@@ -329,7 +325,6 @@
       {
         id: 'trips',
         tone: 'trips',
-        emoji: '🎉',
         kicker: 'MyTrips Wrapped',
         title: rhythm.title,
         big: rhythm.big,
@@ -339,9 +334,8 @@
       {
         id: 'miles',
         tone: 'miles',
-        emoji: '🌤️',
         kicker: 'MyTrips Wrapped',
-        title: 'Window Seat Miles',
+        title: 'Total Distance',
         big: totalMiles > 0 ? formatNum(totalMiles) : '',
         countUp: totalMiles > 0 ? Math.round(totalMiles) : null,
         lines: mileLines
@@ -349,9 +343,8 @@
       {
         id: 'rail',
         tone: 'rail',
-        emoji: '💚',
         kicker: 'MyTrips Wrapped',
-        title: 'Your Usual Railroad',
+        title: 'Most Used Railroad',
         big: railLabel,
         lines: railLines
       },
@@ -359,9 +352,8 @@
       {
         id: 'places',
         tone: 'places',
-        emoji: '📍',
         kicker: 'MyTrips Wrapped',
-        title: 'Where You Popped Up',
+        title: 'Stations Visited',
         big: placeBig,
         countUp: placeCountUp,
         lines: placeLines
@@ -369,9 +361,8 @@
       {
         id: 'longest',
         tone: 'longest',
-        emoji: '🌅',
         kicker: 'MyTrips Wrapped',
-        title: 'Your Longest Sit',
+        title: 'Longest Trip',
         big: longBig,
         countUp: longCount,
         lines: longLines
@@ -380,15 +371,14 @@
         id: 'ticket',
         tone: 'ticket',
         ticket: true,
-        emoji: rider.emoji,
         kicker: 'MyTrips Wrapped',
-        title: 'Admit One',
+        title: 'Trip Summary',
         big: rider.name,
         lines: [
           (year ? year + ' Rider' : 'All Time Rider'),
           n + (n === 1 ? ' trip in the books' : ' trips in the books'),
           mileText,
-          railLabel ? (railLabel + ' was the usual') : 'The usual railroad is still a surprise'
+          railLabel ? (railLabel + ' was the usual') : 'Most-used railroad is not available'
         ]
       }
     ];
@@ -402,12 +392,12 @@
   function rhythmCard(n, year) {
     if (year && n > 1 && n < 365) {
       var every = Math.max(1, Math.round(365 / n));
-      if (every === 1) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You basically live on board.'] };
-      return { title: 'Days Between Rides', big: String(every), countUp: every, lines: ['Your calendar is jealous.'] };
+      if (every === 1) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged at least one trip per day.'] };
+      return { title: 'Average Days Between Trips', big: String(every), countUp: every, lines: ['Based on the number of trips logged during the selected year.'] };
     }
-    if (year && n >= 365) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['More than a trip a day. The conductor should name a seat after you.'] };
-    if (n === 1) return { title: 'Opening Act', big: '1', countUp: 1, lines: ['Every regular started right here.'] };
-    return { title: 'In the Books', big: String(n), countUp: n, lines: ['That is a hobby with a timetable.'] };
+    if (year && n >= 365) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged more than one trip per day.'] };
+    if (n === 1) return { title: 'Trips Logged', big: '1', countUp: 1, lines: ['One trip is currently recorded.'] };
+    return { title: 'Trips Logged', big: String(n), countUp: n, lines: ['Trips recorded across all available dates.'] };
   }
 
   root.rrWrappedBuild = buildWrapped;
@@ -492,7 +482,6 @@
       notches +
       '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/brand/mytrips-logo-wide.png" alt="MyTrips by RailroadRadar"></div>' +
       '<div class="rr-wrapped-story">' +
-        '<div class="rr-wrapped-emoji" aria-hidden="true">' + (card.emoji || '') + '</div>' +
         '<p class="rr-wrapped-kicker">' + esc(card.kicker || 'MyTrips Wrapped') + '</p>' +
         '<h2>' + esc(card.title || '') + '</h2>' +
         big +
@@ -710,7 +699,6 @@
     var numeric = card.countUp != null && isFinite(Number(card.countUp));
     var kind = bigKind(card.big, numeric);
     var base = {
-      emoji: w * (square ? 0.13 : 0.16),
       kicker: w * (square ? 0.03 : 0.034),
       title: w * (square ? 0.062 : 0.078),
       big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)),
@@ -745,13 +733,12 @@
     drawProgress(ctx, look, w, h, at, total);
   }
   function measureStory(ctx, card, contentW, base, scale, ticket) {
-    var emoji = base.emoji * scale;
     var kickerSize = base.kicker * scale;
     var titleSize = base.title * scale;
     var bigSize = base.big * scale;
     var lineSize = base.line * scale;
-    var gap = Math.max(8, emoji * 0.16);
-    var hgt = emoji + gap;
+    var gap = Math.max(8, kickerSize * 0.55);
+    var hgt = 0;
     ctx.font = fontPx(kickerSize);
     var kicker = wrapLines(ctx, card.kicker || '', contentW).slice(0, 1);
     hgt += kicker.length * kickerSize * 1.25 + gap * 0.45;
@@ -773,26 +760,13 @@
       hgt += parts.length * lineSize * 1.22 + gap * 0.28;
     });
     return {
-      h: hgt, emoji: emoji, kickerSize: kickerSize, titleSize: titleSize, bigSize: bigSize, lineSize: lineSize,
+      h: hgt, kickerSize: kickerSize, titleSize: titleSize, bigSize: bigSize, lineSize: lineSize,
       gap: gap, kicker: kicker, title: title, big: big, paragraphs: paragraphs
     };
   }
   function drawStory(ctx, card, look, x, y, contentW, base, scale, measured) {
-    var box = measured.emoji;
-    ctx.fillStyle = look.light ? 'rgba(255,255,255,.5)' : 'rgba(255,255,255,.22)';
-    roundRect(ctx, x, y, box, box, box * 0.28);
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, box * 0.045);
-    ctx.strokeStyle = look.light ? 'rgba(7,9,62,.16)' : 'rgba(255,255,255,.3)';
-    ctx.stroke();
-    ctx.font = Math.round(box * 0.58) + 'px ' + EMOJI;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#111';
-    ctx.fillText(card.emoji || '', x + box / 2, y + box / 2 + box * 0.04);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    y += box + measured.gap;
     ctx.fillStyle = look.kicker;
     ctx.font = fontPx(measured.kickerSize);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0.04em';
