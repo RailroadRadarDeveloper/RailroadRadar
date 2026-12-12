@@ -11467,7 +11467,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       async function fetchAgencyScheduleTrains(agency, serviceDate) {
         const a = normalizeAgency(agency);
         const url = apiUrl('/api/schedules?agency=' + encodeURIComponent(a) + '&date=' + encodeURIComponent(serviceDate));
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) {
           let detail = '';
           try {
