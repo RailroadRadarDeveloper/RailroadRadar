@@ -544,6 +544,7 @@ __name(tryAssembleAmtrak, "tryAssembleAmtrak");
 var AMTRAK_READY_URL = "https://railroadradar.internal/amtrak-trains-ready-v2";
 var AMTRAK_RAW_URL = "https://railroadradar.internal/amtrak-trains-raw-v1";
 var AMTRAK_META_URL = "https://railroadradar.internal/amtrak-meta-v1";
+var AMTRAK_PATCH_URL = "https://railroadradar.internal/amtrak-patch-v1";
 var AMTRAK_FILL_URL = "https://railroadradar.internal/amtrak-fill-v1";
 var AMTRAK_READY_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -589,6 +590,28 @@ async function writeAmtrakMeta(meta) {
   }));
 }
 __name(writeAmtrakMeta, "writeAmtrakMeta");
+async function readAmtrakPatch() {
+  try {
+    const hit = await caches.default.match(new Request(AMTRAK_PATCH_URL, { method: "GET" }));
+    if (!hit) return null;
+    const parsed = JSON.parse(await hit.text());
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+__name(readAmtrakPatch, "readAmtrakPatch");
+async function writeAmtrakPatch(patch) {
+  await caches.default.put(new Request(AMTRAK_PATCH_URL, { method: "GET" }), new Response(JSON.stringify(patch || {}), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" }
+  }));
+}
+__name(writeAmtrakPatch, "writeAmtrakPatch");
+function amtrakPatchActive(patch) {
+  if (!patch) return false;
+  return !!(patch.needState || (patch.needStations && patch.needStations.length) || (patch.needNames && patch.needNames.length) || (patch.records && patch.records.length));
+}
+__name(amtrakPatchActive, "amtrakPatchActive");
 function trainNumNear(text, at, dir) {
   const token = '"trainNum":"';
   const i = dir < 0 ? text.lastIndexOf(token, Math.max(0, at - 1)) : text.indexOf(token, at);
@@ -801,6 +824,19 @@ function appendAmtrakTrains(text, records) {
   return trimmed.slice(0, -1) + comma + parts.join(",") + "}";
 }
 __name(appendAmtrakTrains, "appendAmtrakTrains");
+// Reapply saved additions to a fresh Amtraker body. String append and a few
+// exact field replacements only: the 1.1MB document is never JSON.parsed.
+function reapplyAmtrakPatch(text, patch) {
+  if (!text || !amtrakPatchActive(patch)) return text;
+  let body = appendAmtrakTrains(text, patch.records || []);
+  const spliced = spliceAmtrakText(body, patch, {
+    ymd: patch.ymd || "",
+    metaByTrain: patch.metaByTrain || {},
+    stations: patch.stations || {}
+  });
+  return spliced && spliced.body ? spliced.body : body;
+}
+__name(reapplyAmtrakPatch, "reapplyAmtrakPatch");
 function applyTextEdits(text, edits) {
   if (!edits.length) return text;
   edits.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -1034,17 +1070,16 @@ function amtrakNeedKey(summary) {
   return (summary.needStations || []).join(",") + "|" + (summary.needNames || []).join(",") + "|" + (summary.needState ? "1" : "0");
 }
 __name(amtrakNeedKey, "amtrakNeedKey");
-async function amtrakScheduleFillStep(summary) {
+async function amtrakScheduleFillStep(summary, upstreamText) {
   const ymd = etDayString(Date.now());
   const needKey = amtrakNeedKey(summary);
   let fill = await readJsonCache(AMTRAK_FILL_URL);
   if (!fill || fill.ymd !== ymd || fill.needKey !== needKey) {
     fill = { ymd, needKey, phase: summary.needStations.length || summary.needNames.length ? "cd" : "splice", errors: 0 };
   }
-  if (fill.gaveUp) return "idle";
+  if (fill.gaveUp || fill.phase === "done") return "idle";
   const url = GTFS_ZIP_URLS.amtrak;
   try {
-    if (fill.phase === "done") fill.phase = "splice";
     if (fill.phase === "cd") {
       const suffixRes = await fetch(url, { headers: { Range: "bytes=-8192" } });
       if (suffixRes.status !== 206) throw new Error("suffix");
@@ -1141,21 +1176,44 @@ async function amtrakScheduleFillStep(summary) {
         }
       }
     } else if (fill.phase === "splice") {
-      const hit = await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" }));
-      const raw = hit ? await hit.text() : "";
+      // A saved patch means this run already rewrote the ready body, so the
+      // unpatched copy is the fresh upstream text. With no patch, the ready
+      // body is the pipe from this run.
+      const patchNow = await readAmtrakPatch();
+      let raw = upstreamText || "";
       if (!raw) {
-        // The refresh slot has not stored this colo's raw body yet. Stay on this
-        // phase so a later run can still apply the timetable.
+        let hit = amtrakPatchActive(patchNow) ? await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" })) : null;
+        if (!hit) hit = await caches.default.match(amtrakReadyRequest());
+        raw = hit ? await hit.text() : "";
+      }
+      if (!raw) {
+        // This colo has not stored an unpatched body yet. Stay on this phase.
       } else {
-        const spliced = spliceAmtrakText(raw, summary, fill);
-        if (spliced.changed) {
+        const existing = patchNow;
+        const records = existing && existing.records || [];
+        const withTrains = appendAmtrakTrains(raw, records);
+        const spliced = spliceAmtrakText(withTrains, summary, fill);
+        if (spliced.changed || records.length) {
+          const patch = {
+            ymd: fill.ymd,
+            needStations: summary.needStations || [],
+            needNames: summary.needNames || [],
+            needState: !!summary.needState,
+            metaByTrain: fill.metaByTrain || {},
+            stations: fill.stations || {},
+            records,
+            fallback: records.length ? "transitdocs" : "amtraker",
+            schedules: spliced.scheduledTrainCount ? "gtfs:" + spliced.scheduledTrainCount : (summary.needStations || []).length ? "unavailable-or-existing" : "existing"
+          };
+          await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(raw, { headers: AMTRAK_READY_HEADERS }));
           await caches.default.put(amtrakReadyRequest(), new Response(spliced.body, { headers: AMTRAK_READY_HEADERS }));
+          if (amtrakPatchActive(patch)) await writeAmtrakPatch(patch);
+          summary.fallback = patch.fallback;
+          summary.schedules = patch.schedules;
+          await writeAmtrakMeta(summary);
         } else if ((summary.needStations || []).length) {
           fill.gaveUp = true;
         }
-        summary.needsFill = false;
-        summary.schedules = spliced.scheduledTrainCount ? "gtfs:" + spliced.scheduledTrainCount : summary.needStations.length ? "unavailable-or-existing" : "existing";
-        await writeAmtrakMeta(summary);
         fill.phase = "done";
         delete fill.stopById;
         delete fill.routeById;
@@ -1181,7 +1239,7 @@ async function amtrakTransitOverlayStep(meta) {
   if (!res.ok) return;
   const positions = decodeTransitDocsPositions(await res.arrayBuffer());
   const now = Date.now();
-  const have = new Set(meta.baseTrains || meta.trains);
+  const have = new Set(meta.trains);
   const transitOnly = [];
   for (let i = 0; i < positions.length && transitOnly.length < 8; i++) {
     const position = positions[i];
@@ -1200,82 +1258,98 @@ async function amtrakTransitOverlayStep(meta) {
       tripId: position.tripId || ""
     });
   }
+  const records = [];
+  for (let n = 0; n < transitOnly.length; n++) records.push(transitOnlyRecord(transitOnly[n], transitOnly[n].num));
+  const patch = await readAmtrakPatch() || {};
+  const prevRecords = JSON.stringify(patch.records || []);
+  patch.records = records;
+  if (records.length) {
+    patch.fallback = "transitdocs";
+    patch.needStations = patch.needStations || [];
+    patch.needNames = patch.needNames || [];
+    for (let n = 0; n < records.length; n++) {
+      pushUnique(patch.needStations, records[n].trainNum, 40);
+      pushUnique(patch.needNames, records[n].trainNum, 40);
+    }
+  } else if (!patch.needState && !(patch.needStations && patch.needStations.length) && !(patch.needNames && patch.needNames.length)) {
+    patch.fallback = "amtraker";
+  }
+  if (prevRecords !== JSON.stringify(records)) await writeAmtrakPatch(amtrakPatchActive(patch) ? patch : {});
   if (JSON.stringify(meta.transitOnly || []) === JSON.stringify(transitOnly)) return;
   meta.transitOnly = transitOnly;
+  if (records.length) {
+    meta.fallback = "transitdocs";
+    meta.needsFill = true;
+    meta.needStations = (patch.needStations || []).slice();
+    meta.needNames = (patch.needNames || []).slice();
+  }
   await writeAmtrakMeta(meta);
 }
 __name(amtrakTransitOverlayStep, "amtrakTransitOverlayStep");
-async function refreshAmtrakStreamAndSummary() {
-  const prev = await readAmtrakMeta();
+// Fresh upstream text in, patched ready body out. Used only when a compact patch exists.
+async function refreshAmtrakReapply(patch) {
   const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
-  if (!upstream.ok) return false;
-  const buf = await upstream.arrayBuffer();
-  let text = new TextDecoder().decode(buf);
+  if (!upstream.ok) return null;
+  const text = await upstream.text();
+  const body = reapplyAmtrakPatch(text, patch);
+  await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(text, { headers: AMTRAK_READY_HEADERS }));
+  await caches.default.put(amtrakReadyRequest(), new Response(body, { headers: AMTRAK_READY_HEADERS }));
+  return text;
+}
+__name(refreshAmtrakReapply, "refreshAmtrakReapply");
+async function refreshAmtrakSummary(upstreamText) {
+  let text = upstreamText || "";
+  if (!text) {
+    const patch = await readAmtrakPatch();
+    const raw = amtrakPatchActive(patch) ? await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" })) : null;
+    const hit = raw || await caches.default.match(amtrakReadyRequest());
+    text = hit ? await hit.text() : "";
+  }
+  if (!text) return;
+  const prev = await readAmtrakMeta();
   let summary = null;
   try {
     summary = summarizeAmtrakText(text);
   } catch (_) {
-    summary = null;
-  }
-  if (!summary) {
-    await caches.default.put(amtrakReadyRequest(), new Response(buf, { headers: AMTRAK_READY_HEADERS }));
-    return true;
-  }
-  let appended = false;
-  const pending = prev && prev.transitOnly || [];
-  if (pending.length) {
-    const records = [];
-    for (let i = 0; i < pending.length; i++) {
-      const row = pending[i];
-      if (!row || !row.num || summary.trains.indexOf(row.num) >= 0) continue;
-      records.push(transitOnlyRecord(row, row.num));
-    }
-    if (records.length) {
-      const base = summary.trains.slice();
-      const next = appendAmtrakTrains(text, records);
-      if (next !== text) {
-        text = next;
-        appended = true;
-        summary.baseTrains = base;
-        summary.fallback = "transitdocs";
-        if (!summary.needsFill) summary.schedules = "unavailable-or-existing";
-        summary.needsFill = true;
-        for (let i = 0; i < records.length; i++) {
-          pushUnique(summary.needStations, records[i].trainNum, 40);
-          pushUnique(summary.needNames, records[i].trainNum, 40);
-          pushUnique(summary.trains, records[i].trainNum, 400);
-        }
-      }
-    }
+    return;
   }
   if (prev && prev.transitOnly && prev.transitOnly.length) summary.transitOnly = prev.transitOnly;
-  const ymd = etDayString(Date.now());
-  let holdReady = false;
-  if (summary.needsFill) {
-    const fill = await readJsonCache(AMTRAK_FILL_URL);
-    holdReady = !!(fill && fill.phase === "done" && !fill.gaveUp && fill.ymd === ymd && fill.needKey === amtrakNeedKey(summary));
-  }
-  if (holdReady && prev) {
-    if (prev.schedules && summary.fallback !== "transitdocs") summary.schedules = prev.schedules;
-    if (prev.fallback && summary.fallback !== "transitdocs") summary.fallback = prev.fallback;
-  }
-  if (!summary.needsFill) {
-    await caches.default.put(amtrakReadyRequest(), new Response(appended ? text : buf, { headers: AMTRAK_READY_HEADERS }));
-  } else {
-    const readyCopy = !holdReady && !appended ? buf.slice(0) : null;
-    await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(appended ? text : buf, { headers: AMTRAK_READY_HEADERS }));
-    if (!holdReady) {
-      await caches.default.put(amtrakReadyRequest(), new Response(appended ? text : readyCopy, { headers: AMTRAK_READY_HEADERS }));
+  const patch = await readAmtrakPatch();
+  if (amtrakPatchActive(patch)) {
+    const records = (patch.records || []).filter((rec) => rec && summary.trains.indexOf(rec.trainNum) < 0);
+    if (!summary.needsFill) {
+      const keep = /* @__PURE__ */ Object.create(null);
+      for (let n = 0; n < records.length; n++) keep[records[n].trainNum] = 1;
+      patch.needStations = (patch.needStations || []).filter((num) => keep[num]);
+      patch.needNames = (patch.needNames || []).filter((num) => keep[num]);
+      const stations = {};
+      const metaByTrain = {};
+      patch.needStations.concat(patch.needNames).forEach((num) => {
+        if (patch.stations && patch.stations[num]) stations[num] = patch.stations[num];
+        if (patch.metaByTrain && patch.metaByTrain[num]) metaByTrain[num] = patch.metaByTrain[num];
+      });
+      patch.stations = stations;
+      patch.metaByTrain = metaByTrain;
+      if (!patch.needStations.length && !patch.needNames.length) patch.needState = false;
+    }
+    patch.records = records;
+    if (records.length) patch.fallback = "transitdocs";
+    else if (!summary.needsFill) patch.fallback = "amtraker";
+    if (amtrakPatchActive(patch)) {
+      if (patch.fallback) summary.fallback = patch.fallback;
+      if (patch.schedules) summary.schedules = patch.schedules;
+      await writeAmtrakPatch(patch);
+    } else {
+      await writeAmtrakPatch({});
     }
   }
   await writeAmtrakMeta(summary);
-  return true;
 }
-__name(refreshAmtrakStreamAndSummary, "refreshAmtrakStreamAndSummary");
-async function refreshAmtrakSecondStep() {
+__name(refreshAmtrakSummary, "refreshAmtrakSummary");
+async function refreshAmtrakSecondStep(upstreamText) {
   const meta = await readAmtrakMeta();
   if (meta && meta.needsFill) {
-    const did = await amtrakScheduleFillStep(meta);
+    const did = await amtrakScheduleFillStep(meta, upstreamText);
     if (did !== "idle") return;
   }
   await amtrakTransitOverlayStep(meta);
@@ -3280,22 +3354,30 @@ var worker_default = {
   },
   async scheduled(event, env, ctx) {
     // The account is at the free-plan cron limit (error 10072), so this Worker has
-    // one trigger: */2. Jobs rotate by the scheduled minute. Do not add 1-59/2, */5,
-    // or 2-59/5. Roster history rewrites a growing JSON blob and can exceed 10ms, so
-    // it is not on this rotation; /api/roster keeps serving the last KV snapshot.
-    // Cache warming copies several feeds and is unnecessary because those routes
-    // already fill the Cache API on demand.
+    // one trigger: */2. Every run pipes a fresh Amtraker body (or reapplies the
+    // saved compact patch onto that fresh body). A second job then rotates.
+    // Do not add 1-59/2, */5, or 2-59/5. Roster history rewrites a growing JSON
+    // blob and can exceed 10ms, so it is not on this rotation; /api/roster keeps
+    // serving the last KV snapshot. Cache warming copies several feeds and is
+    // unnecessary because those routes already fill the Cache API on demand.
     const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil((async () => {
+      let upstreamText = null;
       try {
-        if (minute % 4 === 0) {
-          if (minute % 8 === 0) await refreshAmtrakStreamAndSummary();
-          else await refreshAmtrakSecondStep();
-        } else if (minute % 4 === 2) {
-          // Trip alerts are capped. Run them before the report scan so a large
+        const patch = await readAmtrakPatch();
+        if (amtrakPatchActive(patch)) upstreamText = await refreshAmtrakReapply(patch);
+        else await refreshAmtrakReady();
+      } catch (_) {}
+      try {
+        if (minute % 4 === 2) {
+          // Every 4 minutes. Trip alerts are capped and run first so a large
           // Firestore read cannot skip the pushes for this minute.
           try { await scanTripAlerts(env); } catch (_) {}
           try { await scanAndNotify(env); } catch (_) {}
+        } else if (minute % 8 === 0) {
+          await refreshAmtrakSummary(upstreamText);
+        } else if (minute % 8 === 4) {
+          await refreshAmtrakSecondStep(upstreamText);
         }
       } catch (_) {}
     })());
@@ -3307,6 +3389,7 @@ export {
   summarizeAmtrakText,
   spliceAmtrakText,
   appendAmtrakTrains,
+  reapplyAmtrakPatch,
   gtfsWallToIso,
   parseZipCentralDirectory,
   consumeStopTimeLines
