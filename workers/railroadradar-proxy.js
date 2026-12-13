@@ -623,6 +623,107 @@ function amtrakPatchActive(patch) {
   return !!(patch.needState || (patch.needStations && patch.needStations.length) || (patch.needNames && patch.needNames.length) || (patch.records && patch.records.length));
 }
 __name(amtrakPatchActive, "amtrakPatchActive");
+var AMTRAK_PATCH_KV = "amtrak:patch";
+var AMTRAK_PATCH_KV_EVERY_MS = 8 * 60 * 1000;
+var AMTRAK_PATCH_EDGE_URL = "https://railroadradar.internal/amtrak-patch-edge-v1";
+function amtrakPublicPatch(patch) {
+  const trains = {};
+  const fills = {};
+  if (!amtrakPatchActive(patch)) return { trains, fills, fixState: false };
+  (patch.records || []).forEach((rec) => {
+    if (rec && rec.trainNum) trains[String(rec.trainNum)] = rec;
+  });
+  const nums = [];
+  (patch.needStations || []).concat(patch.needNames || []).forEach((num) => {
+    if (num && nums.indexOf(num) < 0) nums.push(num);
+  });
+  const ymd = patch.ymd || "";
+  nums.forEach((num) => {
+    const meta = patch.metaByTrain && patch.metaByTrain[num] || {};
+    const rows = (patch.stations && patch.stations[num] || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    const stations = rows.map((s) => ({
+      code: s.code || "",
+      name: s.name || "",
+      schArr: s.arr ? gtfsWallToIso(ymd, s.arr, s.tz) : (s.schArr || null),
+      schDep: s.dep ? gtfsWallToIso(ymd, s.dep, s.tz) : (s.schDep || null),
+      arr: null,
+      dep: null,
+      status: "Scheduled",
+      platform: "",
+      bus: false
+    }));
+    const fill = {};
+    if (stations.length) fill.stations = stations;
+    if (meta.routeName) fill.routeName = meta.routeName;
+    if (meta.destName) fill.destName = meta.destName;
+    if (Object.keys(fill).length) fills[num] = fill;
+  });
+  return { trains, fills, fixState: !!patch.needState };
+}
+__name(amtrakPublicPatch, "amtrakPublicPatch");
+async function publishAmtrakPatchIfDue(env) {
+  if (!env || !env.PUSH_SUBS) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  const pub = amtrakPublicPatch(await readAmtrakPatch());
+  const hash = tripHash(JSON.stringify({ trains: pub.trains, fills: pub.fills, fixState: pub.fixState }));
+  let prev = null;
+  try { prev = JSON.parse(await env.PUSH_SUBS.get(AMTRAK_PATCH_KV) || "null"); } catch (_) { prev = null; }
+  if (prev && prev.hash === hash) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  const writtenAt = prev && Number(prev.writtenAt || 0);
+  if (writtenAt && Date.now() - writtenAt < AMTRAK_PATCH_KV_EVERY_MS) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  pub.hash = hash;
+  pub.writtenAt = Date.now();
+  await env.PUSH_SUBS.put(AMTRAK_PATCH_KV, JSON.stringify(pub));
+  console.log("rr-cron patch write=1 trains=" + Object.keys(pub.trains).length + " fills=" + Object.keys(pub.fills).length);
+}
+__name(publishAmtrakPatchIfDue, "publishAmtrakPatchIfDue");
+async function handleAmtrakPatch(env, cors) {
+  const edge = new Request(AMTRAK_PATCH_EDGE_URL, { method: "GET" });
+  try {
+    const hit = await caches.default.match(edge);
+    if (hit) {
+      return new Response(hit.body, {
+        status: 200,
+        headers: {
+          ...cors,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          "X-RR-Amtrak-Patch": "HIT"
+        }
+      });
+    }
+  } catch (_) {}
+  let text = "{\"trains\":{},\"fills\":{},\"fixState\":false}";
+  try {
+    if (env && env.PUSH_SUBS) {
+      const raw = await env.PUSH_SUBS.get(AMTRAK_PATCH_KV);
+      if (raw) text = raw;
+    }
+  } catch (_) {}
+  try {
+    await caches.default.put(edge, new Response(text, {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" }
+    }));
+  } catch (_) {}
+  return new Response(text, {
+    status: 200,
+    headers: {
+      ...cors,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60",
+      "X-RR-Amtrak-Patch": "MISS"
+    }
+  });
+}
+__name(handleAmtrakPatch, "handleAmtrakPatch");
 function trainNumNear(text, at, dir) {
   const token = '"trainNum":"';
   const i = dir < 0 ? text.lastIndexOf(token, Math.max(0, at - 1)) : text.indexOf(token, at);
@@ -764,6 +865,7 @@ async function proxyAmtrakTrains(cors, ctx) {
   const hit = await caches.default.match(amtrakReadyRequest());
   const stored = hit ? Number(hit.headers.get("X-RR-Amtrak-Stored") || 0) : 0;
   const stale = !hit || !stored || Date.now() - stored > AMTRAK_STALE_MS;
+  if (!hit) return fetchAmtrakTee(cors, ctx);
   if (stale && ctx && ctx.waitUntil) {
     const busy = await amtrakRefreshBusy();
     if (!busy) {
@@ -771,18 +873,33 @@ async function proxyAmtrakTrains(cors, ctx) {
       ctx.waitUntil(refreshAmtrakReady().catch(() => false));
     }
   }
-  if (!hit) {
-    return new Response("Amtraker unavailable", {
-      status: 502,
-      headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
-    });
-  }
   return amtrakReadyResponse(hit.body, cors, stale ? "STALE" : "HIT", {
     fallback: hit.headers.get("X-RR-Amtrak-Fallback"),
     schedules: hit.headers.get("X-RR-Amtrak-Schedules")
   });
 }
 __name(proxyAmtrakTrains, "proxyAmtrakTrains");
+async function fetchAmtrakTee(cors, ctx) {
+  let upstream;
+  try {
+    upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
+  } catch (_) {
+    upstream = null;
+  }
+  if (!upstream || !upstream.ok || !upstream.body) {
+    return new Response("Amtraker unavailable", {
+      status: 502,
+      headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+  const branches = upstream.body.tee();
+  const put = caches.default.put(amtrakReadyRequest(), new Response(branches[1], { headers: amtrakCacheHeaders() })).catch(() => false);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(put);
+  else await put;
+  armAmtrakRefresh().catch(() => {});
+  return amtrakReadyResponse(branches[0], cors, "MISS", { fallback: "amtraker", schedules: "existing" });
+}
+__name(fetchAmtrakTee, "fetchAmtrakTee");
 
 var GTFS_TZ_OFFSET = {
   "America/New_York": [5, true],
@@ -3341,6 +3458,9 @@ var worker_default = {
       if (path === "/api/amtrak/trains" || path === "/amtrak/trains") {
         return await proxyAmtrakTrains(cors, ctx);
       }
+      if (path === "/api/amtrak/patch" || path === "/amtrak/patch") {
+        return await handleAmtrakPatch(env, cors);
+      }
       if (path === "/api/amtrak/alerts" || path === "/amtrak/alerts") {
         return await proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20);
       }
@@ -3487,6 +3607,7 @@ var worker_default = {
         } else if (minute % 8 === 4) {
           job = "fill";
           await refreshAmtrakSecondStep();
+          await publishAmtrakPatchIfDue(env);
         }
       } catch (_) {
         console.log("rr-cron " + job + " error");
@@ -3498,6 +3619,7 @@ export {
   worker_default as default,
   tryAssembleAmtrak,
   summarizeAmtrakText,
+  amtrakPublicPatch,
   spliceAmtrakText,
   appendAmtrakTrains,
   reapplyAmtrakPatch,

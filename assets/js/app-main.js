@@ -15654,14 +15654,69 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (typeof updateTrainLabelsVisibility === 'function') updateTrainLabelsVisibility();
       }
       // Amtrak: show every live train. Still gated by the Show Amtrak checkbox.
+      // The worker serves the raw Amtraker body. Station lists, names, and
+      // TransitDocs-only trains arrive as a small patch and are merged here.
+      function rrAmtrakStateBlank(value) {
+        return !value || /^(unknown|—|-)$/i.test(String(value).trim());
+      }
+      function rrApplyAmtrakFill(record, fill) {
+        if (!record || !fill) return;
+        var stops = Array.isArray(fill.stations) ? fill.stations : [];
+        if ((!Array.isArray(record.stations) || !record.stations.length) && stops.length) {
+          record.stations = stops.map(function(s) { return Object.assign({}, s); });
+        }
+        if (fill.routeName && (!record.routeName || record.routeName === 'Amtrak')) record.routeName = fill.routeName;
+        if (fill.destName && !record.destName && !record.destCode) record.destName = fill.destName;
+        var list = (Array.isArray(record.stations) && record.stations.length) ? record.stations : stops;
+        if (!record.destName && !record.destCode && list.length) {
+          var last = list[list.length - 1];
+          record.destName = last && last.name || '';
+          record.destCode = last && last.code || '';
+        }
+        if (!record.origName && !record.origCode && list.length) {
+          var first = list[0];
+          record.origName = first && first.name || '';
+          record.origCode = first && first.code || '';
+        }
+        if (rrAmtrakStateBlank(record.trainState)) record.trainState = 'Active';
+      }
+      function rrApplyAmtrakPatch(data, patch) {
+        if (!data || !patch || typeof patch !== 'object') return;
+        var fills = patch.fills || {};
+        var trains = patch.trains || {};
+        Object.keys(trains).forEach(function(num) {
+          var rec = trains[num];
+          if (!rec) return;
+          var bucket = data[num];
+          if (Array.isArray(bucket) && bucket.length) return;
+          var copy = Object.assign({}, rec);
+          data[num] = [copy];
+          rrApplyAmtrakFill(copy, fills[num]);
+        });
+        Object.keys(fills).forEach(function(num) {
+          var bucket = data[num];
+          if (!Array.isArray(bucket)) return;
+          bucket.forEach(function(record) { rrApplyAmtrakFill(record, fills[num]); });
+        });
+        if (!patch.fixState) return;
+        Object.keys(data).forEach(function(key) {
+          var arr = data[key];
+          if (!Array.isArray(arr)) return;
+          arr.forEach(function(record) {
+            if (record && rrAmtrakStateBlank(record.trainState)) record.trainState = 'Active';
+          });
+        });
+      }
       async function fetchAmtrakTrains() {
         if (!showAmtrak && !showVia && !showBrightline) return;
         const stat = FetchStats.start('Amtrak');
         try {
           const officialAlertsP = fetchAmtrakAlertsByTrain();
+          const patchP = fetch(apiUrl('/api/amtrak/patch')).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
           const res = await fetch(amtrakUrl);
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const data = await res.json();
+          try { rrApplyAmtrakPatch(data, await patchP); } catch (_) {}
           const officialAlerts = await officialAlertsP.catch(function() { return {}; });
           if (!data || typeof data !== 'object') {
             console.warn('%c[Amtrak] Unexpected Amtraker payload', 'color:#f39c12');
