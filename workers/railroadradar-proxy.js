@@ -546,10 +546,21 @@ var AMTRAK_RAW_URL = "https://railroadradar.internal/amtrak-trains-raw-v1";
 var AMTRAK_META_URL = "https://railroadradar.internal/amtrak-meta-v1";
 var AMTRAK_PATCH_URL = "https://railroadradar.internal/amtrak-patch-v1";
 var AMTRAK_FILL_URL = "https://railroadradar.internal/amtrak-fill-v1";
+var AMTRAK_LOCK_URL = "https://railroadradar.internal/amtrak-refresh-lock";
+var AMTRAK_STALE_MS = 60 * 1000;
 var AMTRAK_READY_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "public, max-age=86400"
 };
+function amtrakCacheHeaders(meta) {
+  return {
+    ...AMTRAK_READY_HEADERS,
+    "X-RR-Amtrak-Stored": String(Date.now()),
+    "X-RR-Amtrak-Fallback": meta && meta.fallback || "amtraker",
+    "X-RR-Amtrak-Schedules": meta && meta.schedules || "existing"
+  };
+}
+__name(amtrakCacheHeaders, "amtrakCacheHeaders");
 // One scan of the raw feed. A hit means some train is missing stations, a name,
 // or a usable state, or that an equipment array is present. A miss (the usual
 // feed) is a single native search, not a JSON.parse of the 1.1MB document.
@@ -612,6 +623,107 @@ function amtrakPatchActive(patch) {
   return !!(patch.needState || (patch.needStations && patch.needStations.length) || (patch.needNames && patch.needNames.length) || (patch.records && patch.records.length));
 }
 __name(amtrakPatchActive, "amtrakPatchActive");
+var AMTRAK_PATCH_KV = "amtrak:patch";
+var AMTRAK_PATCH_KV_EVERY_MS = 8 * 60 * 1000;
+var AMTRAK_PATCH_EDGE_URL = "https://railroadradar.internal/amtrak-patch-edge-v1";
+function amtrakPublicPatch(patch) {
+  const trains = {};
+  const fills = {};
+  if (!amtrakPatchActive(patch)) return { trains, fills, fixState: false };
+  (patch.records || []).forEach((rec) => {
+    if (rec && rec.trainNum) trains[String(rec.trainNum)] = rec;
+  });
+  const nums = [];
+  (patch.needStations || []).concat(patch.needNames || []).forEach((num) => {
+    if (num && nums.indexOf(num) < 0) nums.push(num);
+  });
+  const ymd = patch.ymd || "";
+  nums.forEach((num) => {
+    const meta = patch.metaByTrain && patch.metaByTrain[num] || {};
+    const rows = (patch.stations && patch.stations[num] || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    const stations = rows.map((s) => ({
+      code: s.code || "",
+      name: s.name || "",
+      schArr: s.arr ? gtfsWallToIso(ymd, s.arr, s.tz) : (s.schArr || null),
+      schDep: s.dep ? gtfsWallToIso(ymd, s.dep, s.tz) : (s.schDep || null),
+      arr: null,
+      dep: null,
+      status: "Scheduled",
+      platform: "",
+      bus: false
+    }));
+    const fill = {};
+    if (stations.length) fill.stations = stations;
+    if (meta.routeName) fill.routeName = meta.routeName;
+    if (meta.destName) fill.destName = meta.destName;
+    if (Object.keys(fill).length) fills[num] = fill;
+  });
+  return { trains, fills, fixState: !!patch.needState };
+}
+__name(amtrakPublicPatch, "amtrakPublicPatch");
+async function publishAmtrakPatchIfDue(env) {
+  if (!env || !env.PUSH_SUBS) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  const pub = amtrakPublicPatch(await readAmtrakPatch());
+  const hash = tripHash(JSON.stringify({ trains: pub.trains, fills: pub.fills, fixState: pub.fixState }));
+  let prev = null;
+  try { prev = JSON.parse(await env.PUSH_SUBS.get(AMTRAK_PATCH_KV) || "null"); } catch (_) { prev = null; }
+  if (prev && prev.hash === hash) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  const writtenAt = prev && Number(prev.writtenAt || 0);
+  if (writtenAt && Date.now() - writtenAt < AMTRAK_PATCH_KV_EVERY_MS) {
+    console.log("rr-cron patch write=0");
+    return;
+  }
+  pub.hash = hash;
+  pub.writtenAt = Date.now();
+  await env.PUSH_SUBS.put(AMTRAK_PATCH_KV, JSON.stringify(pub));
+  console.log("rr-cron patch write=1 trains=" + Object.keys(pub.trains).length + " fills=" + Object.keys(pub.fills).length);
+}
+__name(publishAmtrakPatchIfDue, "publishAmtrakPatchIfDue");
+async function handleAmtrakPatch(env, cors) {
+  const edge = new Request(AMTRAK_PATCH_EDGE_URL, { method: "GET" });
+  try {
+    const hit = await caches.default.match(edge);
+    if (hit) {
+      return new Response(hit.body, {
+        status: 200,
+        headers: {
+          ...cors,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          "X-RR-Amtrak-Patch": "HIT"
+        }
+      });
+    }
+  } catch (_) {}
+  let text = "{\"trains\":{},\"fills\":{},\"fixState\":false}";
+  try {
+    if (env && env.PUSH_SUBS) {
+      const raw = await env.PUSH_SUBS.get(AMTRAK_PATCH_KV);
+      if (raw) text = raw;
+    }
+  } catch (_) {}
+  try {
+    await caches.default.put(edge, new Response(text, {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" }
+    }));
+  } catch (_) {}
+  return new Response(text, {
+    status: 200,
+    headers: {
+      ...cors,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60",
+      "X-RR-Amtrak-Patch": "MISS"
+    }
+  });
+}
+__name(handleAmtrakPatch, "handleAmtrakPatch");
 function trainNumNear(text, at, dir) {
   const token = '"trainNum":"';
   const i = dir < 0 ? text.lastIndexOf(token, Math.max(0, at - 1)) : text.indexOf(token, at);
@@ -723,28 +835,71 @@ function summarizeAmtrakText(text) {
   };
 }
 __name(summarizeAmtrakText, "summarizeAmtrakText");
-// Cold requests only pipe bytes. The cron is what reads them.
+// Stream the upstream body into this colo's cache. No JSON.parse and no string
+// copy: reapplying schedule edits means copying the 1.1MB text (~3ms) and does
+// not fit in the ~5ms request budget on top of serving the cached body.
 async function refreshAmtrakReady() {
   const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
   if (!upstream.ok || !upstream.body) return false;
-  await caches.default.put(amtrakReadyRequest(), new Response(upstream.body, { headers: AMTRAK_READY_HEADERS }));
+  await caches.default.put(amtrakReadyRequest(), new Response(upstream.body, { headers: amtrakCacheHeaders() }));
   return true;
 }
 __name(refreshAmtrakReady, "refreshAmtrakReady");
-async function proxyAmtrakTrains(cors) {
-  const hit = await caches.default.match(amtrakReadyRequest());
-  if (hit) return amtrakReadyResponse(hit.body, cors, "HIT", await readAmtrakMeta());
-  const warmed = await refreshAmtrakReady().catch(() => false);
-  if (warmed) {
-    const again = await caches.default.match(amtrakReadyRequest());
-    if (again) return amtrakReadyResponse(again.body, cors, "MISS", await readAmtrakMeta());
+async function amtrakRefreshBusy() {
+  try {
+    return !!(await caches.default.match(new Request(AMTRAK_LOCK_URL, { method: "GET" })));
+  } catch (_) {
+    return false;
   }
-  return new Response("Amtraker unavailable", {
-    status: 502,
-    headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+}
+__name(amtrakRefreshBusy, "amtrakRefreshBusy");
+async function armAmtrakRefresh() {
+  await caches.default.put(new Request(AMTRAK_LOCK_URL, { method: "GET" }), new Response("1", {
+    headers: { "Cache-Control": "public, max-age=25" }
+  }));
+}
+__name(armAmtrakRefresh, "armAmtrakRefresh");
+async function proxyAmtrakTrains(cors, ctx) {
+  // Cache API is per data center. The cron's copy is not the one users read,
+  // so this colo refreshes itself when its copy is older than a minute.
+  const hit = await caches.default.match(amtrakReadyRequest());
+  const stored = hit ? Number(hit.headers.get("X-RR-Amtrak-Stored") || 0) : 0;
+  const stale = !hit || !stored || Date.now() - stored > AMTRAK_STALE_MS;
+  if (!hit) return fetchAmtrakTee(cors, ctx);
+  if (stale && ctx && ctx.waitUntil) {
+    const busy = await amtrakRefreshBusy();
+    if (!busy) {
+      await armAmtrakRefresh();
+      ctx.waitUntil(refreshAmtrakReady().catch(() => false));
+    }
+  }
+  return amtrakReadyResponse(hit.body, cors, stale ? "STALE" : "HIT", {
+    fallback: hit.headers.get("X-RR-Amtrak-Fallback"),
+    schedules: hit.headers.get("X-RR-Amtrak-Schedules")
   });
 }
 __name(proxyAmtrakTrains, "proxyAmtrakTrains");
+async function fetchAmtrakTee(cors, ctx) {
+  let upstream;
+  try {
+    upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
+  } catch (_) {
+    upstream = null;
+  }
+  if (!upstream || !upstream.ok || !upstream.body) {
+    return new Response("Amtraker unavailable", {
+      status: 502,
+      headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+  const branches = upstream.body.tee();
+  const put = caches.default.put(amtrakReadyRequest(), new Response(branches[1], { headers: amtrakCacheHeaders() })).catch(() => false);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(put);
+  else await put;
+  armAmtrakRefresh().catch(() => {});
+  return amtrakReadyResponse(branches[0], cors, "MISS", { fallback: "amtraker", schedules: "existing" });
+}
+__name(fetchAmtrakTee, "fetchAmtrakTee");
 
 var GTFS_TZ_OFFSET = {
   "America/New_York": [5, true],
@@ -1206,7 +1361,6 @@ async function amtrakScheduleFillStep(summary, upstreamText) {
             schedules: spliced.scheduledTrainCount ? "gtfs:" + spliced.scheduledTrainCount : (summary.needStations || []).length ? "unavailable-or-existing" : "existing"
           };
           await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(raw, { headers: AMTRAK_READY_HEADERS }));
-          await caches.default.put(amtrakReadyRequest(), new Response(spliced.body, { headers: AMTRAK_READY_HEADERS }));
           if (amtrakPatchActive(patch)) await writeAmtrakPatch(patch);
           summary.fallback = patch.fallback;
           summary.schedules = patch.schedules;
@@ -1234,9 +1388,15 @@ async function amtrakScheduleFillStep(summary, upstreamText) {
 }
 __name(amtrakScheduleFillStep, "amtrakScheduleFillStep");
 async function amtrakTransitOverlayStep(meta) {
-  if (!meta || !meta.trains || !meta.trains.length) return;
+  if (!meta || !meta.trains || !meta.trains.length) {
+    console.log("rr-cron transit missing=0");
+    return;
+  }
   const res = await fetch(AMTRAK_ALERTS_URL);
-  if (!res.ok) return;
+  if (!res.ok) {
+    console.log("rr-cron transit fetch=0");
+    return;
+  }
   const positions = decodeTransitDocsPositions(await res.arrayBuffer());
   const now = Date.now();
   const have = new Set(meta.trains);
@@ -1275,6 +1435,7 @@ async function amtrakTransitOverlayStep(meta) {
     patch.fallback = "amtraker";
   }
   if (prevRecords !== JSON.stringify(records)) await writeAmtrakPatch(amtrakPatchActive(patch) ? patch : {});
+  console.log("rr-cron transit missing=" + transitOnly.length);
   if (JSON.stringify(meta.transitOnly || []) === JSON.stringify(transitOnly)) return;
   meta.transitOnly = transitOnly;
   if (records.length) {
@@ -1300,12 +1461,17 @@ __name(refreshAmtrakReapply, "refreshAmtrakReapply");
 async function refreshAmtrakSummary(upstreamText) {
   let text = upstreamText || "";
   if (!text) {
-    const patch = await readAmtrakPatch();
-    const raw = amtrakPatchActive(patch) ? await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" })) : null;
-    const hit = raw || await caches.default.match(amtrakReadyRequest());
-    text = hit ? await hit.text() : "";
+    const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
+    if (!upstream.ok) {
+      console.log("rr-cron summary fetch=0");
+      return;
+    }
+    text = await upstream.text();
   }
-  if (!text) return;
+  if (!text) {
+    console.log("rr-cron summary fetch=0");
+    return;
+  }
   const prev = await readAmtrakMeta();
   let summary = null;
   try {
@@ -1344,12 +1510,14 @@ async function refreshAmtrakSummary(upstreamText) {
     }
   }
   await writeAmtrakMeta(summary);
+  console.log("rr-cron summary trains=" + summary.trains.length + " equip=" + summary.equipment.length + " fill=" + (summary.needsFill ? 1 : 0));
 }
 __name(refreshAmtrakSummary, "refreshAmtrakSummary");
 async function refreshAmtrakSecondStep(upstreamText) {
   const meta = await readAmtrakMeta();
   if (meta && meta.needsFill) {
     const did = await amtrakScheduleFillStep(meta, upstreamText);
+    console.log("rr-cron gtfs " + did + " need=" + ((meta.needStations && meta.needStations.length) || 0));
     if (did !== "idle") return;
   }
   await amtrakTransitOverlayStep(meta);
@@ -1915,6 +2083,26 @@ async function fanout(env, event, subs, dead) {
   }));
 }
 __name(fanout, "fanout");
+// The full trainReports list (pageSize=300) is what blew the notify slot to 46ms.
+// The cron reads only the newest documents.
+async function fetchRecentReports() {
+  const res = await fetch(FIRESTORE_DOCS + ":runQuery?key=" + FIRESTORE_KEY, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "trainReports" }],
+        orderBy: [{ field: { fieldPath: "updatedAt" }, direction: "DESCENDING" }],
+        limit: 10
+      }
+    })
+  });
+  if (!res.ok)
+    throw new Error("reports " + res.status);
+  const rows = await res.json();
+  return (Array.isArray(rows) ? rows : []).map((row) => row && row.document).filter(Boolean).map(fsDoc);
+}
+__name(fetchRecentReports, "fetchRecentReports");
 async function fetchAllReports() {
   const res = await fetch(FIRESTORE_REPORTS + "&key=" + FIRESTORE_KEY);
   if (!res.ok)
@@ -2032,8 +2220,10 @@ async function scanAndNotify(env) {
     return;
   const subs = await listSubscriptions(env);
   // Nobody to notify: skip the Firestore and feed reads entirely. Subscribing again clears notify:state so the next run re-seeds.
-  if (!subs.length)
+  if (!subs.length) {
+    console.log("rr-cron notify subs=0");
     return;
+  }
   const extra = collectExtraWatched(subs);
   const prev = JSON.parse(await env.PUSH_SUBS.get("notify:state") || '{"reports":{},"live":{}}');
   prev.reports = prev.reports || {};
@@ -2045,7 +2235,7 @@ async function scanAndNotify(env) {
   const needFull = !sig || sig !== prev.reportsSig || !(now - Number(prev.reportsFullAt || 0) < REPORTS_FULL_SCAN_MS) || !prev.reportsFullAt;
   let reports = null;
   if (needFull)
-    reports = await fetchAllReports().catch(() => null);
+    reports = await fetchRecentReports().catch(() => null);
   let reportEvents = {};
   let reportsSig = prev.reportsSig || null;
   let reportsFullAt = prev.reportsFullAt || 0;
@@ -2084,17 +2274,53 @@ async function scanAndNotify(env) {
       fresh.push(liveEvents[k]);
   });
   const seeded = !prev.reportsFullAt && !Object.keys(prev.reports || {}).length && !Object.keys(prev.live || {}).length;
-  // Only write when the event set changed or a full report scan ran (free-plan KV allows 1,000 writes/day; cron runs 720x/day).
-  // Full scans run on report changes plus every 30 min, so this adds about 48 writes/day.
-  if (reportsFullAt !== (prev.reportsFullAt || 0) || JSON.stringify({ reports: prev.reports, live: prev.live }) !== JSON.stringify({ reports: reportEvents, live: liveEvents })) {
-    await env.PUSH_SUBS.put("notify:state", JSON.stringify({ reports: reportEvents, live: liveEvents, at: now, reportsSig, reportsFullAt }));
+  let pending = Array.isArray(prev.pending) ? prev.pending : [];
+  const freshKey = fresh.map((evt) => evt.tag).join(",");
+  let ei = Number(prev.ei || 0);
+  let si = Number(prev.si || 0);
+  if (freshKey !== (prev.freshKey || "")) {
+    const seen = /* @__PURE__ */ Object.create(null);
+    pending.forEach((evt) => { if (evt && evt.tag) seen[evt.tag] = 1; });
+    fresh.forEach((evt) => {
+      if (!seen[evt.tag] && pending.length < 8) pending.push(evt);
+    });
   }
-  if (seeded)
-    return;
   const dead = [];
-  for (const evt of fresh.slice(0, 12)) {
-    await fanout(env, evt, subs, dead);
+  let pushes = 0;
+  // Two Web Push encryptions per run. The 46ms slot was a full report list plus
+  // a fan-out to every subscriber for up to 12 events.
+  if (!seeded) {
+    while (ei < pending.length && pushes < 2) {
+      const evt = pending[ei];
+      while (si < subs.length && pushes < 2) {
+        const row = subs[si++];
+        const prefs = row.sub && row.sub.prefs || {};
+        if (evt.type === "active" && prefs.specialActive === false) continue;
+        if (evt.type === "report" && prefs.specialReport === false) continue;
+        if (!notifyPrefsMatchEvent(prefs, evt)) continue;
+        try {
+          const res = await sendWebPush(env, row.sub, evt);
+          if (res.status === 404 || res.status === 410) dead.push(row.id);
+          pushes++;
+        } catch (_) {}
+      }
+      if (si >= subs.length) {
+        ei++;
+        si = 0;
+      }
+    }
   }
+  const setChanged = reportsFullAt !== (prev.reportsFullAt || 0) || JSON.stringify({ reports: prev.reports, live: prev.live }) !== JSON.stringify({ reports: reportEvents, live: liveEvents });
+  const cursorMoved = ei !== Number(prev.ei || 0) || si !== Number(prev.si || 0) || freshKey !== (prev.freshKey || "");
+  // Only write when the set changed or a full report scan ran, plus a follow-up
+  // when a push queue advances. Idle runs do not write.
+  if (setChanged || cursorMoved) {
+    await env.PUSH_SUBS.put("notify:state", JSON.stringify({
+      reports: reportEvents, live: liveEvents, at: now, reportsSig, reportsFullAt,
+      pending, freshKey, ei, si
+    }));
+  }
+  console.log("rr-cron notify subs=" + subs.length + " fresh=" + fresh.length + " pushes=" + pushes + " full=" + (reports ? 1 : 0));
   await subsIndexRemove(env, dead);
 }
 __name(scanAndNotify, "scanAndNotify");
@@ -2412,14 +2638,13 @@ async function scanTripAlerts(env, nowOverride) {
   const predCache = {};
   const alertCache = {};
   let checked = 0, sent = 0;
-  // Share the */2 notify minute with scanAndNotify. Three devices per run, rotating,
-  // so one invocation cannot fan out dozens of Web Push signatures.
+  // One device and at most two pushes. This run does not also scan reports.
   let cursor = 0;
   try {
     const mark = await caches.default.match(new Request("https://railroadradar.internal/trip-alert-cursor", { method: "GET" }));
     if (mark) cursor = Number(await mark.text()) || 0;
   } catch (_) {}
-  const span = Math.min(3, due.length);
+  const span = Math.min(1, due.length);
   const picked = [];
   for (let i = 0; i < span; i++) picked.push(due[(cursor + i) % due.length]);
   let pushes = 0;
@@ -2454,9 +2679,9 @@ async function scanTripAlerts(env, nowOverride) {
           pushes++;
         } catch (_) {
         }
-        if (gone || pushes >= 4) break;
+        if (gone || pushes >= 2) break;
       }
-      if (gone || pushes >= 4) break;
+      if (gone || pushes >= 2) break;
     }
     if (gone) {
       await env.PUSH_SUBS.delete(key);
@@ -2468,7 +2693,7 @@ async function scanTripAlerts(env, nowOverride) {
       const ttl = Math.max(120, Math.ceil((last + 36e5 - now) / 1e3));
       await env.PUSH_SUBS.put(key, JSON.stringify(rec), { expirationTtl: ttl });
     }
-    if (pushes >= 4) break;
+    if (pushes >= 2) break;
   }
   if (span) {
     try {
@@ -3136,7 +3361,7 @@ async function readRoster(env, cors) {
 }
 
 var worker_default = {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const cors = corsHeaders(request, env);
@@ -3231,7 +3456,10 @@ var worker_default = {
         return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY }, 200, cors);
       }
       if (path === "/api/amtrak/trains" || path === "/amtrak/trains") {
-        return await proxyAmtrakTrains(cors);
+        return await proxyAmtrakTrains(cors, ctx);
+      }
+      if (path === "/api/amtrak/patch" || path === "/amtrak/patch") {
+        return await handleAmtrakPatch(env, cors);
       }
       if (path === "/api/amtrak/alerts" || path === "/amtrak/alerts") {
         return await proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20);
@@ -3354,32 +3582,36 @@ var worker_default = {
   },
   async scheduled(event, env, ctx) {
     // The account is at the free-plan cron limit (error 10072), so this Worker has
-    // one trigger: */2. Every run pipes a fresh Amtraker body (or reapplies the
-    // saved compact patch onto that fresh body). A second job then rotates.
+    // one trigger: */2. Each run does one job. Amtrak bytes for users are refreshed
+    // by the request that reads them, because the Cache API is per data center.
     // Do not add 1-59/2, */5, or 2-59/5. Roster history rewrites a growing JSON
     // blob and can exceed 10ms, so it is not on this rotation; /api/roster keeps
     // serving the last KV snapshot. Cache warming copies several feeds and is
     // unnecessary because those routes already fill the Cache API on demand.
     const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil((async () => {
-      let upstreamText = null;
+      // User requests refresh their own data center. This cron does not write
+      // the body those requests read.
+      let job = "idle";
       try {
-        const patch = await readAmtrakPatch();
-        if (amtrakPatchActive(patch)) upstreamText = await refreshAmtrakReapply(patch);
-        else await refreshAmtrakReady();
-      } catch (_) {}
-      try {
-        if (minute % 4 === 2) {
-          // Every 4 minutes. Trip alerts are capped and run first so a large
-          // Firestore read cannot skip the pushes for this minute.
-          try { await scanTripAlerts(env); } catch (_) {}
-          try { await scanAndNotify(env); } catch (_) {}
+        if (minute % 8 === 2) {
+          job = "notify";
+          await scanAndNotify(env);
+        } else if (minute % 8 === 6) {
+          job = "trips";
+          const trips = await scanTripAlerts(env);
+          console.log("rr-cron trips checked=" + (trips && trips.checked || 0) + " sent=" + (trips && trips.sent || 0));
         } else if (minute % 8 === 0) {
-          await refreshAmtrakSummary(upstreamText);
+          job = "summary";
+          await refreshAmtrakSummary();
         } else if (minute % 8 === 4) {
-          await refreshAmtrakSecondStep(upstreamText);
+          job = "fill";
+          await refreshAmtrakSecondStep();
+          await publishAmtrakPatchIfDue(env);
         }
-      } catch (_) {}
+      } catch (_) {
+        console.log("rr-cron " + job + " error");
+      }
     })());
   }
 };
@@ -3387,6 +3619,7 @@ export {
   worker_default as default,
   tryAssembleAmtrak,
   summarizeAmtrakText,
+  amtrakPublicPatch,
   spliceAmtrakText,
   appendAmtrakTrains,
   reapplyAmtrakPatch,
