@@ -319,6 +319,10 @@ function amtrakGtfsLocalTimeToIso(ymd, rawTime, timezone) {
     return new Date(wall).toISOString();
   }
 }
+// Do not call this from a request or a cron tick. The GTFS zip is about 19MB
+// (mostly shapes.txt) and stop_times.txt is about 1.1MB, so one invocation
+// cannot parse it under the free-plan 10ms CPU limit. Schedule fill uses
+// ranged reads in amtrakScheduleFillStep instead.
 async function amtrakStaticStopsByTrain(ymd) {
   if (amtrakStopsMem.ymd === ymd && amtrakStopsMem.data) return amtrakStopsMem.data;
   const cacheKey = schedulesCacheUrl("amtrak-stops-v2", "amtrak", ymd);
@@ -538,7 +542,23 @@ function tryAssembleAmtrak(text, positions, now) {
 }
 __name(tryAssembleAmtrak, "tryAssembleAmtrak");
 var AMTRAK_READY_URL = "https://railroadradar.internal/amtrak-trains-ready-v2";
-function amtrakReadyResponse(body, cors, cacheState) {
+var AMTRAK_RAW_URL = "https://railroadradar.internal/amtrak-trains-raw-v1";
+var AMTRAK_META_URL = "https://railroadradar.internal/amtrak-meta-v1";
+var AMTRAK_PATCH_URL = "https://railroadradar.internal/amtrak-patch-v1";
+var AMTRAK_FILL_URL = "https://railroadradar.internal/amtrak-fill-v1";
+var AMTRAK_READY_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "public, max-age=86400"
+};
+// One scan of the raw feed. A hit means some train is missing stations, a name,
+// or a usable state, or that an equipment array is present. A miss (the usual
+// feed) is a single native search, not a JSON.parse of the 1.1MB document.
+var AMTRAK_GAP_RE = /"stations":\[\]|"stations":null|"routeName":"Amtrak"|"routeName":""|"trainState":"Unknown"|"trainState":""|"vehicles":|"locomotives":|"engine":|"locos":/g;
+function amtrakReadyRequest() {
+  return new Request(AMTRAK_READY_URL, { method: "GET" });
+}
+__name(amtrakReadyRequest, "amtrakReadyRequest");
+function amtrakReadyResponse(body, cors, cacheState, meta) {
   return new Response(body, {
     status: 200,
     headers: {
@@ -547,47 +567,177 @@ function amtrakReadyResponse(body, cors, cacheState) {
       "Cache-Control": "public, max-age=15",
       "X-RR-Amtrak-Response-Cache": cacheState,
       "X-RR-Amtrak-Assemble": "cached",
-      "X-RR-Amtrak-Fallback": "amtraker",
-      "X-RR-Amtrak-Schedules": "existing"
+      "X-RR-Amtrak-Fallback": meta && meta.fallback || "amtraker",
+      "X-RR-Amtrak-Schedules": meta && meta.schedules || "unavailable-or-existing"
     }
   });
 }
 __name(amtrakReadyResponse, "amtrakReadyResponse");
-async function readCachedAmtrak() {
+async function readAmtrakMeta() {
   try {
-    const hit = await caches.default.match(new Request(AMTRAK_READY_URL, { method: "GET" }));
+    const hit = await caches.default.match(new Request(AMTRAK_META_URL, { method: "GET" }));
     if (!hit) return null;
-    return await hit.arrayBuffer();
+    const parsed = JSON.parse(await hit.text());
+    return parsed && typeof parsed === "object" ? parsed : null;
   } catch (_) {
     return null;
   }
 }
-__name(readCachedAmtrak, "readCachedAmtrak");
-// Store the upstream Amtraker document as the ready-to-serve body. No JSON.parse,
-// protobuf decode, or GTFS merge: those were the 76–93ms cache-miss CPU.
-// The entry lives a day and the */2 cron replaces it, so a request during refresh
-// still reads the previous body.
+__name(readAmtrakMeta, "readAmtrakMeta");
+async function writeAmtrakMeta(meta) {
+  await caches.default.put(new Request(AMTRAK_META_URL, { method: "GET" }), new Response(JSON.stringify(meta), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" }
+  }));
+}
+__name(writeAmtrakMeta, "writeAmtrakMeta");
+async function readAmtrakPatch() {
+  try {
+    const hit = await caches.default.match(new Request(AMTRAK_PATCH_URL, { method: "GET" }));
+    if (!hit) return null;
+    const parsed = JSON.parse(await hit.text());
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+__name(readAmtrakPatch, "readAmtrakPatch");
+async function writeAmtrakPatch(patch) {
+  await caches.default.put(new Request(AMTRAK_PATCH_URL, { method: "GET" }), new Response(JSON.stringify(patch || {}), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" }
+  }));
+}
+__name(writeAmtrakPatch, "writeAmtrakPatch");
+function amtrakPatchActive(patch) {
+  if (!patch) return false;
+  return !!(patch.needState || (patch.needStations && patch.needStations.length) || (patch.needNames && patch.needNames.length) || (patch.records && patch.records.length));
+}
+__name(amtrakPatchActive, "amtrakPatchActive");
+function trainNumNear(text, at, dir) {
+  const token = '"trainNum":"';
+  const i = dir < 0 ? text.lastIndexOf(token, Math.max(0, at - 1)) : text.indexOf(token, at);
+  if (i < 0) return "";
+  if (dir < 0 && at - i > 1600) return "";
+  if (dir > 0 && i - at > 500) return "";
+  const end = text.indexOf('"', i + token.length);
+  if (end < 0) return "";
+  return normAmtrakNum(text.slice(i + token.length, end));
+}
+__name(trainNumNear, "trainNumNear");
+function pushUnique(list, value, cap) {
+  if (!value || list.indexOf(value) >= 0 || list.length >= cap) return;
+  list.push(value);
+}
+__name(pushUnique, "pushUnique");
+function equipmentIdsAt(text, i) {
+  while (text[i] === " ") i++;
+  const c = text[i];
+  if (c !== "[" && c !== "{" && c !== '"') return [];
+  let end = -1;
+  if (c === '"') end = jsonValueEnd(text, i);
+  else {
+    let depth = 0;
+    let quote = false;
+    let esc = false;
+    const limit = Math.min(text.length, i + 4000);
+    for (let j = i; j < limit; j++) {
+      const ch = text[j];
+      if (quote) {
+        if (esc) { esc = false; continue; }
+        if (ch === "\\") { esc = true; continue; }
+        if (ch === '"') quote = false;
+        continue;
+      }
+      if (ch === '"') { quote = true; continue; }
+      if (ch === "[" || ch === "{") depth++;
+      else if (ch === "]" || ch === "}") {
+        depth--;
+        if (depth === 0) { end = j + 1; break; }
+      }
+    }
+  }
+  if (end < 0 || end - i > 4000) return [];
+  try {
+    const ids = /* @__PURE__ */ new Set();
+    walkIds(JSON.parse(text.slice(i, end)), ids);
+    return Array.from(ids).slice(0, 12);
+  } catch (_) {
+    return [];
+  }
+}
+__name(equipmentIdsAt, "equipmentIdsAt");
+function summarizeAmtrakText(text) {
+  const trains = [];
+  const seen = /* @__PURE__ */ Object.create(null);
+  const token = '"trainNum":"';
+  let i = 0;
+  while ((i = text.indexOf(token, i)) >= 0 && trains.length < 400) {
+    const end = text.indexOf('"', i + token.length);
+    if (end < 0) break;
+    const num = normAmtrakNum(text.slice(i + token.length, end));
+    if (num && !seen[num]) {
+      seen[num] = 1;
+      trains.push(num);
+    }
+    i = end + 1;
+  }
+  const needStations = [];
+  const needNames = [];
+  const equipment = [];
+  let needState = false;
+  let needsFill = false;
+  const re = new RegExp(AMTRAK_GAP_RE.source, "g");
+  if (re.test(text)) {
+    re.lastIndex = 0;
+    let match;
+    let gaps = 0;
+    while ((match = re.exec(text)) && gaps < 80) {
+      gaps++;
+      const tok = match[0];
+      const at = match.index;
+      if (tok === '"stations":[]' || tok === '"stations":null') {
+        needsFill = true;
+        pushUnique(needStations, trainNumNear(text, at, -1), 40);
+      } else if (tok === '"routeName":"Amtrak"' || tok === '"routeName":""') {
+        needsFill = true;
+        pushUnique(needNames, trainNumNear(text, at, 1), 40);
+      } else if (tok === '"trainState":"Unknown"' || tok === '"trainState":""') {
+        needsFill = true;
+        needState = true;
+      } else {
+        const num = trainNumNear(text, at, -1) || trainNumNear(text, at, 1);
+        const ids = equipmentIdsAt(text, at + tok.length);
+        for (let n = 0; n < ids.length && equipment.length < 80; n++) equipment.push({ id: ids[n], train: num || "" });
+      }
+    }
+  }
+  return {
+    at: Date.now(),
+    fallback: "amtraker",
+    schedules: needsFill ? "unavailable-or-existing" : "existing",
+    needsFill,
+    needState,
+    needStations,
+    needNames,
+    trains,
+    equipment
+  };
+}
+__name(summarizeAmtrakText, "summarizeAmtrakText");
+// Cold requests only pipe bytes. The cron is what reads them.
 async function refreshAmtrakReady() {
   const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
   if (!upstream.ok || !upstream.body) return false;
-  // Pipe the bytes into the cache. Do not read them into a JS string or parse them.
-  await caches.default.put(new Request(AMTRAK_READY_URL, { method: "GET" }), new Response(upstream.body, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=86400"
-    }
-  }));
+  await caches.default.put(amtrakReadyRequest(), new Response(upstream.body, { headers: AMTRAK_READY_HEADERS }));
   return true;
 }
 __name(refreshAmtrakReady, "refreshAmtrakReady");
 async function proxyAmtrakTrains(cors) {
-  // Steady requests only read the cached document. The cron replaces that document.
-  const cached = await readCachedAmtrak();
-  if (cached) return amtrakReadyResponse(cached, cors, "HIT");
+  const hit = await caches.default.match(amtrakReadyRequest());
+  if (hit) return amtrakReadyResponse(hit.body, cors, "HIT", await readAmtrakMeta());
   const warmed = await refreshAmtrakReady().catch(() => false);
   if (warmed) {
-    const body = await readCachedAmtrak();
-    if (body) return amtrakReadyResponse(body, cors, "MISS");
+    const again = await caches.default.match(amtrakReadyRequest());
+    if (again) return amtrakReadyResponse(again.body, cors, "MISS", await readAmtrakMeta());
   }
   return new Response("Amtraker unavailable", {
     status: 502,
@@ -596,6 +746,615 @@ async function proxyAmtrakTrains(cors) {
 }
 __name(proxyAmtrakTrains, "proxyAmtrakTrains");
 
+var GTFS_TZ_OFFSET = {
+  "America/New_York": [5, true],
+  "America/Detroit": [5, true],
+  "America/Indiana/Indianapolis": [5, true],
+  "America/Chicago": [6, true],
+  "America/Denver": [7, true],
+  "America/Boise": [7, true],
+  "America/Phoenix": [7, false],
+  "America/Los_Angeles": [8, true]
+};
+var amtrakDstDays = /* @__PURE__ */ Object.create(null);
+function nthSunday(year, monthIndex, n) {
+  const firstDow = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
+  return 1 + (7 - firstDow) % 7 + (n - 1) * 7;
+}
+__name(nthSunday, "nthSunday");
+function usDst(year, month, day, hour) {
+  let rec = amtrakDstDays[year];
+  if (!rec) {
+    rec = amtrakDstDays[year] = { start: 300 + nthSunday(year, 2, 2), end: 1100 + nthSunday(year, 10, 1) };
+  }
+  const key = month * 100 + day;
+  if (key > rec.start && key < rec.end) return true;
+  if (key === rec.start && hour >= 2) return true;
+  if (key === rec.end && hour < 2) return true;
+  return false;
+}
+__name(usDst, "usDst");
+function gtfsWallToIso(ymd, raw, tz) {
+  const m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(String(raw || ""));
+  const p = ymdToDateParts(ymd);
+  if (!m || !p) return null;
+  let hour = Number(m[1]);
+  const extra = hour >= 24 ? Math.floor(hour / 24) : 0;
+  hour %= 24;
+  const spec = GTFS_TZ_OFFSET[tz || "America/New_York"] || GTFS_TZ_OFFSET["America/New_York"];
+  const rolled = new Date(Date.UTC(p.y, p.mo - 1, p.d + extra));
+  const y = rolled.getUTCFullYear();
+  const mo = rolled.getUTCMonth() + 1;
+  const d = rolled.getUTCDate();
+  const offset = spec[0] - (spec[1] && usDst(y, mo, d, hour) ? 1 : 0);
+  return new Date(Date.UTC(y, mo - 1, d, hour, Number(m[2]), Number(m[3])) + offset * 36e5).toISOString();
+}
+__name(gtfsWallToIso, "gtfsWallToIso");
+function transitOnlyRecord(row, trainNum) {
+  const iso = new Date(Number(row.timestamp) * 1000).toISOString();
+  return {
+    trainNum,
+    trainNumRaw: trainNum,
+    trainID: row.vehicleId || row.tripId || "transitdocs-" + trainNum,
+    provider: "Amtrak",
+    routeName: "Amtrak",
+    trainState: "Active",
+    stations: [],
+    dataSource: "TransitDocs",
+    lat: row.lat,
+    lon: row.lon,
+    heading: row.bearing,
+    velocity: row.speed != null ? row.speed * 2.23693629 : null,
+    lastValTS: iso,
+    updatedAt: iso
+  };
+}
+__name(transitOnlyRecord, "transitOnlyRecord");
+function appendAmtrakTrains(text, records) {
+  const trimmed = String(text || "").replace(/\s+$/, "");
+  if (!trimmed || trimmed.charCodeAt(trimmed.length - 1) !== 125) return text;
+  const parts = [];
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    if (!rec || trimmed.indexOf('"trainNum":"' + rec.trainNum + '"') >= 0) continue;
+    parts.push(JSON.stringify(String(rec.trainNum)) + ":" + JSON.stringify([rec]));
+  }
+  if (!parts.length) return text;
+  const comma = trimmed.length > 2 && trimmed.charCodeAt(trimmed.length - 2) !== 123 ? "," : "";
+  return trimmed.slice(0, -1) + comma + parts.join(",") + "}";
+}
+__name(appendAmtrakTrains, "appendAmtrakTrains");
+// Reapply saved additions to a fresh Amtraker body. String append and a few
+// exact field replacements only: the 1.1MB document is never JSON.parsed.
+function reapplyAmtrakPatch(text, patch) {
+  if (!text || !amtrakPatchActive(patch)) return text;
+  let body = appendAmtrakTrains(text, patch.records || []);
+  const spliced = spliceAmtrakText(body, patch, {
+    ymd: patch.ymd || "",
+    metaByTrain: patch.metaByTrain || {},
+    stations: patch.stations || {}
+  });
+  return spliced && spliced.body ? spliced.body : body;
+}
+__name(reapplyAmtrakPatch, "reapplyAmtrakPatch");
+function applyTextEdits(text, edits) {
+  if (!edits.length) return text;
+  edits.sort((a, b) => a.start - b.start || a.end - b.end);
+  const parts = [];
+  let cursor = 0;
+  for (let i = 0; i < edits.length; i++) {
+    if (edits[i].start < cursor) return null;
+    parts.push(text.slice(cursor, edits[i].start));
+    parts.push(edits[i].insert);
+    cursor = edits[i].end;
+  }
+  parts.push(text.slice(cursor));
+  return parts.join("");
+}
+__name(applyTextEdits, "applyTextEdits");
+function spliceAmtrakText(text, summary, fill) {
+  const stationsNeed = summary && summary.needStations || [];
+  const namesNeed = summary && summary.needNames || [];
+  if (!text || !summary || !summary.needState && !stationsNeed.length && !namesNeed.length) {
+    return { body: text, scheduledTrainCount: 0, changed: false };
+  }
+  const ymd = fill && fill.ymd || "";
+  const metaByTrain = fill && fill.metaByTrain || {};
+  const stationRows = fill && fill.stations || {};
+  const edits = [];
+  const seen = /* @__PURE__ */ Object.create(null);
+  let scheduledTrainCount = 0;
+  const nums = stationsNeed.concat(namesNeed);
+  for (let n = 0; n < nums.length && edits.length < 240; n++) {
+    const num = nums[n];
+    if (!num || seen[num]) continue;
+    seen[num] = 1;
+    const key = text.indexOf('"trainNum":"' + num + '"');
+    if (key < 0) continue;
+    const objStart = text.lastIndexOf("{", key);
+    if (objStart < 0 || key - objStart > 800) continue;
+    const nextKey = text.indexOf('"trainNum":', key + 12);
+    const objEnd = nextKey < 0 ? text.length : Math.max(objStart + 1, text.lastIndexOf("{", nextKey));
+    if (stationsNeed.indexOf(num) >= 0) {
+      const rows = stationRows[num] || [];
+      const emptyAt = text.indexOf('"stations":', key);
+      if (rows.length && emptyAt > key && emptyAt < objEnd) {
+        let p = emptyAt + 11;
+        if (text[p] === " ") p++;
+        const empty = text[p] === "[" && text[p + 1] === "]" || text.startsWith("null", p);
+        if (empty) {
+          const end = text[p] === "[" ? p + 2 : p + 4;
+          const stops = rows.slice().sort((a, b) => a.seq - b.seq).slice(0, 40).map((s) => ({
+            code: s.code || "",
+            name: s.name || "",
+            schArr: s.arr ? gtfsWallToIso(ymd, s.arr, s.tz) : null,
+            schDep: s.dep ? gtfsWallToIso(ymd, s.dep, s.tz) : null,
+            arr: null,
+            dep: null,
+            status: "Scheduled",
+            platform: "",
+            bus: false
+          }));
+          edits.push({ start: p, end, insert: JSON.stringify(stops) });
+          scheduledTrainCount++;
+        }
+      }
+    }
+    const meta = metaByTrain[num] || {};
+    const rows = (stationRows[num] || []).slice().sort((a, b) => a.seq - b.seq);
+    const first = rows[0] || null;
+    const last = rows.length ? rows[rows.length - 1] : null;
+    const destName = meta.destName || (last && last.name) || "";
+    const destCode = meta.destName ? "" : last && last.code || "";
+    const origName = first && first.name || "";
+    const origCode = first && first.code || "";
+    const routeName = meta.routeName || "";
+    const fields = [
+      ["routeName", routeName, true],
+      ["destName", destName, false],
+      ["destCode", destCode, false],
+      ["origName", origName, false],
+      ["origCode", origCode, false]
+    ];
+    const missing = [];
+    for (let f = 0; f < fields.length; f++) {
+      const spec = fields[f];
+      if (!spec[1]) continue;
+      const span = fieldValueSpan(text, spec[0], objStart, objEnd);
+      if (!span) {
+        missing.push('"' + spec[0] + '":' + JSON.stringify(spec[1]));
+        continue;
+      }
+      const raw = text.slice(span.start, span.end);
+      const replaceName = spec[2] && (raw === '"Amtrak"' || raw === '""');
+      const replaceEmpty = !spec[2] && (raw === '""' || raw === "null");
+      if (replaceName || replaceEmpty) edits.push({ start: span.start, end: span.end, insert: JSON.stringify(spec[1]) });
+    }
+    if (missing.length) edits.push({ start: objStart + 1, end: objStart + 1, insert: missing.join(",") + "," });
+  }
+  if (summary.needState) {
+    const bad = ['"trainState":"Unknown"', '"trainState":""'];
+    for (let b = 0; b < bad.length; b++) {
+      let from = 0;
+      let at = text.indexOf(bad[b], from);
+      let guard = 0;
+      while (at >= 0 && guard < 40 && edits.length < 280) {
+        guard++;
+        edits.push({ start: at + '"trainState":'.length, end: at + bad[b].length, insert: '"Active"' });
+        from = at + bad[b].length;
+        at = text.indexOf(bad[b], from);
+      }
+    }
+  }
+  const body = applyTextEdits(text, edits);
+  if (body == null) return { body: text, scheduledTrainCount: 0, changed: false };
+  return { body, scheduledTrainCount, changed: body !== text };
+}
+__name(spliceAmtrakText, "spliceAmtrakText");
+function parseZipCentralDirectory(bytes, absoluteStart) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= 0; i--) {
+    if (bytes[i] === 80 && bytes[i + 1] === 75 && bytes[i + 2] === 5 && bytes[i + 3] === 6) { eocd = i; break; }
+  }
+  if (eocd < 0) return null;
+  const cdSize = view.getUint32(eocd + 12, true);
+  const cdOff = view.getUint32(eocd + 16, true);
+  if (cdOff < absoluteStart || cdOff + cdSize > absoluteStart + bytes.length) {
+    return { needRange: { start: cdOff, end: cdOff + cdSize - 1 } };
+  }
+  return { files: zipDirectoryEntries(bytes, cdOff - absoluteStart, cdSize) };
+}
+__name(parseZipCentralDirectory, "parseZipCentralDirectory");
+function zipDirectoryEntries(bytes, relOff, length) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const files = {};
+  const want = { "routes.txt": 1, "calendar.txt": 1, "calendar_dates.txt": 1, "trips.txt": 1, "stops.txt": 1, "stop_times.txt": 1 };
+  let off = relOff;
+  const end = Math.min(bytes.length, relOff + length);
+  while (off + 46 <= end) {
+    if (view.getUint32(off, true) !== 33639248) break;
+    const method = view.getUint16(off + 10, true);
+    const size = view.getUint32(off + 20, true);
+    const nameLen = view.getUint16(off + 28, true);
+    const extraLen = view.getUint16(off + 30, true);
+    const commentLen = view.getUint16(off + 32, true);
+    const localOff = view.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    const base = name.split("/").pop();
+    if (want[base]) files[base] = { method, size, localOff };
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+__name(zipDirectoryEntries, "zipDirectoryEntries");
+function csvObjects(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  if (!lines.length || !lines[0]) return [];
+  const headers = lines[0].replace(/^\uFEFF/, "").split(",");
+  const out = [];
+  for (let r = 1; r < lines.length; r++) {
+    if (!lines[r] || lines[r].indexOf('"') >= 0) continue;
+    const cells = lines[r].split(",");
+    const obj = {};
+    for (let c = 0; c < headers.length; c++) obj[headers[c]] = cells[c] != null ? cells[c] : "";
+    out.push(obj);
+  }
+  return out;
+}
+__name(csvObjects, "csvObjects");
+function consumeStopTimeLines(text, tripById, stopById, stations) {
+  const lastNl = text.lastIndexOf("\n");
+  if (lastNl < 0) return text.length > 4000 ? "" : text;
+  const lines = text.slice(0, lastNl).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || line.indexOf("trip_id") === 0) continue;
+    const c1 = line.indexOf(",");
+    const c2 = c1 < 0 ? -1 : line.indexOf(",", c1 + 1);
+    const c3 = c2 < 0 ? -1 : line.indexOf(",", c2 + 1);
+    const c4 = c3 < 0 ? -1 : line.indexOf(",", c3 + 1);
+    const c5 = c4 < 0 ? -1 : line.indexOf(",", c4 + 1);
+    if (c4 < 0) continue;
+    const num = tripById[line.slice(0, c1)];
+    if (!num) continue;
+    const stop = stopById[line.slice(c3 + 1, c4)];
+    if (!stop) continue;
+    const list = stations[num] || (stations[num] = []);
+    if (list.length >= 40) continue;
+    list.push({
+      code: stop.code,
+      name: stop.name,
+      tz: stop.tz,
+      arr: line.slice(c1 + 1, c2),
+      dep: line.slice(c2 + 1, c3),
+      seq: Number(c5 < 0 ? line.slice(c4 + 1) : line.slice(c4 + 1, c5)) || list.length
+    });
+  }
+  return text.slice(lastNl + 1);
+}
+__name(consumeStopTimeLines, "consumeStopTimeLines");
+async function fetchByteRange(url, start, endInclusive) {
+  const res = await fetch(url, { headers: { Range: "bytes=" + start + "-" + endInclusive } });
+  if (res.status !== 206) throw new Error("range");
+  return new Uint8Array(await res.arrayBuffer());
+}
+__name(fetchByteRange, "fetchByteRange");
+async function readZipText(url, entry) {
+  if (!entry || entry.method !== 0 || entry.size <= 0 || entry.size > 200000) throw new Error("zip entry");
+  const head = await fetchByteRange(url, entry.localOff, entry.localOff + 29);
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const start = entry.localOff + 30 + view.getUint16(26, true) + view.getUint16(28, true);
+  const bytes = await fetchByteRange(url, start, start + entry.size - 1);
+  return new TextDecoder().decode(bytes);
+}
+__name(readZipText, "readZipText");
+async function readJsonCache(url) {
+  try {
+    const hit = await caches.default.match(new Request(url, { method: "GET" }));
+    if (!hit) return null;
+    const parsed = JSON.parse(await hit.text());
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+__name(readJsonCache, "readJsonCache");
+async function writeJsonCache(url, value, maxAge) {
+  await caches.default.put(new Request(url, { method: "GET" }), new Response(JSON.stringify(value), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=" + maxAge }
+  }));
+}
+__name(writeJsonCache, "writeJsonCache");
+function amtrakNeedKey(summary) {
+  return (summary.needStations || []).join(",") + "|" + (summary.needNames || []).join(",") + "|" + (summary.needState ? "1" : "0");
+}
+__name(amtrakNeedKey, "amtrakNeedKey");
+async function amtrakScheduleFillStep(summary, upstreamText) {
+  const ymd = etDayString(Date.now());
+  const needKey = amtrakNeedKey(summary);
+  let fill = await readJsonCache(AMTRAK_FILL_URL);
+  if (!fill || fill.ymd !== ymd || fill.needKey !== needKey) {
+    fill = { ymd, needKey, phase: summary.needStations.length || summary.needNames.length ? "cd" : "splice", errors: 0 };
+  }
+  if (fill.gaveUp || fill.phase === "done") return "idle";
+  const url = GTFS_ZIP_URLS.amtrak;
+  try {
+    if (fill.phase === "cd") {
+      const suffixRes = await fetch(url, { headers: { Range: "bytes=-8192" } });
+      if (suffixRes.status !== 206) throw new Error("suffix");
+      const startMatch = /bytes (\d+)-/.exec(suffixRes.headers.get("Content-Range") || "");
+      const start = startMatch ? Number(startMatch[1]) : 0;
+      let bytes = new Uint8Array(await suffixRes.arrayBuffer());
+      let parsed = parseZipCentralDirectory(bytes, start);
+      if (parsed && parsed.needRange) {
+        bytes = await fetchByteRange(url, parsed.needRange.start, parsed.needRange.end);
+        parsed = { files: zipDirectoryEntries(bytes, 0, bytes.length) };
+      }
+      if (!parsed || !parsed.files || !parsed.files["trips.txt"] || !parsed.files["stop_times.txt"]) throw new Error("cd");
+      if (parsed.files["stop_times.txt"].method !== 0 || parsed.files["trips.txt"].method !== 0) {
+        fill.phase = "done";
+        fill.gaveUp = true;
+      } else {
+        fill.files = parsed.files;
+        fill.phase = "lookup";
+      }
+    } else if (fill.phase === "lookup") {
+      const routes = csvObjects(await readZipText(url, fill.files["routes.txt"]));
+      const calendar = csvObjects(fill.files["calendar.txt"] ? await readZipText(url, fill.files["calendar.txt"]) : "");
+      const dates = csvObjects(fill.files["calendar_dates.txt"] ? await readZipText(url, fill.files["calendar_dates.txt"]) : "");
+      const services = serviceIdsForDate(calendar, dates, ymd);
+      const routeById = {};
+      routes.forEach((r) => {
+        routeById[String(r.route_id)] = String(r.route_long_name || r.route_short_name || "Amtrak").trim() || "Amtrak";
+      });
+      fill.services = Array.from(services);
+      fill.routeById = routeById;
+      fill.phase = "trips";
+    } else if (fill.phase === "trips") {
+      const need = /* @__PURE__ */ Object.create(null);
+      (summary.needStations || []).concat(summary.needNames || []).forEach((n) => { need[n] = 1; });
+      const services = new Set(fill.services || []);
+      const trips = csvObjects(await readZipText(url, fill.files["trips.txt"]));
+      const tripById = {};
+      const metaByTrain = {};
+      trips.forEach((t) => {
+        if (!services.has(String(t.service_id))) return;
+        const num = normAmtrakNum(String(t.trip_short_name || "").trim());
+        if (!num || !need[num] || tripById[String(t.trip_id)]) return;
+        tripById[String(t.trip_id)] = num;
+        if (!metaByTrain[num]) {
+          metaByTrain[num] = {
+            routeName: fill.routeById && fill.routeById[String(t.route_id)] || "Amtrak",
+            destName: String(t.trip_headsign || "").trim()
+          };
+        }
+      });
+      fill.tripById = tripById;
+      fill.metaByTrain = metaByTrain;
+      fill.phase = summary.needStations.length ? "stops" : "splice";
+    } else if (fill.phase === "stops") {
+      const stops = csvObjects(await readZipText(url, fill.files["stops.txt"]));
+      const stopById = {};
+      stops.forEach((s) => {
+        stopById[String(s.stop_id)] = {
+          code: String(s.stop_code || s.stop_id || ""),
+          name: String(s.stop_name || s.stop_id || ""),
+          tz: String(s.stop_timezone || "America/New_York")
+        };
+      });
+      fill.stopById = stopById;
+      fill.stations = {};
+      fill.remainder = "";
+      fill.offset = 0;
+      fill.slices = 0;
+      fill.phase = "times";
+    } else if (fill.phase === "times") {
+      const entry = fill.files["stop_times.txt"];
+      if (fill.dataStart == null) {
+        const head = await fetchByteRange(url, entry.localOff, entry.localOff + 29);
+        const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+        fill.dataStart = entry.localOff + 30 + view.getUint16(26, true) + view.getUint16(28, true);
+      }
+      const size = entry.size;
+        if (fill.offset >= size || (fill.slices || 0) >= 12) {
+          fill.phase = "splice";
+          fill.remainder = "";
+          delete fill.stopById;
+        } else {
+        const take = Math.min(120000, size - fill.offset);
+        const bytes = await fetchByteRange(url, fill.dataStart + fill.offset, fill.dataStart + fill.offset + take - 1);
+        const chunk = (fill.remainder || "") + new TextDecoder().decode(bytes);
+        fill.remainder = consumeStopTimeLines(chunk, fill.tripById || {}, fill.stopById || {}, fill.stations || (fill.stations = {}));
+        fill.offset += take;
+        fill.slices = (fill.slices || 0) + 1;
+        if (fill.offset >= size) {
+          if (fill.remainder) consumeStopTimeLines(fill.remainder + "\n", fill.tripById || {}, fill.stopById || {}, fill.stations);
+          fill.remainder = "";
+          fill.phase = "splice";
+          delete fill.stopById;
+        }
+      }
+    } else if (fill.phase === "splice") {
+      // A saved patch means this run already rewrote the ready body, so the
+      // unpatched copy is the fresh upstream text. With no patch, the ready
+      // body is the pipe from this run.
+      const patchNow = await readAmtrakPatch();
+      let raw = upstreamText || "";
+      if (!raw) {
+        let hit = amtrakPatchActive(patchNow) ? await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" })) : null;
+        if (!hit) hit = await caches.default.match(amtrakReadyRequest());
+        raw = hit ? await hit.text() : "";
+      }
+      if (!raw) {
+        // This colo has not stored an unpatched body yet. Stay on this phase.
+      } else {
+        const existing = patchNow;
+        const records = existing && existing.records || [];
+        const withTrains = appendAmtrakTrains(raw, records);
+        const spliced = spliceAmtrakText(withTrains, summary, fill);
+        if (spliced.changed || records.length) {
+          const patch = {
+            ymd: fill.ymd,
+            needStations: summary.needStations || [],
+            needNames: summary.needNames || [],
+            needState: !!summary.needState,
+            metaByTrain: fill.metaByTrain || {},
+            stations: fill.stations || {},
+            records,
+            fallback: records.length ? "transitdocs" : "amtraker",
+            schedules: spliced.scheduledTrainCount ? "gtfs:" + spliced.scheduledTrainCount : (summary.needStations || []).length ? "unavailable-or-existing" : "existing"
+          };
+          await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(raw, { headers: AMTRAK_READY_HEADERS }));
+          await caches.default.put(amtrakReadyRequest(), new Response(spliced.body, { headers: AMTRAK_READY_HEADERS }));
+          if (amtrakPatchActive(patch)) await writeAmtrakPatch(patch);
+          summary.fallback = patch.fallback;
+          summary.schedules = patch.schedules;
+          await writeAmtrakMeta(summary);
+        } else if ((summary.needStations || []).length) {
+          fill.gaveUp = true;
+        }
+        fill.phase = "done";
+        delete fill.stopById;
+        delete fill.routeById;
+        delete fill.remainder;
+      }
+    } else {
+      fill.phase = "done";
+    }
+  } catch (_) {
+    fill.errors = (fill.errors || 0) + 1;
+    if (fill.errors >= 3) {
+      fill.phase = "done";
+      fill.gaveUp = true;
+    }
+  }
+  await writeJsonCache(AMTRAK_FILL_URL, fill, GTFS_CACHE_TTL_SEC);
+  return fill.gaveUp ? "idle" : "work";
+}
+__name(amtrakScheduleFillStep, "amtrakScheduleFillStep");
+async function amtrakTransitOverlayStep(meta) {
+  if (!meta || !meta.trains || !meta.trains.length) return;
+  const res = await fetch(AMTRAK_ALERTS_URL);
+  if (!res.ok) return;
+  const positions = decodeTransitDocsPositions(await res.arrayBuffer());
+  const now = Date.now();
+  const have = new Set(meta.trains);
+  const transitOnly = [];
+  for (let i = 0; i < positions.length && transitOnly.length < 8; i++) {
+    const position = positions[i];
+    const age = now - Number(position.timestamp || 0) * 1000;
+    if (!(position.timestamp > 0 && age <= 10 * 60 * 1000 && age >= -2 * 60 * 1000)) continue;
+    const num = amtrakNumberFromTransitDocs(position);
+    if (!num || have.has(num)) continue;
+    transitOnly.push({
+      num,
+      lat: position.lat,
+      lon: position.lon,
+      bearing: position.bearing,
+      speed: position.speed,
+      timestamp: position.timestamp,
+      vehicleId: position.vehicleId || "",
+      tripId: position.tripId || ""
+    });
+  }
+  const records = [];
+  for (let n = 0; n < transitOnly.length; n++) records.push(transitOnlyRecord(transitOnly[n], transitOnly[n].num));
+  const patch = await readAmtrakPatch() || {};
+  const prevRecords = JSON.stringify(patch.records || []);
+  patch.records = records;
+  if (records.length) {
+    patch.fallback = "transitdocs";
+    patch.needStations = patch.needStations || [];
+    patch.needNames = patch.needNames || [];
+    for (let n = 0; n < records.length; n++) {
+      pushUnique(patch.needStations, records[n].trainNum, 40);
+      pushUnique(patch.needNames, records[n].trainNum, 40);
+    }
+  } else if (!patch.needState && !(patch.needStations && patch.needStations.length) && !(patch.needNames && patch.needNames.length)) {
+    patch.fallback = "amtraker";
+  }
+  if (prevRecords !== JSON.stringify(records)) await writeAmtrakPatch(amtrakPatchActive(patch) ? patch : {});
+  if (JSON.stringify(meta.transitOnly || []) === JSON.stringify(transitOnly)) return;
+  meta.transitOnly = transitOnly;
+  if (records.length) {
+    meta.fallback = "transitdocs";
+    meta.needsFill = true;
+    meta.needStations = (patch.needStations || []).slice();
+    meta.needNames = (patch.needNames || []).slice();
+  }
+  await writeAmtrakMeta(meta);
+}
+__name(amtrakTransitOverlayStep, "amtrakTransitOverlayStep");
+// Fresh upstream text in, patched ready body out. Used only when a compact patch exists.
+async function refreshAmtrakReapply(patch) {
+  const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
+  if (!upstream.ok) return null;
+  const text = await upstream.text();
+  const body = reapplyAmtrakPatch(text, patch);
+  await caches.default.put(new Request(AMTRAK_RAW_URL, { method: "GET" }), new Response(text, { headers: AMTRAK_READY_HEADERS }));
+  await caches.default.put(amtrakReadyRequest(), new Response(body, { headers: AMTRAK_READY_HEADERS }));
+  return text;
+}
+__name(refreshAmtrakReapply, "refreshAmtrakReapply");
+async function refreshAmtrakSummary(upstreamText) {
+  let text = upstreamText || "";
+  if (!text) {
+    const patch = await readAmtrakPatch();
+    const raw = amtrakPatchActive(patch) ? await caches.default.match(new Request(AMTRAK_RAW_URL, { method: "GET" })) : null;
+    const hit = raw || await caches.default.match(amtrakReadyRequest());
+    text = hit ? await hit.text() : "";
+  }
+  if (!text) return;
+  const prev = await readAmtrakMeta();
+  let summary = null;
+  try {
+    summary = summarizeAmtrakText(text);
+  } catch (_) {
+    return;
+  }
+  if (prev && prev.transitOnly && prev.transitOnly.length) summary.transitOnly = prev.transitOnly;
+  const patch = await readAmtrakPatch();
+  if (amtrakPatchActive(patch)) {
+    const records = (patch.records || []).filter((rec) => rec && summary.trains.indexOf(rec.trainNum) < 0);
+    if (!summary.needsFill) {
+      const keep = /* @__PURE__ */ Object.create(null);
+      for (let n = 0; n < records.length; n++) keep[records[n].trainNum] = 1;
+      patch.needStations = (patch.needStations || []).filter((num) => keep[num]);
+      patch.needNames = (patch.needNames || []).filter((num) => keep[num]);
+      const stations = {};
+      const metaByTrain = {};
+      patch.needStations.concat(patch.needNames).forEach((num) => {
+        if (patch.stations && patch.stations[num]) stations[num] = patch.stations[num];
+        if (patch.metaByTrain && patch.metaByTrain[num]) metaByTrain[num] = patch.metaByTrain[num];
+      });
+      patch.stations = stations;
+      patch.metaByTrain = metaByTrain;
+      if (!patch.needStations.length && !patch.needNames.length) patch.needState = false;
+    }
+    patch.records = records;
+    if (records.length) patch.fallback = "transitdocs";
+    else if (!summary.needsFill) patch.fallback = "amtraker";
+    if (amtrakPatchActive(patch)) {
+      if (patch.fallback) summary.fallback = patch.fallback;
+      if (patch.schedules) summary.schedules = patch.schedules;
+      await writeAmtrakPatch(patch);
+    } else {
+      await writeAmtrakPatch({});
+    }
+  }
+  await writeAmtrakMeta(summary);
+}
+__name(refreshAmtrakSummary, "refreshAmtrakSummary");
+async function refreshAmtrakSecondStep(upstreamText) {
+  const meta = await readAmtrakMeta();
+  if (meta && meta.needsFill) {
+    const did = await amtrakScheduleFillStep(meta, upstreamText);
+    if (did !== "idle") return;
+  }
+  await amtrakTransitOverlayStep(meta);
+}
+__name(refreshAmtrakSecondStep, "refreshAmtrakSecondStep");
 async function njtReadCache(url) {
   try {
     const hit = await caches.default.match(new Request(url));
@@ -1219,8 +1978,27 @@ __name(walkIds, "walkIds");
 async function fetchLiveSpecials(env, extra) {
   const live = {};
   extra = extra || { ids: /* @__PURE__ */ new Set(), keys: /* @__PURE__ */ new Set() };
-  // The Amtrak document is ~1.1 MB of station lists. Reading it here was most of the
-  // */2 cron's 37ms. The live feed has no equipment ids, so this scan does not fetch it.
+  // Equipment ids come from the compact summary the refresh slot stored. This slot
+  // must not download or JSON.parse the 1.1MB Amtrak document.
+  try {
+    const summary = await readAmtrakMeta();
+    const rows = summary && summary.equipment || [];
+    for (let i = 0; i < rows.length; i++) {
+      const id = String(rows[i] && rows[i].id || "").trim();
+      if (!id || !isWatchedUnit("amtrak", id, extra)) continue;
+      const train = rows[i].train || "";
+      const tag = "live|amtrak|" + id + "|" + train;
+      live[tag] = {
+        type: "active",
+        title: id + " is live",
+        body: "Amtrak train " + train,
+        tag,
+        agency: "amtrak",
+        unitId: id
+      };
+    }
+  } catch (_) {
+  }
   try {
     const r = await fetch(MBTA_BASE + "/vehicles?filter[route_type]=2&fields[vehicle]=label", {
       headers: env.MBTA_API_KEY ? { "x-api-key": env.MBTA_API_KEY } : {}
@@ -1634,7 +2412,18 @@ async function scanTripAlerts(env, nowOverride) {
   const predCache = {};
   const alertCache = {};
   let checked = 0, sent = 0;
-  for (const id of due.slice(0, 50)) {
+  // Share the */2 notify minute with scanAndNotify. Three devices per run, rotating,
+  // so one invocation cannot fan out dozens of Web Push signatures.
+  let cursor = 0;
+  try {
+    const mark = await caches.default.match(new Request("https://railroadradar.internal/trip-alert-cursor", { method: "GET" }));
+    if (mark) cursor = Number(await mark.text()) || 0;
+  } catch (_) {}
+  const span = Math.min(3, due.length);
+  const picked = [];
+  for (let i = 0; i < span; i++) picked.push(due[(cursor + i) % due.length]);
+  let pushes = 0;
+  for (const id of picked) {
     const key = "trips:" + id;
     let rec = null;
     try {
@@ -1662,11 +2451,12 @@ async function scanTripAlerts(env, nowOverride) {
           const res = await sendWebPush(env, rec, evt);
           if (res.status === 404 || res.status === 410) gone = true;
           else sent++;
+          pushes++;
         } catch (_) {
         }
-        if (gone) break;
+        if (gone || pushes >= 4) break;
       }
-      if (gone) break;
+      if (gone || pushes >= 4) break;
     }
     if (gone) {
       await env.PUSH_SUBS.delete(key);
@@ -1678,6 +2468,14 @@ async function scanTripAlerts(env, nowOverride) {
       const ttl = Math.max(120, Math.ceil((last + 36e5 - now) / 1e3));
       await env.PUSH_SUBS.put(key, JSON.stringify(rec), { expirationTtl: ttl });
     }
+    if (pushes >= 4) break;
+  }
+  if (span) {
+    try {
+      await caches.default.put(new Request("https://railroadradar.internal/trip-alert-cursor", { method: "GET" }), new Response(String(cursor + span), {
+        headers: { "Cache-Control": "public, max-age=86400" }
+      }));
+    } catch (_) {}
   }
   if (indexDirty) await env.PUSH_SUBS.put("trips:index", JSON.stringify(index));
   return { checked, sent };
@@ -2159,8 +2957,9 @@ __name(warmLiveCaches, "warmLiveCaches");
 var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-v1";
 var ROSTER_KV_WRITE_EVERY_S = 15 * 60;
 var ROSTER_HISTORY_DAYS = 90;
-// Scheduled triggers run every two minutes. Keep expensive cache-warming and roster
-// collection work on a five-minute cadence; live request handlers still refresh on demand.
+// Not called from the live */2 trigger. Roster history rewrites a growing JSON
+// document and can exceed the 10ms CPU limit; cache warming copies several feeds.
+// /api/roster keeps serving the last KV snapshot. Live routes fill their own caches.
 async function scheduledTaskDue(name, intervalSeconds) {
   const key = new Request("https://railroadradar.internal/scheduled-task/" + name, { method: "GET" });
   try {
@@ -2554,48 +3353,46 @@ var worker_default = {
     }
   },
   async scheduled(event, env, ctx) {
-    // Keep CPU-heavy scheduled jobs in separate Cron Trigger invocations. Combining
-    // feed collection, cache warming, Firestore report scans, and per-user trip alerts
-    // in one Free-tier invocation can exceed its CPU budget even when normal requests
-    // have very low median CPU time.
-    const cron = String(event && event.cron || "");
+    // The account is at the free-plan cron limit (error 10072), so this Worker has
+    // one trigger: */2. Every run pipes a fresh Amtraker body (or reapplies the
+    // saved compact patch onto that fresh body). A second job then rotates.
+    // Do not add 1-59/2, */5, or 2-59/5. Roster history rewrites a growing JSON
+    // blob and can exceed 10ms, so it is not on this rotation; /api/roster keeps
+    // serving the last KV snapshot. Cache warming copies several feeds and is
+    // unnecessary because those routes already fill the Cache API on demand.
+    const minute = new Date(event && event.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil((async () => {
-      if (cron === "*/2 * * * *") {
-        // Refresh the ready-to-serve Amtrak body only. Do not also scan notifications:
-        // those two jobs together stay over the 10ms CPU limit.
-        try { await refreshAmtrakReady(); } catch (_) {}
-        return;
-      }
-      if (cron === "1-59/2 * * * *") {
-        // Alternate the two remaining scans so one invocation never runs both.
-        const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
-        try {
-          if (minute % 4 === 1) await scanAndNotify(env);
-          else await scanTripAlerts(env);
-        } catch (_) {}
-        return;
-      }
-      if (cron === "*/5 * * * *") {
-        try {
-          if (await scheduledTaskDue("roster-history", 300)) await collectRosterHistory(env);
-        } catch (_) {}
-        return;
-      }
-      if (cron === "2-59/5 * * * *") {
-        try {
-          if (await scheduledTaskDue("live-cache-warm", 300)) await warmLiveCaches(env);
-        } catch (_) {}
-        return;
-      }
-      // Unknown/legacy trigger: run only the lightweight notification scan rather
-      // than stacking every scheduled workload into one invocation.
-      try { await scanAndNotify(env); } catch (_) {}
+      let upstreamText = null;
+      try {
+        const patch = await readAmtrakPatch();
+        if (amtrakPatchActive(patch)) upstreamText = await refreshAmtrakReapply(patch);
+        else await refreshAmtrakReady();
+      } catch (_) {}
+      try {
+        if (minute % 4 === 2) {
+          // Every 4 minutes. Trip alerts are capped and run first so a large
+          // Firestore read cannot skip the pushes for this minute.
+          try { await scanTripAlerts(env); } catch (_) {}
+          try { await scanAndNotify(env); } catch (_) {}
+        } else if (minute % 8 === 0) {
+          await refreshAmtrakSummary(upstreamText);
+        } else if (minute % 8 === 4) {
+          await refreshAmtrakSecondStep(upstreamText);
+        }
+      } catch (_) {}
     })());
   }
 };
 export {
   worker_default as default,
-  tryAssembleAmtrak
+  tryAssembleAmtrak,
+  summarizeAmtrakText,
+  spliceAmtrakText,
+  appendAmtrakTrains,
+  reapplyAmtrakPatch,
+  gtfsWallToIso,
+  parseZipCentralDirectory,
+  consumeStopTimeLines
 };
 //# sourceMappingURL=worker.js.map
 const PROJECT_ID = 'railroadradar-accounts';
