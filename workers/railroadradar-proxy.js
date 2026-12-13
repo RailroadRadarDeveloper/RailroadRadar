@@ -537,187 +537,64 @@ function tryAssembleAmtrak(text, positions, now) {
   return { body: parts.join(""), added: 0, refreshed, ignored };
 }
 __name(tryAssembleAmtrak, "tryAssembleAmtrak");
-async function proxyAmtrakTrains(cors) {
-  // Cache the fully assembled response as well as the upstream feeds. Without this,
-  // every map poll re-decodes TransitDocs protobuf and re-merges all train records,
-  // even when the upstream cache has not changed.
-  const responseCacheKey = new Request("https://railroadradar.internal/amtrak-trains-response-v1", { method: "GET" });
-  try {
-    const cachedResponse = await caches.default.match(responseCacheKey);
-    if (cachedResponse) {
-      return new Response(await cachedResponse.text(), {
-        status: 200,
-        headers: {
-          ...cors,
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=15",
-          "X-RR-Amtrak-Response-Cache": "HIT"
-        }
-      });
-    }
-  } catch (_) {
-  }
-  const [amtrakResponse, transitResponse] = await Promise.all([
-    proxyBinary(AMTRAK_URL, {}, cors, 30),
-    proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20)
-  ]);
-  let amtrakText = "";
-  let amtrakError = "";
-  if (amtrakResponse.ok) {
-    try { amtrakText = await amtrakResponse.text(); }
-    catch (error) { amtrakError = String(error && error.message || error); }
-  } else {
-    amtrakError = "Amtraker HTTP " + amtrakResponse.status;
-  }
-  let positions = [];
-  let transitError = "";
-  if (transitResponse.ok) {
-    try {
-      positions = decodeTransitDocsPositions(await transitResponse.arrayBuffer());
-    } catch (error) {
-      transitError = String(error && error.message || error);
-    }
-  } else {
-    transitError = "TransitDocs HTTP " + transitResponse.status;
-  }
-  const now = Date.now();
-  const fast = amtrakText ? tryAssembleAmtrak(amtrakText, positions, now) : null;
-  if (fast && fast.body) {
-    try {
-      await caches.default.put(responseCacheKey, new Response(fast.body, {
-        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=12" }
-      }));
-    } catch (_) {}
-    return new Response(fast.body, {
-      status: 200,
-      headers: {
-        ...cors,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=15",
-        "X-RR-Amtrak-Response-Cache": "MISS",
-        "X-RR-Amtrak-Assemble": "text",
-        "X-RR-Amtrak-Fallback": fast.refreshed ? "transitdocs" : "amtraker",
-        "X-RR-Amtrak-Schedules": "existing"
-      }
-    });
-  }
-  let data = null;
-  if (amtrakText) {
-    try {
-      data = JSON.parse(amtrakText);
-      if (!data || typeof data !== "object" || !Object.keys(data).some((key) => Array.isArray(data[key]))) data = null;
-    } catch (error) {
-      amtrakError = amtrakError || String(error && error.message || error);
-      data = null;
-    }
-  }
-  const maxAgeMs = 10 * 60 * 1000;
-  const freshPositions = positions.filter((position) => {
-    const age = now - Number(position.timestamp || 0) * 1000;
-    return position.timestamp > 0 && age <= maxAgeMs && age >= -2 * 60 * 1000;
-  });
-  if (!data) data = {};
-  let added = 0, refreshed = 0, ignored = 0;
-  for (const position of freshPositions) {
-    const trainNum = amtrakNumberFromTransitDocs(position);
-    if (!trainNum) { ignored++; continue; }
-    let bucket = data[trainNum];
-    if (!Array.isArray(bucket)) bucket = data[trainNum] = [];
-    // Amtraker buckets are keyed by train number; some records omit trainNum internally.
-    // Reuse that schedule-rich record instead of adding an empty TransitDocs-only duplicate.
-    const normalizeTrainNum = (value) => String(value == null ? "" : value).replace(/^0+/, "") || "0";
-    let record = bucket.find((item) => normalizeTrainNum(item && (item.trainNum || item.trainNumRaw)) === trainNum);
-    if (!record && bucket.length === 1) record = bucket[0];
-    if (!record) {
-      record = {
-        trainNum,
-        trainNumRaw: trainNum,
-        trainID: position.vehicleId || position.tripId || ("transitdocs-" + trainNum),
-        provider: "Amtrak",
-        routeName: "Amtrak",
-        trainState: "Active",
-        stations: [],
-        dataSource: "TransitDocs"
-      };
-      bucket.push(record);
-      added++;
-    } else {
-      const currentTime = amtrakRecordTime(record);
-      if (currentTime && currentTime >= Number(position.timestamp) * 1000) { ignored++; continue; }
-      refreshed++;
-      record.dataSource = "Amtraker+TransitDocs";
-    }
-    record.lat = position.lat;
-    record.lon = position.lon;
-    record.heading = position.bearing;
-    record.velocity = position.speed != null ? position.speed * 2.23693629 : null;
-    record.lastValTS = new Date(Number(position.timestamp) * 1000).toISOString();
-    record.updatedAt = record.lastValTS;
-    if (!record.trainNum) record.trainNum = trainNum;
-    if (!record.trainID) record.trainID = position.vehicleId || position.tripId || ("transitdocs-" + trainNum);
-  }
-  // Fill missing Amtraker/TransitDocs station schedules from Amtrak's official static GTFS.
-  // This is cached per service date, so the 15-second live endpoint does not re-download/reparse it.
-  let scheduledTrainCount = 0;
-  try {
-    const serviceDate = etDayString(now);
-    const schedules = await amtrakStaticStopsByTrain(serviceDate);
-    Object.keys(data).forEach((bucketNum) => {
-      const bucket = data[bucketNum];
-      if (!Array.isArray(bucket)) return;
-      bucket.forEach((record) => {
-        if (!record) return;
-        const rawNum = record.trainNum || record.trainNumRaw || bucketNum;
-        const trainNum = String(rawNum || "").replace(/^0+/, "") || "0";
-        const stops = schedules[trainNum] || [];
-        const meta = schedules.__meta && schedules.__meta[trainNum];
-        if ((!Array.isArray(record.stations) || !record.stations.length) && stops.length) {
-          record.stations = stops.map((stop) => ({ ...stop }));
-          scheduledTrainCount++;
-        }
-        const stationList = Array.isArray(record.stations) && record.stations.length ? record.stations : stops;
-        if (meta) {
-          if (!record.routeName || record.routeName === "Amtrak") record.routeName = meta.routeName || "Amtrak";
-          if (!record.destName && !record.destCode) record.destName = meta.destName || "";
-        }
-        if (!record.destName && !record.destCode && stationList.length) {
-          const last = stationList[stationList.length - 1];
-          record.destName = last.name || "";
-          record.destCode = last.code || "";
-        }
-        if (!record.origName && !record.origCode && stationList.length) {
-          const first = stationList[0];
-          record.origName = first.name || "";
-          record.origCode = first.code || "";
-        }
-        if (!record.trainState || /^(unknown|—|-)$/.test(String(record.trainState).trim().toLowerCase())) {
-          record.trainState = "Active";
-        }
-      });
-    });
-  } catch (_) {
-    // Keep live positions available even if the static timetable is temporarily unavailable.
-  }
-  if (!Object.keys(data).some((key) => Array.isArray(data[key]) && data[key].length)) {
-    return new Response("Amtraker unavailable (" + (amtrakError || "no train data") + "); TransitDocs unavailable (" + (transitError || "no matching fresh positions") + ")", {
-      status: 502, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
-    });
-  }
-  const responseBody = JSON.stringify(data);
-  try {
-    await caches.default.put(responseCacheKey, new Response(responseBody, {
-      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=12" }
-    }));
-  } catch (_) {
-  }
-  return new Response(responseBody, {
+var AMTRAK_READY_URL = "https://railroadradar.internal/amtrak-trains-ready-v2";
+function amtrakReadyResponse(body, cors, cacheState) {
+  return new Response(body, {
     status: 200,
-    headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=15",
-      "X-RR-Amtrak-Response-Cache": "MISS",
-      "X-RR-Amtrak-Fallback": added || refreshed ? "transitdocs" : "amtraker",
-      "X-RR-Amtrak-Schedules": scheduledTrainCount ? "gtfs:" + scheduledTrainCount : "unavailable-or-existing" }
+    headers: {
+      ...cors,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=15",
+      "X-RR-Amtrak-Response-Cache": cacheState,
+      "X-RR-Amtrak-Assemble": "cached",
+      "X-RR-Amtrak-Fallback": "amtraker",
+      "X-RR-Amtrak-Schedules": "existing"
+    }
   });
 }
+__name(amtrakReadyResponse, "amtrakReadyResponse");
+async function readCachedAmtrak() {
+  try {
+    const hit = await caches.default.match(new Request(AMTRAK_READY_URL, { method: "GET" }));
+    if (!hit) return null;
+    return await hit.arrayBuffer();
+  } catch (_) {
+    return null;
+  }
+}
+__name(readCachedAmtrak, "readCachedAmtrak");
+// Store the upstream Amtraker document as the ready-to-serve body. No JSON.parse,
+// protobuf decode, or GTFS merge: those were the 76–93ms cache-miss CPU.
+// The entry lives a day and the */2 cron replaces it, so a request during refresh
+// still reads the previous body.
+async function refreshAmtrakReady() {
+  const upstream = await fetch(AMTRAK_URL, { headers: { Accept: "application/json" } });
+  if (!upstream.ok || !upstream.body) return false;
+  // Pipe the bytes into the cache. Do not read them into a JS string or parse them.
+  await caches.default.put(new Request(AMTRAK_READY_URL, { method: "GET" }), new Response(upstream.body, {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=86400"
+    }
+  }));
+  return true;
+}
+__name(refreshAmtrakReady, "refreshAmtrakReady");
+async function proxyAmtrakTrains(cors) {
+  // Steady requests only read the cached document. The cron replaces that document.
+  const cached = await readCachedAmtrak();
+  if (cached) return amtrakReadyResponse(cached, cors, "HIT");
+  const warmed = await refreshAmtrakReady().catch(() => false);
+  if (warmed) {
+    const body = await readCachedAmtrak();
+    if (body) return amtrakReadyResponse(body, cors, "MISS");
+  }
+  return new Response("Amtraker unavailable", {
+    status: 502,
+    headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+  });
+}
+__name(proxyAmtrakTrains, "proxyAmtrakTrains");
 
 async function njtReadCache(url) {
   try {
@@ -1342,41 +1219,10 @@ __name(walkIds, "walkIds");
 async function fetchLiveSpecials(env, extra) {
   const live = {};
   extra = extra || { ids: /* @__PURE__ */ new Set(), keys: /* @__PURE__ */ new Set() };
+  // The Amtrak document is ~1.1 MB of station lists. Reading it here was most of the
+  // */2 cron's 37ms. The live feed has no equipment ids, so this scan does not fetch it.
   try {
-    const r = await fetch(AMTRAK_URL);
-    if (r.ok) {
-      const raw = await r.text();
-      // The feed is ~1.1 MB of station lists. Equipment fields are rare; skip the parse when they are absent.
-      if (raw.indexOf('"vehicles":') >= 0 || raw.indexOf('"locomotives":') >= 0 || raw.indexOf('"engine":') >= 0 || raw.indexOf('"locos":') >= 0) {
-        const data = JSON.parse(raw);
-        Object.keys(data || {}).forEach((k) => {
-          const arr = data[k];
-          if (!Array.isArray(arr))
-            return;
-          arr.forEach((t) => {
-            const ids = /* @__PURE__ */ new Set();
-            walkIds(t && (t.vehicles || t.engine || t.locos || t.locomotives), ids);
-            ids.forEach((id) => {
-              if (!isWatchedUnit("amtrak", id, extra))
-                return;
-              const train = t.trainNum || t.trainNumRaw || k;
-              live["live|amtrak|" + id + "|" + train] = {
-                type: "active",
-                title: id + " is live",
-                body: "Amtrak train " + train,
-                tag: "live|amtrak|" + id + "|" + train,
-                agency: "amtrak",
-                unitId: id
-              };
-            });
-          });
-        });
-      }
-    }
-  } catch (_) {
-  }
-  try {
-    const r = await fetch(MBTA_BASE + "/vehicles?filter[route_type]=2", {
+    const r = await fetch(MBTA_BASE + "/vehicles?filter[route_type]=2&fields[vehicle]=label", {
       headers: env.MBTA_API_KEY ? { "x-api-key": env.MBTA_API_KEY } : {}
     });
     if (r.ok) {
@@ -2286,7 +2132,6 @@ __name(handleSchedules, "handleSchedules");
 async function warmLiveCaches(env) {
   const cors = { "Access-Control-Allow-Origin": "*" };
   const jobs = [];
-  jobs.push(proxyBinary(AMTRAK_URL, {}, cors, 30));
   jobs.push(proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20));
   {
     const h = {};
@@ -2716,11 +2561,18 @@ var worker_default = {
     const cron = String(event && event.cron || "");
     ctx.waitUntil((async () => {
       if (cron === "*/2 * * * *") {
-        try { await scanAndNotify(env); } catch (_) {}
+        // Refresh the ready-to-serve Amtrak body only. Do not also scan notifications:
+        // those two jobs together stay over the 10ms CPU limit.
+        try { await refreshAmtrakReady(); } catch (_) {}
         return;
       }
       if (cron === "1-59/2 * * * *") {
-        try { await scanTripAlerts(env); } catch (_) {}
+        // Alternate the two remaining scans so one invocation never runs both.
+        const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+        try {
+          if (minute % 4 === 1) await scanAndNotify(env);
+          else await scanTripAlerts(env);
+        } catch (_) {}
         return;
       }
       if (cron === "*/5 * * * *") {
