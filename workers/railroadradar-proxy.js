@@ -320,10 +320,15 @@ function amtrakGtfsLocalTimeToIso(ymd, rawTime, timezone) {
   }
 }
 async function amtrakStaticStopsByTrain(ymd) {
+  if (amtrakStopsMem.ymd === ymd && amtrakStopsMem.data) return amtrakStopsMem.data;
   const cacheKey = schedulesCacheUrl("amtrak-stops-v2", "amtrak", ymd);
   const cached = await cacheGetText(cacheKey);
   if (cached) {
-    try { return JSON.parse(cached); } catch (_) {}
+    try {
+      const parsed = JSON.parse(cached);
+      amtrakStopsMem = { ymd, data: parsed };
+      return parsed;
+    } catch (_) {}
   }
   const zip = await fetchGtfsZip("amtrak");
   const files = await unzipNamedFiles(zip, [
@@ -381,8 +386,157 @@ async function amtrakStaticStopsByTrain(ymd) {
   });
   grouped.__meta = metaByTrain;
   await cachePutText(cacheKey, JSON.stringify(grouped), GTFS_CACHE_TTL_SEC);
+  amtrakStopsMem = { ymd, data: grouped };
   return grouped;
 }
+// Eastern calendar day, created once per isolate. Building this per vehicle or per
+// map request is enough by itself to blow the free-plan 10ms CPU limit.
+var ET_DAY_PARTS = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
+});
+function etDayString(ms) {
+  const parts = ET_DAY_PARTS.formatToParts(new Date(ms));
+  let y = "", mo = "", d = "";
+  for (let i = 0; i < parts.length; i++) {
+    const t = parts[i].type;
+    if (t === "year") y = parts[i].value;
+    else if (t === "month") mo = parts[i].value;
+    else if (t === "day") d = parts[i].value;
+  }
+  return y + "-" + mo + "-" + d;
+}
+__name(etDayString, "etDayString");
+var amtrakStopsMem = { ymd: "", data: null };
+function jsonValueEnd(text, i) {
+  const c = text[i];
+  if (c === '"') {
+    let j = i + 1;
+    while (j < text.length) {
+      if (text[j] === "\\") { j += 2; continue; }
+      if (text[j] === '"') return j + 1;
+      j++;
+    }
+    return -1;
+  }
+  if (c === "{" || c === "[") return -1;
+  let j = i;
+  while (j < text.length && ",}] \n\r".indexOf(text[j]) === -1) j++;
+  return j;
+}
+__name(jsonValueEnd, "jsonValueEnd");
+function fieldValueSpan(text, key, from, to) {
+  const token = '"' + key + '":';
+  const i = text.indexOf(token, from);
+  if (i < 0 || i >= to) return null;
+  let v = i + token.length;
+  if (text[v] === " ") v++;
+  const end = jsonValueEnd(text, v);
+  if (end < 0 || end > to) return null;
+  return { start: v, end };
+}
+__name(fieldValueSpan, "fieldValueSpan");
+function normAmtrakNum(value) {
+  const s = String(value == null ? "" : value).replace(/^0+/, "");
+  return s || "0";
+}
+__name(normAmtrakNum, "normAmtrakNum");
+// The live Amtrak feed is about 1.1 MB and almost all of that is station lists.
+// JSON.parse + JSON.stringify of it, plus re-parsing the cached GTFS stop table,
+// exceeds the free-plan 10ms CPU budget on every map poll once the 12s response
+// cache expires. When every train already has stations and names, patch the few
+// live fields in the original text instead. Returns null to use the full merge.
+function tryAssembleAmtrak(text, positions, now) {
+  if (!text || text.charCodeAt(0) !== 123) return null;
+  if (text.indexOf('"stations":') < 0) return null;
+  if (text.indexOf('"stations":[]') >= 0 || text.indexOf('"stations":null') >= 0) return null;
+  if (text.indexOf('"routeName":"Amtrak"') >= 0 || text.indexOf('"routeName":""') >= 0) return null;
+  if (text.indexOf('"trainState":""') >= 0 || text.indexOf('"trainState":"Unknown"') >= 0) return null;
+  const maxAgeMs = 10 * 60 * 1000;
+  const fresh = [];
+  for (let i = 0; i < positions.length; i++) {
+    const position = positions[i];
+    const age = now - Number(position.timestamp || 0) * 1000;
+    if (position.timestamp > 0 && age <= maxAgeMs && age >= -2 * 60 * 1000) fresh.push(position);
+  }
+  if (!fresh.length) return { body: text, added: 0, refreshed: 0, ignored: positions.length };
+  const have = /* @__PURE__ */ new Set();
+  let scan = 0;
+  while (scan < text.length) {
+    const at = text.indexOf('"trainNum":', scan);
+    if (at < 0) break;
+    let p = at + 11;
+    if (text[p] === " ") p++;
+    let num = "";
+    if (text[p] === '"') {
+      const end = text.indexOf('"', p + 1);
+      if (end < 0) return null;
+      num = text.slice(p + 1, end);
+      scan = end + 1;
+    } else {
+      const end = jsonValueEnd(text, p);
+      if (end < 0) return null;
+      num = text.slice(p, end);
+      scan = end;
+    }
+    have.add(normAmtrakNum(num));
+  }
+  const edits = [];
+  let refreshed = 0, ignored = 0;
+  for (let n = 0; n < fresh.length; n++) {
+    const position = fresh[n];
+    const trainNum = amtrakNumberFromTransitDocs(position);
+    if (!trainNum) { ignored++; continue; }
+    if (!have.has(trainNum)) return null;
+    const key = text.indexOf('"trainNum":"' + trainNum + '"');
+    const keyAlt = key < 0 ? text.indexOf('"trainNum":' + trainNum + ",") : -1;
+    const keyPos = key >= 0 ? key : keyAlt;
+    if (keyPos < 0) return null;
+    const objStart = text.lastIndexOf("{", keyPos);
+    if (objStart < 0 || keyPos - objStart > 800) return null;
+    const nextKey = text.indexOf('"trainNum":', keyPos + 11);
+    const objEnd = nextKey < 0 ? text.length : Math.max(objStart + 1, text.lastIndexOf("{", nextKey));
+    const stationsAt = text.indexOf('"stations":', keyPos);
+    if (stationsAt < 0 || stationsAt >= objEnd) return null;
+    const tsSpan = fieldValueSpan(text, "lastValTS", stationsAt, objEnd);
+    let currentTime = 0;
+    if (tsSpan) {
+      let raw = text.slice(tsSpan.start, tsSpan.end);
+      if (raw.charCodeAt(0) === 34) raw = raw.slice(1, -1);
+      currentTime = amtrakRecordTime({ lastValTS: raw });
+    }
+    if (currentTime && currentTime >= Number(position.timestamp) * 1000) { ignored++; continue; }
+    const iso = new Date(Number(position.timestamp) * 1000).toISOString();
+    const mph = position.speed != null ? position.speed * 2.23693629 : null;
+    const patches = [
+      ["dataSource", objStart, stationsAt, JSON.stringify("Amtraker+TransitDocs")],
+      ["lat", objStart, stationsAt, JSON.stringify(position.lat)],
+      ["lon", objStart, stationsAt, JSON.stringify(position.lon)],
+      ["heading", stationsAt, objEnd, JSON.stringify(position.bearing)],
+      ["velocity", stationsAt, objEnd, JSON.stringify(mph)],
+      ["updatedAt", stationsAt, objEnd, JSON.stringify(iso)],
+      ["lastValTS", stationsAt, objEnd, JSON.stringify(iso)]
+    ];
+    for (let p = 0; p < patches.length; p++) {
+      const span = fieldValueSpan(text, patches[p][0], patches[p][1], patches[p][2]);
+      if (!span) return null;
+      edits.push({ start: span.start, end: span.end, insert: patches[p][3] });
+    }
+    refreshed++;
+  }
+  if (!edits.length) return { body: text, added: 0, refreshed: 0, ignored };
+  edits.sort((a, b) => a.start - b.start);
+  const parts = [];
+  let cursor = 0;
+  for (let e = 0; e < edits.length; e++) {
+    if (edits[e].start < cursor) return null;
+    parts.push(text.slice(cursor, edits[e].start));
+    parts.push(edits[e].insert);
+    cursor = edits[e].end;
+  }
+  parts.push(text.slice(cursor));
+  return { body: parts.join(""), added: 0, refreshed, ignored };
+}
+__name(tryAssembleAmtrak, "tryAssembleAmtrak");
 async function proxyAmtrakTrains(cors) {
   // Cache the fully assembled response as well as the upstream feeds. Without this,
   // every map poll re-decodes TransitDocs protobuf and re-merges all train records,
@@ -407,15 +561,11 @@ async function proxyAmtrakTrains(cors) {
     proxyBinary(AMTRAK_URL, {}, cors, 30),
     proxyBinary(AMTRAK_ALERTS_URL, {}, cors, 20)
   ]);
-  let data = null, amtrakError = "";
+  let amtrakText = "";
+  let amtrakError = "";
   if (amtrakResponse.ok) {
-    try {
-      data = await amtrakResponse.json();
-      if (!data || typeof data !== "object" || !Object.keys(data).some((key) => Array.isArray(data[key]))) data = null;
-    } catch (error) {
-      amtrakError = String(error && error.message || error);
-      data = null;
-    }
+    try { amtrakText = await amtrakResponse.text(); }
+    catch (error) { amtrakError = String(error && error.message || error); }
   } else {
     amtrakError = "Amtraker HTTP " + amtrakResponse.status;
   }
@@ -431,6 +581,36 @@ async function proxyAmtrakTrains(cors) {
     transitError = "TransitDocs HTTP " + transitResponse.status;
   }
   const now = Date.now();
+  const fast = amtrakText ? tryAssembleAmtrak(amtrakText, positions, now) : null;
+  if (fast && fast.body) {
+    try {
+      await caches.default.put(responseCacheKey, new Response(fast.body, {
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=12" }
+      }));
+    } catch (_) {}
+    return new Response(fast.body, {
+      status: 200,
+      headers: {
+        ...cors,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=15",
+        "X-RR-Amtrak-Response-Cache": "MISS",
+        "X-RR-Amtrak-Assemble": "text",
+        "X-RR-Amtrak-Fallback": fast.refreshed ? "transitdocs" : "amtraker",
+        "X-RR-Amtrak-Schedules": "existing"
+      }
+    });
+  }
+  let data = null;
+  if (amtrakText) {
+    try {
+      data = JSON.parse(amtrakText);
+      if (!data || typeof data !== "object" || !Object.keys(data).some((key) => Array.isArray(data[key]))) data = null;
+    } catch (error) {
+      amtrakError = amtrakError || String(error && error.message || error);
+      data = null;
+    }
+  }
   const maxAgeMs = 10 * 60 * 1000;
   const freshPositions = positions.filter((position) => {
     const age = now - Number(position.timestamp || 0) * 1000;
@@ -480,12 +660,7 @@ async function proxyAmtrakTrains(cors) {
   // This is cached per service date, so the 15-second live endpoint does not re-download/reparse it.
   let scheduledTrainCount = 0;
   try {
-    const easternParts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
-    }).formatToParts(new Date(now));
-    const eastern = {};
-    easternParts.forEach((part) => { if (part.type !== "literal") eastern[part.type] = part.value; });
-    const serviceDate = eastern.year + "-" + eastern.month + "-" + eastern.day;
+    const serviceDate = etDayString(now);
     const schedules = await amtrakStaticStopsByTrain(serviceDate);
     Object.keys(data).forEach((bucketNum) => {
       const bucket = data[bucketNum];
@@ -811,16 +986,28 @@ async function importVapidKey(env) {
   return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
 }
 __name(importVapidKey, "importVapidKey");
+var vapidKeyCache = { pub: "", key: null };
+var vapidJwtCache = /* @__PURE__ */ new Map();
 async function vapidJwt(env, audience) {
-  const key = await importVapidKey(env);
+  const now = Math.floor(Date.now() / 1e3);
+  const hit = vapidJwtCache.get(audience);
+  if (hit && hit.exp > now + 120) return hit.token;
+  const pub = env.VAPID_PUBLIC_KEY || "";
+  if (!vapidKeyCache.key || vapidKeyCache.pub !== pub) {
+    vapidKeyCache = { pub, key: await importVapidKey(env) };
+    vapidJwtCache.clear();
+  }
+  const exp = now + 12 * 3600;
   const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
   const payload = bytesToB64url(new TextEncoder().encode(JSON.stringify({
     aud: audience,
-    exp: Math.floor(Date.now() / 1e3) + 12 * 3600,
+    exp,
     sub: env.VAPID_SUBJECT || "mailto:turokerr@gmail.com"
   })));
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(header + "." + payload)));
-  return header + "." + payload + "." + bytesToB64url(sig);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, vapidKeyCache.key, new TextEncoder().encode(header + "." + payload)));
+  const token = header + "." + payload + "." + bytesToB64url(sig);
+  vapidJwtCache.set(audience, { token, exp });
+  return token;
 }
 __name(vapidJwt, "vapidJwt");
 async function encryptWebPush(subscription, payload) {
@@ -1158,29 +1345,33 @@ async function fetchLiveSpecials(env, extra) {
   try {
     const r = await fetch(AMTRAK_URL);
     if (r.ok) {
-      const data = await r.json();
-      Object.keys(data || {}).forEach((k) => {
-        const arr = data[k];
-        if (!Array.isArray(arr))
-          return;
-        arr.forEach((t) => {
-          const ids = /* @__PURE__ */ new Set();
-          walkIds(t && (t.vehicles || t.engine || t.locos || t.locomotives), ids);
-          ids.forEach((id) => {
-            if (!isWatchedUnit("amtrak", id, extra))
-              return;
-            const train = t.trainNum || t.trainNumRaw || k;
-            live["live|amtrak|" + id + "|" + train] = {
-              type: "active",
-              title: id + " is live",
-              body: "Amtrak train " + train,
-              tag: "live|amtrak|" + id + "|" + train,
-              agency: "amtrak",
-              unitId: id
-            };
+      const raw = await r.text();
+      // The feed is ~1.1 MB of station lists. Equipment fields are rare; skip the parse when they are absent.
+      if (raw.indexOf('"vehicles":') >= 0 || raw.indexOf('"locomotives":') >= 0 || raw.indexOf('"engine":') >= 0 || raw.indexOf('"locos":') >= 0) {
+        const data = JSON.parse(raw);
+        Object.keys(data || {}).forEach((k) => {
+          const arr = data[k];
+          if (!Array.isArray(arr))
+            return;
+          arr.forEach((t) => {
+            const ids = /* @__PURE__ */ new Set();
+            walkIds(t && (t.vehicles || t.engine || t.locos || t.locomotives), ids);
+            ids.forEach((id) => {
+              if (!isWatchedUnit("amtrak", id, extra))
+                return;
+              const train = t.trainNum || t.trainNumRaw || k;
+              live["live|amtrak|" + id + "|" + train] = {
+                type: "active",
+                title: id + " is live",
+                body: "Amtrak train " + train,
+                tag: "live|amtrak|" + id + "|" + train,
+                agency: "amtrak",
+                unitId: id
+              };
+            });
           });
         });
-      });
+      }
     }
   } catch (_) {
   }
@@ -2152,27 +2343,19 @@ async function collectRosterHistory(env) {
   const included = {};
   (feed.included || []).forEach(x => { included[x.type + ":" + x.id] = x; });
   const now = Math.floor(Date.now() / 1000);
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
-  const today = p.year + "-" + p.month + "-" + p.day;
+  const today = etDayString(Date.now());
   const days = [];
   for (let i = 0; i < ROSTER_HISTORY_DAYS; i++) {
     const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - i);
     days.push(d.toISOString().slice(0, 10));
   }
-  // Free-plan KV allows 1,000 writes/day and this runs every 2 minutes (720x/day), so the working copy
-  // lives in the Cache API (free) and KV is only written every ROSTER_KV_WRITE_EVERY_S (~96 writes/day).
-  let data = {};
-  try { data = JSON.parse(await env.PUSH_SUBS.get("public-roster:v1") || "{}") || {}; } catch (_) {}
-  try {
-    const hit = await caches.default.match(ROSTER_CACHE_URL);
-    if (hit) {
-      const cached = await hit.json();
-      if (cached && cached.vehicles && Number(cached.generatedAt || 0) >= Number(data.generatedAt || 0)) data = cached;
-    }
-  } catch (_) {}
-  const lastSavedAt = Number(data.savedAt || data.generatedAt || 0);
-  const vehicles = data.vehicles || {};
+  const daySet = new Set(days);
+  // Free-plan KV allows 1,000 writes/day. The working copy stays in memory and the Cache API.
+  // KV is still written only every ROSTER_KV_WRITE_EVERY_S. The full JSON is rebuilt only when a
+  // trip is added or removed, or when that KV save is due — not on a lastSeen bump.
+  const state = await loadRosterWork(env);
+  const vehicles = state.vehicles;
+  let structural = false;
   (feed.data || []).forEach(v => {
     const id = String(v.id || "").trim();
     if (!id) return;
@@ -2191,32 +2374,56 @@ async function collectRosterHistory(env) {
     vehicle.lastSeen = Math.max(vehicle.lastSeen || 0, seen);
     // Attribute the sighting to the vehicle feed's actual update date, not the
     // collector's current date. Delayed/stale feed records must not be filed as today.
-    const seenDate = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"
-    }).format(new Date(seen * 1000));
-    if (days.indexOf(seenDate) < 0) return;
+    const seenDate = etDayString(seen * 1000);
+    if (!daySet.has(seenDate)) return;
     const list = vehicle.days[seenDate] || (vehicle.days[seenDate] = []);
     const old = list.find(x => tripId ? x.tripId === tripId : (!x.tripId && x.train === train));
     if (old) {
       old.lastSeen = Math.max(old.lastSeen || 0, seen);
-      if (!old.route && routeId) old.route = routeId;
-      if (!old.headsign && ta.headsign) old.headsign = ta.headsign;
+      if (!old.route && routeId) { old.route = routeId; structural = true; }
+      if (!old.headsign && ta.headsign) { old.headsign = ta.headsign; structural = true; }
     } else {
       list.push({ tripId: tripId || "", train, route: routeId || "", headsign: ta.headsign || "", firstSeen: seen, lastSeen: seen });
+      structural = true;
     }
+    if (!vehicles[id]) structural = true;
     vehicles[id] = vehicle;
   });
   Object.keys(vehicles).forEach(id => {
-    Object.keys(vehicles[id].days || {}).forEach(day => { if (days.indexOf(day) < 0) delete vehicles[id].days[day]; });
-    if (!Object.keys(vehicles[id].days || {}).length) delete vehicles[id];
+    Object.keys(vehicles[id].days || {}).forEach(day => {
+      if (!daySet.has(day)) { delete vehicles[id].days[day]; structural = true; }
+    });
+    if (!Object.keys(vehicles[id].days || {}).length) { delete vehicles[id]; structural = true; }
   });
-  const due = !(now - lastSavedAt < ROSTER_KV_WRITE_EVERY_S);
-  const savedAt = due ? now : lastSavedAt;
-  const body = JSON.stringify({ generatedAt: now, savedAt, days, vehicles });
+  state.generatedAt = now;
+  const due = !(now - state.savedAt < ROSTER_KV_WRITE_EVERY_S);
+  if (due) state.savedAt = now;
+  if (!structural && !due) return;
+  const body = JSON.stringify({ generatedAt: state.generatedAt, savedAt: state.savedAt, days, vehicles });
   try {
     await caches.default.put(ROSTER_CACHE_URL, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" } }));
   } catch (_) {}
   if (due) await env.PUSH_SUBS.put("public-roster:v1", body, { expirationTtl: ROSTER_HISTORY_DAYS * 86400 });
+}
+var rosterWork = null;
+async function loadRosterWork(env) {
+  if (rosterWork) return rosterWork;
+  let text = "";
+  try {
+    const hit = await caches.default.match(ROSTER_CACHE_URL);
+    if (hit) text = await hit.text();
+  } catch (_) {}
+  if (!text) {
+    try { text = await env.PUSH_SUBS.get("public-roster:v1") || ""; } catch (_) {}
+  }
+  let data = {};
+  if (text) { try { data = JSON.parse(text) || {}; } catch (_) { data = {}; } }
+  rosterWork = {
+    generatedAt: Number(data.generatedAt || 0),
+    savedAt: Number(data.savedAt || data.generatedAt || 0),
+    vehicles: data.vehicles && typeof data.vehicles === "object" ? data.vehicles : {}
+  };
+  return rosterWork;
 }
 // OSM railway ways for the Fitchburg pilot. Successes stay in the Cache API for a day.
 // Empty and failed Overpass replies are cached for 10 minutes so one bad cell cannot
@@ -2535,7 +2742,8 @@ var worker_default = {
   }
 };
 export {
-  worker_default as default
+  worker_default as default,
+  tryAssembleAmtrak
 };
 //# sourceMappingURL=worker.js.map
 const PROJECT_ID = 'railroadradar-accounts';

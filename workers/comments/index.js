@@ -29,10 +29,15 @@ const FIXED_ORIGINS = new Set(['https://railroadradar.com', 'https://www.railroa
 
 let jwksCache = { keys: null, exp: 0 };
 let accessCache = { token: '', exp: 0, email: '' };
+let verifyKeyCache = new Map();
+let signKeyCache = { email: '', key: null };
+const TOKEN_CACHE_URL = 'https://railroadradar.internal/comments-google-token';
 
 export function resetCommentCaches() {
   jwksCache = { keys: null, exp: 0 };
   accessCache = { token: '', exp: 0, email: '' };
+  verifyKeyCache = new Map();
+  signKeyCache = { email: '', key: null };
 }
 
 export class CommentError extends Error {
@@ -151,13 +156,17 @@ export async function verifyFirebaseIdToken(token, env, fetcher, now) {
   const keys = await googleKeys(fetcher, now);
   const jwk = keys[header.kid];
   if (!jwk) throw new CommentError(401, 'Sign in to comment.');
-  const key = await crypto.subtle.importKey(
-    'jwk',
-    { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256' },
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['verify']
-  );
+  let key = verifyKeyCache.get(header.kid);
+  if (!key) {
+    key = await crypto.subtle.importKey(
+      'jwk',
+      { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256' },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    verifyKeyCache.set(header.kid, key);
+  }
   const valid = await crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5',
     key,
@@ -181,10 +190,38 @@ export function serviceAccountCredentials(env) {
   try { return JSON.parse(atob(b64)); } catch (_) { return null; }
 }
 
+async function cachedGoogleToken(email, now) {
+  if (typeof caches === 'undefined' || !caches.default) return '';
+  try {
+    const hit = await caches.default.match(TOKEN_CACHE_URL);
+    if (!hit) return '';
+    const data = await hit.json();
+    if (!data || data.email !== email || !(data.exp > now + 15000) || !data.token) return null;
+    return { token: data.token, exp: data.exp };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function rememberGoogleToken(email, token, exp) {
+  if (typeof caches === 'undefined' || !caches.default) return;
+  const maxAge = Math.max(30, Math.floor((exp - Date.now()) / 1000) - 30);
+  try {
+    await caches.default.put(TOKEN_CACHE_URL, new Response(JSON.stringify({ email, token, exp }), {
+      headers: { 'Cache-Control': 'private, max-age=' + maxAge, 'Content-Type': 'application/json' }
+    }));
+  } catch (_) {}
+}
+
 async function serviceAccountToken(env, fetcher, now) {
   const sa = serviceAccountCredentials(env);
   if (!sa || !sa.client_email || !sa.private_key) throw new CommentError(503, UNAVAILABLE);
   if (accessCache.token && accessCache.email === sa.client_email && accessCache.exp > now + 15000) return accessCache.token;
+  const cached = await cachedGoogleToken(sa.client_email, now);
+  if (cached) {
+    accessCache = { token: cached.token, email: sa.client_email, exp: cached.exp };
+    return cached.token;
+  }
   const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
   const claim = {
     iss: sa.client_email,
@@ -194,13 +231,19 @@ async function serviceAccountToken(env, fetcher, now) {
     exp: Math.floor(now / 1000) + 3600
   };
   const payload = bytesToB64url(new TextEncoder().encode(JSON.stringify(claim)));
-  const key = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToPkcs8(sa.private_key),
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
+  if (!signKeyCache.key || signKeyCache.email !== sa.client_email) {
+    signKeyCache = {
+      email: sa.client_email,
+      key: await crypto.subtle.importKey(
+        'pkcs8',
+        pemToPkcs8(sa.private_key),
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+        false,
+        ['sign']
+      )
+    };
+  }
+  const key = signKeyCache.key;
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(header + '.' + payload));
   const assertion = header + '.' + payload + '.' + bytesToB64url(sig);
   const res = await fetcher(OAUTH_URL, {
@@ -213,6 +256,7 @@ async function serviceAccountToken(env, fetcher, now) {
   if (!body.access_token) throw new CommentError(503, UNAVAILABLE);
   const ttl = Number(body.expires_in || 3600);
   accessCache = { token: body.access_token, email: sa.client_email, exp: now + Math.max(30, ttl - 60) * 1000 };
+  await rememberGoogleToken(sa.client_email, accessCache.token, accessCache.exp);
   return body.access_token;
 }
 
