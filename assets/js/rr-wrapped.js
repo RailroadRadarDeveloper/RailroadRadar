@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  var DISPLAY = '"RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
+  var DISPLAY = '"Zing", "Google Sans", Roboto, Arial, sans-serif';
   var STAGE = '#07093e';
   /* Approximate statute miles. A line is shown only when the logged total reaches it, and multiples round down. */
   var MILE_HOPS = [
