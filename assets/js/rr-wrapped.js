@@ -321,12 +321,19 @@
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
     if (!stats || !(stats.trips > 0)) {
-      return {
-        cards: [{
-          id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '',
-          lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.']
-        }]
-      };
+      var emptyCards = [{ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '', lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.'] }];
+      if (stats && stats.nextTrip) {
+        var upcoming = stats.nextTrip;
+        var upcomingSegs = Array.isArray(upcoming.segments) && upcoming.segments.length ? upcoming.segments : [upcoming];
+        var upcomingFirst = upcomingSegs[0] || {};
+        var upcomingLast = upcomingSegs[upcomingSegs.length - 1] || {};
+        var upcomingFrom = showPlace(upcomingFirst.originName || upcoming.originName);
+        var upcomingTo = showPlace(upcomingLast.destName || upcoming.destName);
+        var upcomingDate = new Date(upcomingFirst.departTime || upcomingFirst.startTime || upcoming.startTime || upcoming.departTime);
+        var upcomingDateLabel = isNaN(upcomingDate.getTime()) ? '' : upcomingDate.toLocaleDateString();
+        emptyCards.push({ id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
+      }
+      return { cards: emptyCards, summary: stats };
     }
     var cards = [];
     function add(card) { if (card && card.title) cards.push(card); }
