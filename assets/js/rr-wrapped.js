@@ -318,6 +318,39 @@
   }
 
 
+  // Returns { ms, dateOnly } for the trip's departure. A date-only value
+  // ("YYYY-MM-DD") is read as a local calendar day, not UTC midnight, so a trip
+  // dated today is not treated as already past.
+  function tripTimeInfo(t) {
+    if (!t) return { ms: 0, dateOnly: false };
+    var first = Array.isArray(t.segments) && t.segments.length ? t.segments[0] : {};
+    var candidates = [first.departTime, first.startTime, first.startTimeMs, t.startTime, t.startTimeMs, t.departTime, first.date, t.date];
+    for (var i = 0; i < candidates.length; i++) {
+      var v = candidates[i];
+      if (v == null || v === '') continue;
+      try {
+        if (typeof v.toDate === 'function') {
+          var d = v.toDate();
+          if (d && !isNaN(d.getTime())) return { ms: d.getTime(), dateOnly: false };
+          continue;
+        }
+        if (typeof v === 'object' && v.seconds != null) {
+          var td = Number(v.seconds) * 1000 + Math.floor(Number(v.nanoseconds || 0) / 1e6);
+          if (td) return { ms: td, dateOnly: false };
+          continue;
+        }
+        var dm = typeof v === 'string' ? v.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+        if (dm) {
+          var local = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 12, 0, 0, 0);
+          if (!isNaN(local.getTime())) return { ms: local.getTime(), dateOnly: true };
+          continue;
+        }
+        var n = new Date(v).getTime();
+        if (n) return { ms: n, dateOnly: false };
+      } catch (_) {}
+    }
+    return { ms: 0, dateOnly: false };
+  }
   function tripTimeMs(t) {
     if (!t) return 0;
     var first = Array.isArray(t.segments) && t.segments.length ? t.segments[0] : {};
@@ -342,14 +375,26 @@
     }
     return 0;
   }
+  function tripIsUpcoming(t, now) {
+    if (!t || t.cancelled) return false;
+    var info = tripTimeInfo(t);
+    if (!info.ms) return false;
+    if (info.dateOnly) {
+      var day = new Date(info.ms); day.setHours(0, 0, 0, 0);
+      var today = new Date(now); today.setHours(0, 0, 0, 0);
+      return day.getTime() >= today.getTime();
+    }
+    return info.ms > now;
+  }
   function nextScheduledTrip(trips, stats) {
-    if (stats && stats.nextTrip) return stats.nextTrip;
     var now = Date.now();
-    var upcoming = (Array.isArray(trips) ? trips : []).filter(function (t) {
-      var start = tripTimeMs(t);
-      return start && start > now && !t.cancelled;
-    }).sort(function (a, b) { return tripTimeMs(a) - tripTimeMs(b); });
-    return upcoming.length ? upcoming[0] : null;
+    var list = Array.isArray(trips) ? trips : [];
+    var upcoming = list.filter(function (t) { return tripIsUpcoming(t, now); })
+      .sort(function (a, b) { return tripTimeMs(a) - tripTimeMs(b); });
+    if (upcoming.length) return upcoming[0];
+    // Fall back to the stats result only if it is still upcoming and wasn't loaded in trips.
+    if (stats && stats.nextTrip && (tripIsUpcoming(stats.nextTrip, now) || (!tripTimeMs(stats.nextTrip) && !stats.nextTrip.cancelled))) return stats.nextTrip;
+    return null;
   }
   function riddenTrips(trips) {
     var now = Date.now();
@@ -448,6 +493,43 @@
     return { name: 'Rail Regular', reason: 'You logged ' + n + (n === 1 ? ' trip' : ' trips') + ' across your railroads.' };
   }
 
+  // Looking Ahead always appears (right after Miles Traveled). With no upcoming
+  // trip it shows a friendly empty state instead of being left out.
+  function lookingAheadCard(next, detailed) {
+    if (!next) {
+      return {
+        id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead',
+        big: 'No Upcoming Trips Yet',
+        lines: ["Log your next ride in MyTrips and it'll show up here."]
+      };
+    }
+    var segs = Array.isArray(next.segments) && next.segments.length ? next.segments : [next];
+    var first = segs[0] || {};
+    var last = segs[segs.length - 1] || {};
+    var from = showPlace(first.originName || next.originName);
+    var to = showPlace(last.destName || next.destName);
+    var ms = tripTimeInfo(next).ms || tripTimeMs(next);
+    var date = ms ? new Date(ms) : new Date(NaN);
+    if (!detailed) {
+      return {
+        id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead',
+        big: from && to ? from + ' to ' + to : 'Your scheduled trip',
+        lines: ['Your next scheduled trip' + (!isNaN(date.getTime()) ? ' · ' + date.toLocaleDateString() : '') + '.']
+      };
+    }
+    var route = from && to ? (from + ' to ' + to) : (publicName(next.lineName || next.routeName) || 'Your scheduled trip');
+    var dateLabel = !isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
+    var train = next.trainNumber || next.trainNo || next.number || first.trainNumber || '';
+    var details = [];
+    if (dateLabel) details.push(dateLabel);
+    if (train) details.push('Train ' + String(train));
+    return {
+      id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead',
+      big: route,
+      lines: ['Your next scheduled trip' + (details.length ? ' · ' + details.join(' · ') : '') + '.']
+    };
+  }
+
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
@@ -469,19 +551,8 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      var upcomingTrip = nextScheduledTrip(trips, stats);
-      if (upcomingTrip) {
-        var upcoming = upcomingTrip;
-        var upcomingSegs = Array.isArray(upcoming.segments) && upcoming.segments.length ? upcoming.segments : [upcoming];
-        var upcomingFirst = upcomingSegs[0] || {};
-        var upcomingLast = upcomingSegs[upcomingSegs.length - 1] || {};
-        var upcomingFrom = showPlace(upcomingFirst.originName || upcoming.originName);
-        var upcomingTo = showPlace(upcomingLast.destName || upcoming.destName);
-        var upcomingMs = tripTimeMs(upcoming);
-        var upcomingDate = upcomingMs ? new Date(upcomingMs) : new Date(NaN);
-        var upcomingDateLabel = isNaN(upcomingDate.getTime()) ? '' : upcomingDate.toLocaleDateString();
-        cards.splice(2, 0, { id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
-      }
+      var milesAt = cards.map(function (c) { return c.id; }).indexOf('miles');
+      cards.splice(milesAt >= 0 ? milesAt + 1 : cards.length, 0, lookingAheadCard(nextScheduledTrip(trips, stats), false));
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -498,27 +569,7 @@
         lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
       });
     }
-    var next = nextScheduledTrip(trips, stats);
-    if (next) {
-      var nextSegs = Array.isArray(next.segments) && next.segments.length ? next.segments : [next];
-      var first = nextSegs[0] || {};
-      var last = nextSegs[nextSegs.length - 1] || {};
-      var from = showPlace(first.originName || next.originName);
-      var to = showPlace(last.destName || next.destName);
-      var route = from && to ? (from + ' to ' + to) : (publicName(next.lineName || next.routeName) || 'Your scheduled trip');
-      var nextMs = tripTimeMs(next);
-      var date = nextMs ? new Date(nextMs) : new Date(NaN);
-      var dateLabel = !isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
-      var train = next.trainNumber || next.trainNo || next.number || first.trainNumber || '';
-      var details = [];
-      if (dateLabel) details.push(dateLabel);
-      if (train) details.push('Train ' + String(train));
-      add({
-        id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead',
-        big: route,
-        lines: ['Your next scheduled trip' + (details.length ? ' · ' + details.join(' · ') : '') + '.']
-      });
-    }
+    add(lookingAheadCard(nextScheduledTrip(trips, stats), true));
     var topRail = topCount(stats.railCounts);
     var railLabel = topRail.key ? (publicName(railOf(topRail.key)) || publicName(topRail.key)) : '';
     if (railLabel && topRail.count > 0) {
