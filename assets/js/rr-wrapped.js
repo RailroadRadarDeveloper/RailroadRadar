@@ -493,9 +493,15 @@
 
   function adminNow() {
     try {
-      if (root.rrWrappedIsAdmin) return !!root.rrWrappedIsAdmin();
-      // site-nav.js marks the shared admin badge only after Firebase admin
-      // permissions have been resolved. Use that same verified page state.
+      // site-nav.js exposes the admin dashboard control only after the
+      // authenticated user's admin permissions have been resolved.
+      var adminButton = document.getElementById('btn-admin-header');
+      if (adminButton && adminButton.classList.contains('is-visible')) return true;
+
+      // Other pages may provide a shared admin predicate. A false/early
+      // result must not override the verified admin state already on the page.
+      if (root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()) return true;
+
       var badge = document.getElementById('header-admin-badge');
       if (badge && badge.classList.contains('is-visible')) return true;
       var globalBadge = document.querySelector('.rr-global-verified-badge.is-visible');
