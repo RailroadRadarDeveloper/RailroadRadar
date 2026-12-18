@@ -288,6 +288,35 @@
     };
   }
 
+  // A percentile is shown only from a stored bucket count (window.rrTrackedRanks).
+  // Nothing here reads another rider's trips, and nothing is fetched until that aggregate exists.
+  function rankNote(key, value, phrase) {
+    var pack = root.rrTrackedRanks;
+    if (!pack || typeof pack !== 'object' || Array.isArray(pack)) return '';
+    var bucket = pack[key];
+    if (!bucket || !Array.isArray(bucket.edges) || !Array.isArray(bucket.counts)) return '';
+    if (bucket.counts.length !== bucket.edges.length + 1) return '';
+    if (!(Number(value) > 0)) return '';
+    var known = 0, above = 0, mine = 0, placed = false;
+    for (var i = 0; i < bucket.counts.length; i++) {
+      var n = Number(bucket.counts[i]);
+      if (!(n >= 0) || !isFinite(n)) return '';
+      known += n;
+      var lo = i === 0 ? -Infinity : Number(bucket.edges[i - 1]);
+      var hi = i === bucket.counts.length - 1 ? Infinity : Number(bucket.edges[i]);
+      if (i > 0 && !isFinite(lo)) return '';
+      if (i < bucket.counts.length - 1 && !isFinite(hi)) return '';
+      if (hi <= value) continue;
+      if (lo > value) above += n;
+      else { mine = n; placed = true; }
+    }
+    if (!placed || known < 20) return '';
+    var share = (above + mine) / known;
+    if (!(share > 0) || share > 0.10) return '';
+    var pct = Math.max(1, Math.ceil(share * 100));
+    return 'Top ' + pct + '% of riders for ' + phrase + '.';
+  }
+
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
@@ -305,13 +334,13 @@
     add({
       id: 'cover', tone: 'cover', kicker: KICKER, title: 'Trips Tracked',
       big: String(n), countUp: n,
-      lines: [n === 1 ? 'You rode 1 train.' : ('You rode ' + n + ' trains.')]
+      lines: [n === 1 ? 'You rode 1 train.' : ('You rode ' + n + ' trains.'), rankNote('trips', n, 'trips')]
     });
     if (stats.miles > 0) {
       add({
         id: 'miles', tone: 'miles', kicker: KICKER, title: 'Miles Traveled',
         big: formatNum(stats.miles), countUp: Math.round(stats.miles),
-        lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.']
+        lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
       });
     }
     var topRail = topCount(stats.railCounts);
@@ -676,23 +705,21 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
-    var platePad = w * 0.018;
-    var lockW = contentW * (square ? 0.7 : 0.78);
-    var lockInner = lockW - platePad * 2;
-    var lockH = lockup ? lockInner * (lockup.naturalHeight / lockup.naturalWidth) : 0;
-    var lockBlock = lockup ? (lockH + platePad * 2) : 0;
-    var markW = contentW * (square ? 0.4 : 0.46);
-    var markInner = markW - platePad * 2;
-    var markH = mark ? markInner * (mark.naturalHeight / mark.naturalWidth) : 0;
-    var markBlock = mark ? (markH + platePad * 2) : 0;
+    var lockW = contentW * (square ? 0.62 : 0.7);
+    var lockH = lockup ? lockW * (lockup.naturalHeight / lockup.naturalWidth) : 0;
+    var lockBlock = lockH;
+    var markW = contentW * (square ? 0.32 : 0.36);
+    var markH = mark ? markW * (mark.naturalHeight / mark.naturalWidth) : 0;
+    var markBlock = markH;
     var top = h * (square ? 0.09 : 0.085);
     var bottom = h - h * (square ? 0.045 : 0.04);
     var numeric = card.countUp != null && isFinite(Number(card.countUp));
     var kind = bigKind(card.big, numeric);
+    var mapScale = card.map ? 0.78 : 1;
     var base = {
       kicker: w * (square ? 0.03 : 0.034),
-      title: w * (square ? 0.062 : 0.078),
-      big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)),
+      title: w * (square ? 0.062 : 0.078) * mapScale,
+      big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)) * mapScale,
       line: w * (square ? 0.036 : 0.044)
     };
     var measured = null;
@@ -705,8 +732,8 @@
     }
     var y = top;
     if (lockup) {
-      drawPlate(ctx, lockup, pad, y, lockW, platePad);
-      y += lockBlock + h * 0.02;
+      drawLogo(ctx, lockup, pad, y, lockW);
+      y += lockBlock + h * (card.map ? 0.035 : 0.025);
     }
     var roomTop = y;
     var mapH = card.map ? h * (square ? 0.28 : 0.22) : 0;
@@ -714,7 +741,7 @@
     var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) / 2);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
     if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
-    if (mark) drawPlate(ctx, mark, w - pad - markW, bottom - markBlock, markW, platePad);
+    if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
     if (card.ticket) {
       ctx.fillStyle = STAGE;
       var nr = w * 0.034;
@@ -872,22 +899,9 @@
       y += measured.gap * 0.2;
     });
   }
-  function drawPlate(ctx, img, x, y, plateW, pad) {
-    var innerW = plateW - pad * 2;
-    var innerH = innerW * (img.naturalHeight / img.naturalWidth);
-    var plateH = innerH + pad * 2;
-    ctx.save();
-    ctx.fillStyle = '#07093e';
-    ctx.shadowColor = 'rgba(0,0,0,.25)';
-    ctx.shadowBlur = pad;
-    roundRect(ctx, x, y, plateW, plateH, plateH * 0.22);
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-    ctx.lineWidth = Math.max(3, plateW * 0.012);
-    ctx.strokeStyle = '#0ac700';
-    ctx.stroke();
-    ctx.drawImage(img, x + pad, y + pad, innerW, innerH);
-    ctx.restore();
+  function drawLogo(ctx, img, x, y, w) {
+    var h = w * (img.naturalHeight / img.naturalWidth);
+    ctx.drawImage(img, x, y, w, h);
   }
   function drawProgress(ctx, look, w, h, at, total) {
     var count = Math.max(1, total);
