@@ -188,7 +188,10 @@
     var out = { trips: ridden.length, miles: 0, minutes: 0, longDist: null, longTime: null, endpoints: {}, visited: {}, lines: {},
       railCounts: {}, lineRide: {},
       dow: [0, 0, 0, 0, 0, 0, 0], tod: { Morning: 0, Midday: 0, Evening: 0, Night: 0 }, months: [], longestStreak: 0, linesDone: 0, noStopList: 0, combos: [] };
-    out.upcoming = trips.filter(function (t) { var s = tripStartMs(t); return s && s > now && !t.cancelled; }).length;
+    var upcomingTrips = trips.filter(function (t) { var start = tripStartMs(t); return start && start > now && !t.cancelled; })
+      .sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
+    out.upcoming = upcomingTrips.length;
+    out.nextTrip = upcomingTrips.length ? upcomingTrips[0] : null;
     var lineCache = {}, days = {};
     ridden.forEach(function (t) {
       var segs = segsOf(t), mins = 0, miles = tripMilesValue(t);
