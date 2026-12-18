@@ -467,8 +467,8 @@
       if (p[1] < minLon) minLon = p[1];
       if (p[1] > maxLon) maxLon = p[1];
     });
-    var latPad = Math.max(0.02, (maxLat - minLat) * 0.22);
-    var lonPad = Math.max(0.02, (maxLon - minLon) * 0.22);
+    var latPad = Math.max(0.012, (maxLat - minLat) * 0.12);
+    var lonPad = Math.max(0.012, (maxLon - minLon) * 0.12);
     minLat -= latPad; maxLat += latPad; minLon -= lonPad; maxLon += lonPad;
     function X(lon) { return ((lon - minLon) / (maxLon - minLon)) * 100; }
     function Y(lat) { return ((maxLat - lat) / (maxLat - minLat)) * 100; }
@@ -482,8 +482,7 @@
       return '<text x="' + X(pt.lon).toFixed(2) + '" y="' + Math.max(5, Y(pt.lat) - 2.6).toFixed(2) + '" text-anchor="middle" fill="#ffffff" font-size="3.2" font-weight="700" stroke="#07093e" stroke-width="0.5" paint-order="stroke">' + esc(pt.name) + '</text>';
     }
     return '<svg class="rr-tracked-map" viewBox="0 0 100 100" role="img" aria-label="Route from ' + esc(map.origin.name) + ' to ' + esc(map.dest.name) + '">' +
-      '<rect width="100" height="100" rx="3" fill="#07093e"/>' +
-      '<path d="' + d + '" fill="none" stroke="#0ac700" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<path d="' + d + '" fill="none" stroke="#0ac700" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>' +
       dots +
       '<circle cx="' + X(map.origin.lon).toFixed(2) + '" cy="' + Y(map.origin.lat).toFixed(2) + '" r="1.9" fill="#ffffff" stroke="#0ac700" stroke-width="0.55"/>' +
       '<circle cx="' + X(map.dest.lon).toFixed(2) + '" cy="' + Y(map.dest.lat).toFixed(2) + '" r="1.9" fill="#0ac700" stroke="#ffffff" stroke-width="0.45"/>' +
@@ -705,10 +704,10 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
-    var lockW = contentW * (square ? 0.62 : 0.7);
+    var lockW = contentW * (square ? 0.78 : 0.88);
     var lockH = lockup ? lockW * (lockup.naturalHeight / lockup.naturalWidth) : 0;
     var lockBlock = lockH;
-    var markW = contentW * (square ? 0.32 : 0.36);
+    var markW = contentW * (square ? 0.42 : 0.5);
     var markH = mark ? markW * (mark.naturalHeight / mark.naturalWidth) : 0;
     var markBlock = markH;
     var top = h * (square ? 0.09 : 0.085);
@@ -736,7 +735,7 @@
       y += lockBlock + h * (card.map ? 0.035 : 0.025);
     }
     var roomTop = y;
-    var mapH = card.map ? h * (square ? 0.28 : 0.22) : 0;
+    var mapH = card.map ? h * (square ? 0.4 : 0.38) : 0;
     var roomBottom = bottom - markBlock - mapH - h * 0.015;
     var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) / 2);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
@@ -796,16 +795,12 @@
       if (p[1] < minLon) minLon = p[1];
       if (p[1] > maxLon) maxLon = p[1];
     });
-    var latPad = Math.max(0.02, (maxLat - minLat) * 0.22);
-    var lonPad = Math.max(0.02, (maxLon - minLon) * 0.22);
+    var latPad = Math.max(0.012, (maxLat - minLat) * 0.12);
+    var lonPad = Math.max(0.012, (maxLon - minLon) * 0.12);
     minLat -= latPad; maxLat += latPad; minLon -= lonPad; maxLon += lonPad;
     function X(lon) { return x + ((lon - minLon) / (maxLon - minLon)) * w; }
     function Y(lat) { return y + ((maxLat - lat) / (maxLat - minLat)) * hgt; }
     ctx.save();
-    roundRect(ctx, x, y, w, hgt, Math.min(18, w * 0.03));
-    ctx.fillStyle = '#07093e';
-    ctx.fill();
-    ctx.clip();
     ctx.beginPath();
     map.line.forEach(function (p, i) {
       var px = X(p[1]), py = Y(p[0]);
