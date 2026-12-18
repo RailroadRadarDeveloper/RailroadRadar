@@ -410,7 +410,7 @@
       add({
         id: 'carbon', tone: 'carbon', kicker: KICKER, title: 'CO2 Saved',
         big: saved < 1 ? 'Under 1 kg' : (Math.round(saved).toLocaleString() + ' kg'),
-        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone. This is the same EPA estimate as More Stats.']
+        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.', 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.']
       });
     }
     cards.forEach(function (card) {
@@ -599,15 +599,13 @@
       '<div class="rr-wrapped-actions">' +
       '<button type="button" id="rr-wrapped-prev">Back</button>' +
       '<button type="button" id="rr-wrapped-next">Next</button>' +
-      '<button type="button" id="rr-wrapped-save">Save Image (9:16)</button>' +
-      '<button type="button" id="rr-wrapped-square">Save Square (1:1)</button>' +
+      '<button type="button" id="rr-wrapped-save">Download Story</button>' +
       '</div></div>';
     document.body.appendChild(el);
     el.querySelector('#rr-wrapped-close').addEventListener('click', closeViewer);
     el.querySelector('#rr-wrapped-prev').addEventListener('click', function () { step(-1); });
     el.querySelector('#rr-wrapped-next').addEventListener('click', function () { step(1); });
     el.querySelector('#rr-wrapped-save').addEventListener('click', function () { saveCard(false); });
-    el.querySelector('#rr-wrapped-square').addEventListener('click', function () { saveCard(true); });
     el.querySelector('#rr-wrapped-stage').addEventListener('click', function (e) {
       var hit = e.target && e.target.closest ? e.target.closest('.rr-wrapped-hit') : null;
       if (!hit) return;
