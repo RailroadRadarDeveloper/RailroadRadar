@@ -492,7 +492,15 @@
   var pack = null;
 
   function adminNow() {
-    try { return !!(root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()); } catch (_) { return false; }
+    try {
+      if (root.rrWrappedIsAdmin) return !!root.rrWrappedIsAdmin();
+      // site-nav.js marks the shared admin badge only after Firebase admin
+      // permissions have been resolved. Use that same verified page state.
+      var badge = document.getElementById('header-admin-badge');
+      if (badge && badge.classList.contains('is-visible')) return true;
+      var globalBadge = document.querySelector('.rr-global-verified-badge.is-visible');
+      return !!globalBadge && globalBadge.title === 'Admin';
+    } catch (_) { return false; }
   }
   function setOne(btn, show) {
     if (!btn) return;
@@ -1053,6 +1061,14 @@
       el.addEventListener('click', function () { openViewer(); });
     });
     setEntry(adminNow());
+    // Firebase admin resolution in site-nav.js is asynchronous. Re-check when
+    // its shared admin badge becomes visible so the entry button is restored.
+    if (root.MutationObserver && !root.__rrTrackedAdminObserver) {
+      var observer = new root.MutationObserver(function () { setEntry(adminNow()); });
+      var header = document.querySelector('header') || document.body;
+      if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      root.__rrTrackedAdminObserver = observer;
+    }
   }
   root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
