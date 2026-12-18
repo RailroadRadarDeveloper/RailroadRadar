@@ -410,7 +410,7 @@
       add({
         id: 'carbon', tone: 'carbon', kicker: KICKER, title: 'CO2 Saved',
         big: saved < 1 ? 'Under 1 kg' : (Math.round(saved).toLocaleString() + ' kg'),
-        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone. This is the same EPA estimate as More Stats.']
+        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.', 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.']
       });
     }
     cards.forEach(function (card) {
