@@ -13,7 +13,34 @@
   var DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function ms(v) { var d = tripAsDate(v); return d && !isNaN(d.getTime()) ? d.getTime() : 0; }
+  function tripAsDate(raw) {
+    if (raw == null || raw === '') return null;
+    try {
+      if (typeof raw.toDate === 'function') {
+        var converted = raw.toDate();
+        return converted && !isNaN(converted.getTime()) ? converted : null;
+      }
+      if (typeof raw === 'object' && raw.seconds != null) {
+        var timestampDate = new Date(Number(raw.seconds) * 1000 + Math.floor(Number(raw.nanoseconds || 0) / 1e6));
+        return isNaN(timestampDate.getTime()) ? null : timestampDate;
+      }
+      var d = new Date(raw);
+      return isNaN(d.getTime()) ? null : d;
+    } catch (_) { return null; }
+  }
+  function ms(v) { var d = tripAsDate(v); return d ? d.getTime() : 0; }
+  // Keep this parser local: app-main.js helpers are scoped inside its own closure.
+  function tripStartMs(t) {
+    if (!t) return 0;
+    var first = Array.isArray(t.segments) && t.segments.length ? t.segments[0] : {};
+    var candidates = [first.departTime, first.startTime, first.startTimeMs,
+      t.startTime, t.startTimeMs, t.departTime];
+    for (var i = 0; i < candidates.length; i++) {
+      var value = ms(candidates[i]);
+      if (value) return value;
+    }
+    return 0;
+  }
   function segsOf(t) {
     if (Array.isArray(t.segments) && t.segments.length) return t.segments;
     return [{ railroad: t.railroad, lineId: t.lineId, lineName: t.lineName, originStationId: t.originStationId, originName: t.originName,
@@ -192,6 +219,7 @@
       .sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
     out.upcoming = upcomingTrips.length;
     out.nextTrip = upcomingTrips.length ? upcomingTrips[0] : null;
+    out.nextTripStart = upcomingTrips.length ? tripStartMs(upcomingTrips[0]) : 0;
     var lineCache = {}, days = {};
     ridden.forEach(function (t) {
       var segs = segsOf(t), mins = 0, miles = tripMilesValue(t);
