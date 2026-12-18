@@ -1,10 +1,10 @@
-/* Admin-only MyTrips Wrapped. Stats come from the signed-in admin's trip log.
-   No track art. Non-admins never get a button or an open viewer. */
+/* Admin-only RailroadRadar Tracked. Stats come from the signed-in admin's trip log.
+   Non-admins never get a button or an open viewer. */
 (function (root) {
   'use strict';
 
   var DISPLAY = '"RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
-  var STAGE = '#14082a';
+  var STAGE = '#07093e';
   /* Approximate statute miles. A line is shown only when the logged total reaches it, and multiples round down. */
   var MILE_HOPS = [
     { miles: 215, one: 'the ride from Boston to New York', many: 'rides from Boston to New York' },
@@ -18,16 +18,10 @@
     { x: -0.06, y: 0.84, s: 0.58 },
     { x: 0.9, y: 1.02, s: 0.38 }
   ];
+  var BRAND = tone(false, ['#07093e', '#07093e', '#0b1458'], '#ffffff', '#0ac700', ['#0ac700', '#0ac700', '#0ac700']);
   var TONES = {
-    cover: tone(false, ['#6D28D9', '#07093e', '#3B0764'], '#ffffff', '#FFE14A', ['#FF4D00', '#0ac700', '#FFE14A']),
-    trips: tone(true, ['#B6FF4A', '#0ac700', '#E4FF6A'], '#07093e', '#07093e', ['#ffffff', '#FF4D00', '#FFE14A']),
-    miles: tone(true, ['#FF4D00', '#FF8A00', '#FFE14A'], '#07093e', '#07093e', ['#ffffff', '#0ac700', '#7C3AED']),
-    rail: tone(false, ['#2E1065', '#5B21B6', '#07093e'], '#ffffff', '#FFE14A', ['#0ac700', '#38BDF8', '#FF4D00']),
-    line: tone(false, ['#0369A1', '#07093e', '#0C4A6E'], '#ffffff', '#FFE14A', ['#38BDF8', '#0ac700', '#FF4D00']),
-    places: tone(true, ['#FFE14A', '#FFB703', '#FF7A00'], '#07093e', '#07093e', ['#ffffff', '#0ac700', '#7C3AED']),
-    longest: tone(false, ['#07093e', '#065F46', '#022C22'], '#ffffff', '#FFE14A', ['#0ac700', '#FFE14A', '#38BDF8']),
-    ticket: tone(true, ['#FFF6CC', '#FFE14A', '#FFC107'], '#07093e', '#07093e', ['#0ac700', '#7C3AED', '#FF4D00']),
-    empty: tone(false, ['#07093e', '#4C1D95', '#064E3B'], '#ffffff', '#FFE14A', ['#0ac700', '#FFE14A', '#FF4D00'])
+    cover: BRAND, trips: BRAND, miles: BRAND, rail: BRAND, line: BRAND,
+    places: BRAND, longest: BRAND, month: BRAND, time: BRAND, streak: BRAND, carbon: BRAND, empty: BRAND
   };
 
   function tone(light, bg, ink, kicker, blob) {
@@ -37,9 +31,9 @@
       ink: ink,
       kicker: kicker,
       blob: blob,
-      spark: light ? ['#07093e', '#ffffff', '#FF4D00', '#7C3AED', '#0ac700'] : ['#FFE14A', '#ffffff', '#0ac700', '#FF4D00', '#38BDF8'],
-      bar: light ? 'rgba(7,9,62,.28)' : 'rgba(255,255,255,.38)',
-      barOn: light ? '#07093e' : '#ffffff'
+      spark: ['#0ac700', '#ffffff', '#0ac700'],
+      bar: 'rgba(255,255,255,.28)',
+      barOn: '#0ac700'
     };
   }
   function showPlace(name) {
@@ -163,241 +157,267 @@
     return 'short';
   }
 
-  function buildWrapped(trips, api) {
+  var KICKER = 'RailroadRadar Tracked';
+
+  function milesBetween(lat1, lon1, lat2, lon2) {
+    var R = 3958.8;
+    var p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+    var dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+    var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function finiteLL(st) {
+    return !!(st && isFinite(+st.lat) && isFinite(+st.lon));
+  }
+  function slicePolyline(poly, alongA, alongB) {
+    if (!poly || poly.length < 2) return [];
+    var lo = Math.min(alongA, alongB), hi = Math.max(alongA, alongB);
+    if (!(hi > lo)) return [];
+    var out = [], cum = 0;
+    function push(lat, lon) {
+      var last = out[out.length - 1];
+      if (last && Math.abs(last[0] - lat) < 1e-7 && Math.abs(last[1] - lon) < 1e-7) return;
+      out.push([lat, lon]);
+    }
+    function at(a, b, cumBefore, len, dist) {
+      var t = len ? (dist - cumBefore) / len : 0;
+      t = Math.max(0, Math.min(1, t));
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+    for (var i = 0; i < poly.length - 1; i++) {
+      var a = poly[i], b = poly[i + 1];
+      var len = milesBetween(a[0], a[1], b[0], b[1]);
+      var next = cum + len;
+      if (next < lo) { cum = next; continue; }
+      if (cum > hi) break;
+      if (cum < lo) { var start = at(a, b, cum, len, lo); push(start[0], start[1]); }
+      else push(a[0], a[1]);
+      if (next > hi) { var end = at(a, b, cum, len, hi); push(end[0], end[1]); break; }
+      push(b[0], b[1]);
+      cum = next;
+    }
+    return out;
+  }
+  function segmentRoute(rr, lineId, oId, dId, oName, dName) {
+    if (typeof root.rrFindTripStation !== 'function') return null;
+    var o = root.rrFindTripStation(rr, oId);
+    var d = root.rrFindTripStation(rr, dId);
+    if (!finiteLL(o) || !finiteLL(d)) return null;
+    if (milesBetween(+o.lat, +o.lon, +d.lat, +d.lon) < 0.05) return null;
+    var line = [], mids = [], best = null;
+    var polys = typeof root.rrTripPolylines === 'function' ? root.rrTripPolylines(rr, lineId) : null;
+    var snap = root.rrSnapTripPolyline;
+    if (polys && typeof snap === 'function') {
+      polys.forEach(function (pl) {
+        if (!pl || pl.length < 2) return;
+        var a = snap(+o.lat, +o.lon, pl);
+        var b = snap(+d.lat, +d.lon, pl);
+        if (!(a.dist <= 3 && b.dist <= 3)) return;
+        var len = Math.abs(a.along - b.along);
+        if (len > 0 && (!best || len < best.len)) best = { pl: pl, a: a, b: b, len: len };
+      });
+    }
+    if (best) {
+      line = slicePolyline(best.pl, best.a.along, best.b.along);
+      var list = typeof root.rrTripStationsForLine === 'function' ? (root.rrTripStationsForLine(rr, lineId) || []) : [];
+      var lo = Math.min(best.a.along, best.b.along), hi = Math.max(best.a.along, best.b.along);
+      list.forEach(function (st) {
+        if (!finiteLL(st) || String(st.id) === String(o.id) || String(st.id) === String(d.id)) return;
+        var p = snap(+st.lat, +st.lon, best.pl);
+        if (p.dist <= 1.5 && p.along > lo && p.along < hi) mids.push({ lat: +st.lat, lon: +st.lon, along: p.along });
+      });
+      mids.sort(function (x, y) { return x.along - y.along; });
+    }
+    if (line.length < 2) line = [[+o.lat, +o.lon], [+d.lat, +d.lon]];
+    return {
+      line: line,
+      origin: { lat: +o.lat, lon: +o.lon, name: showPlace(oName || o.name) || 'Start' },
+      dest: { lat: +d.lat, lon: +d.lon, name: showPlace(dName || d.name) || 'End' },
+      stops: mids
+    };
+  }
+  function tripRouteMap(trip) {
+    if (!trip) return null;
+    var segs = Array.isArray(trip.segments) && trip.segments.length ? trip.segments : [trip];
+    var line = [], stops = [], origin = null, dest = null;
+    segs.forEach(function (seg) {
+      var rr = String((seg && seg.railroad) || trip.railroad || '').toLowerCase();
+      var piece = segmentRoute(rr, String((seg && seg.lineId) || trip.lineId || ''), seg && seg.originStationId, seg && seg.destStationId, seg && seg.originName, seg && seg.destName);
+      if (!piece) return;
+      if (!origin) origin = piece.origin;
+      dest = piece.dest;
+      piece.line.forEach(function (pt) {
+        var last = line[line.length - 1];
+        if (last && last[0] === pt[0] && last[1] === pt[1]) return;
+        line.push(pt);
+      });
+      piece.stops.forEach(function (st) { stops.push(st); });
+    });
+    if (!origin || !dest || line.length < 2) return null;
+    return { line: line, origin: origin, dest: dest, stops: stops };
+  }
+  function topCount(map) {
+    var best = '', n = 0;
+    Object.keys(map || {}).forEach(function (k) {
+      if (map[k] > n) { n = map[k]; best = k; }
+    });
+    return { key: best, count: n };
+  }
+  function kgText(n) {
+    if (!(n > 0)) return '';
+    if (n < 1) return 'less than 1 kg';
+    return Math.round(n).toLocaleString() + ' kg';
+  }
+  function stationCard(stats) {
+    var counts = {}, names = {};
+    Object.keys(stats.endpoints || {}).forEach(function (k) {
+      var place = stats.placeOf && stats.placeOf[k] ? stats.placeOf[k] : k;
+      counts[place] = (counts[place] || 0) + (stats.endpoints[k] || 0);
+      if (names[place]) return;
+      var i = place.indexOf(':');
+      var st = typeof root.rrFindTripStation === 'function' ? root.rrFindTripStation(place.slice(0, i), place.slice(i + 1)) : null;
+      var name = showPlace(st && st.name);
+      if (name) names[place] = name;
+    });
+    var top = topCount(counts);
+    if (!top.key || !names[top.key] || !(stats.stations > 0)) return null;
+    return {
+      id: 'places', tone: 'places', kicker: KICKER, title: 'Stations Visited',
+      big: String(stats.stations), countUp: stats.stations,
+      lines: [names[top.key] + ' is the station you use most, ' + top.count + (top.count === 1 ? ' time.' : ' times.')]
+    };
+  }
+
+  // A percentile is shown only from a stored bucket count (window.rrTrackedRanks).
+  // Nothing here reads another rider's trips, and nothing is fetched until that aggregate exists.
+  function rankNote(key, value, phrase) {
+    var pack = root.rrTrackedRanks;
+    if (!pack || typeof pack !== 'object' || Array.isArray(pack)) return '';
+    var bucket = pack[key];
+    if (!bucket || !Array.isArray(bucket.edges) || !Array.isArray(bucket.counts)) return '';
+    if (bucket.counts.length !== bucket.edges.length + 1) return '';
+    if (!(Number(value) > 0)) return '';
+    var known = 0, above = 0, mine = 0, placed = false;
+    for (var i = 0; i < bucket.counts.length; i++) {
+      var n = Number(bucket.counts[i]);
+      if (!(n >= 0) || !isFinite(n)) return '';
+      known += n;
+      var lo = i === 0 ? -Infinity : Number(bucket.edges[i - 1]);
+      var hi = i === bucket.counts.length - 1 ? Infinity : Number(bucket.edges[i]);
+      if (i > 0 && !isFinite(lo)) return '';
+      if (i < bucket.counts.length - 1 && !isFinite(hi)) return '';
+      if (hi <= value) continue;
+      if (lo > value) above += n;
+      else { mine = n; placed = true; }
+    }
+    if (!placed || known < 20) return '';
+    var share = (above + mine) / known;
+    if (!(share > 0) || share > 0.10) return '';
+    var pct = Math.max(1, Math.ceil(share * 100));
+    return 'Top ' + pct + '% of riders for ' + phrase + '.';
+  }
+
+  function buildWrapped(trips, api, stats) {
     api = api || {};
-    var milesOf = api.miles || function () { return 0; };
-    var whenOf = api.when || function () { return null; };
     var railOf = api.rail || function (id) { return String(id || ''); };
-    var lineOf = api.line || function () { return ''; };
-    var placeOf = api.place || function () { return ''; };
-    var list = Array.isArray(trips) ? trips : [];
-    var years = {};
-    list.forEach(function (trip) {
-      var d = whenOf(trip);
-      if (d && d.getFullYear) addCount(years, String(d.getFullYear()));
-    });
-    var yearPick = topKey(years);
-    var year = yearPick.key ? Number(yearPick.key) : 0;
-    var chosen = list.filter(function (trip) {
-      if (!year) return true;
-      var d = whenOf(trip);
-      return d && d.getFullYear && d.getFullYear() === year;
-    });
-    if (!chosen.length) chosen = list;
-    var yearLabel = year ? String(year) : 'All Logged Trips';
-    if (!chosen.length) {
+    if (!stats || !(stats.trips > 0)) {
       return {
-        yearLabel: yearLabel,
         cards: [{
-          id: 'empty',
-          tone: 'empty',
-          kicker: 'MyTrips Wrapped',
-          title: 'No trips logged yet',
-          big: '',
-          lines: ['Log a trip in MyTrips to see your trip statistics here.']
+          id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '',
+          lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.']
         }]
       };
     }
-    var railroadTrips = {}, lineTrips = {}, places = {};
-    var totalMiles = 0, milesKnown = 0, longest = null;
-    chosen.forEach(function (trip) {
-      var miles = Number(milesOf(trip)) || 0;
-      if (miles > 0) { totalMiles += miles; milesKnown++; }
-      var origin = showPlace(placeOf(trip, 'origin'));
-      var dest = showPlace(placeOf(trip, 'dest'));
-      if (!longest || miles > longest.miles) longest = { miles: miles, origin: origin, dest: dest };
-      var segs = Array.isArray(trip.segments) && trip.segments.length ? trip.segments : [trip];
-      var seenRail = {};
-      var namedPlace = false;
-      segs.forEach(function (seg) {
-        var rr = String((seg && seg.railroad) || trip.railroad || '').toLowerCase();
-        if (rr && !seenRail[rr]) { seenRail[rr] = true; addCount(railroadTrips, rr); }
-        var lineName = showPlace(lineOf(rr, seg && (seg.lineId || seg.line)) || '');
-        if (lineName) addCount(lineTrips, lineName);
-        [showPlace(seg && seg.originName), showPlace(seg && seg.destName)].forEach(function (name) {
-          if (!name) return;
-          namedPlace = true;
-          addCount(places, name);
-        });
-      });
-      if (!Object.keys(seenRail).length) {
-        var only = String(trip.railroad || '').toLowerCase();
-        if (only) addCount(railroadTrips, only);
-      }
-      if (!namedPlace) {
-        addCount(places, origin);
-        addCount(places, dest);
-      }
+    var cards = [];
+    function add(card) { if (card && card.title) cards.push(card); }
+    var n = stats.trips;
+    add({
+      id: 'cover', tone: 'cover', kicker: KICKER, title: 'Trips Tracked',
+      big: String(n), countUp: n,
+      lines: [n === 1 ? 'You rode 1 train.' : ('You rode ' + n + ' trains.'), rankNote('trips', n, 'trips')]
     });
-    var topRail = topKey(railroadTrips);
-    var topLine = topKey(lineTrips);
-    var topPlace = topKey(places);
-    var railIds = Object.keys(railroadTrips);
+    if (stats.miles > 0) {
+      add({
+        id: 'miles', tone: 'miles', kicker: KICKER, title: 'Miles Traveled',
+        big: formatNum(stats.miles), countUp: Math.round(stats.miles),
+        lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
+      });
+    }
+    var topRail = topCount(stats.railCounts);
     var railLabel = topRail.key ? (publicName(railOf(topRail.key)) || publicName(topRail.key)) : '';
-    var summary = {
-      trips: chosen.length,
-      miles: totalMiles,
-      milesKnown: milesKnown,
-      topRailroadId: topRail.key,
-      topRailroad: railLabel,
-      topRailroadTrips: topRail.count,
-      railroadCount: railIds.length,
-      lineCount: Object.keys(lineTrips).length,
-      topLine: topLine.key,
-      topLineTrips: topLine.count,
-      placeCount: Object.keys(places).length,
-      topPlace: topPlace.key,
-      topPlaceTrips: topPlace.count,
-      longest: longest
-    };
-    var n = chosen.length;
-    var when = year ? ' this year' : '';
-    var coverLine = n === 1
-      ? ('You logged 1 trip' + when + '.')
-      : ('You logged ' + n + ' trips' + when + '.');
-    var rhythm = rhythmCard(n, year);
-    var mileLines = [];
-    if (!(totalMiles > 0)) {
-      mileLines.push(year ? ('No distance data is available for ' + year + '.') : 'No distance data is available.');
-    } else {
-      mileLines.push(withYear(year, mileQuip(totalMiles)));
-      if (milesKnown < n) mileLines.push('Distance is missing for some trips.');
-      else if (api.approximate) mileLines.push('Distance is approximate.');
+    if (railLabel && topRail.count > 0) {
+      add({
+        id: 'rail', tone: 'rail', kicker: KICKER, title: 'Top Railroad', big: railLabel,
+        lines: [railLabel + ' is on ' + topRail.count + (topRail.count === 1 ? ' of your trips.' : ' of your trips.')]
+      });
     }
-    var railLines = [];
-    if (!railLabel) railLines.push('No railroad information is available in the saved trip data.');
-    else if (topRail.count === n && n > 1) railLines.push(railLabel + ' was recorded for every trip.');
-    else if (topRail.count === 1) railLines.push(railLabel + ' was recorded for one trip.');
-    else railLines.push(railLabel + ' was recorded for ' + topRail.count + ' trips.');
-    if (railLabel && railIds.length > 1) {
-      var others = railIds.length - 1;
-      railLines.push('You also traveled on ' + others + ' other ' + (others === 1 ? 'railroad' : 'railroads') + '.');
+    var place = stationCard(stats);
+    if (place) add(place);
+    if (stats.longDist && stats.longDist.v > 0 && stats.longDist.t) {
+      var ends = tripRouteMap(stats.longDist.t);
+      var milesLabel = formatNum(stats.longDist.v) + ' miles';
+      var fromTo = ends ? (milesLabel + ', from ' + ends.origin.name + ' to ' + ends.dest.name + '.') : (milesLabel + ' on your longest ride.');
+      add({
+        id: 'longest', tone: 'longest', kicker: KICKER, title: 'Longest Trip',
+        big: formatNum(stats.longDist.v), countUp: Math.round(stats.longDist.v),
+        map: ends, lines: [fromTo]
+      });
     }
-    var lineCard = {
-      id: 'line',
-      tone: 'line',
-      kicker: 'MyTrips Wrapped',
-      title: 'Most Used Route',
-      big: summary.topLine || '',
-      lines: [summary.topLine
-        ? ('You logged ' + summary.topLineTrips + (summary.topLineTrips === 1 ? ' trip' : ' trips') + ' on this route.')
-        : 'No route appears more than once in the trip log yet.']
-    };
-    var placeLines;
-    var placeBig = '';
-    var placeCountUp = null;
-    if (!summary.placeCount) placeLines = ['No station names are available in the saved trip data.'];
-    else if (summary.placeCount === 1) {
-      placeBig = '1';
-      placeCountUp = 1;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' is the only station recorded so far.') : 'One station is recorded in the trip log.'];
-    } else {
-      placeBig = String(summary.placeCount);
-      placeCountUp = summary.placeCount;
-      placeLines = [summary.topPlace ? (summary.topPlace + ' is your most frequently recorded station.') : 'Multiple stations are recorded in the trip log.'];
+    var bestRide = null;
+    Object.keys(stats.lineRide || {}).forEach(function (k) {
+      var ride = stats.lineRide[k];
+      if (!ride || !showPlace(ride.name) || !(ride.trips > 0)) return;
+      if (!bestRide || ride.trips > bestRide.trips) bestRide = ride;
+    });
+    if (bestRide) {
+      var sample = bestRide.sample;
+      var routeMap = sample ? segmentRoute(sample.rr, sample.lid, sample.o, sample.d, sample.oName, sample.dName) : null;
+      add({
+        id: 'line', tone: 'line', kicker: KICKER, title: 'Top Route',
+        big: bestRide.name, map: routeMap,
+        lines: ['You rode ' + bestRide.name + ' ' + bestRide.trips + (bestRide.trips === 1 ? ' time.' : ' times.')]
+      });
     }
-    var longLines;
-    var longBig = '';
-    var longCount = null;
-    if (longest && longest.miles > 0) {
-      longBig = formatNum(longest.miles);
-      longCount = Math.round(longest.miles);
-      longLines = [(longest.origin && longest.dest)
-        ? (longest.origin + ' to ' + longest.dest + '. This was your longest trip by recorded distance.')
-        : 'The trip distance is available, but its endpoints are not recorded.'];
-    } else if (longest && longest.origin && longest.dest) {
-      longLines = [longest.origin + ' to ' + longest.dest + '. Distance data is not available for this trip.'];
-    } else {
-      longLines = ['A longest trip cannot be determined from the available distance data.'];
+    var maxMonth = null;
+    (stats.months || []).forEach(function (m) { if (m && m.n > 0 && (!maxMonth || m.n > maxMonth.n)) maxMonth = m; });
+    if (maxMonth) {
+      add({
+        id: 'month', tone: 'month', kicker: KICKER, title: 'Busiest Month', big: maxMonth.label,
+        lines: ['You took ' + maxMonth.n + (maxMonth.n === 1 ? ' trip' : ' trips') + ' in ' + maxMonth.label + ' ' + maxMonth.year + '.']
+      });
     }
-    var rider = riderType(summary);
-    var mileText = totalMiles > 0 ? (formatNum(totalMiles) + ' miles traveled') : 'Distance not available';
-    var cards = [
-      {
-        id: 'cover',
-        tone: 'cover',
-        kicker: 'MyTrips Wrapped',
-        title: year ? ('Trips in ' + year) : 'Your Trips',
-        big: String(n),
-        countUp: n,
-        lines: [coverLine]
-      },
-      {
-        id: 'trips',
-        tone: 'trips',
-        kicker: 'MyTrips Wrapped',
-        title: rhythm.title,
-        big: rhythm.big,
-        countUp: rhythm.countUp,
-        lines: rhythm.lines
-      },
-      {
-        id: 'miles',
-        tone: 'miles',
-        kicker: 'MyTrips Wrapped',
-        title: 'Total Distance',
-        big: totalMiles > 0 ? formatNum(totalMiles) : '',
-        countUp: totalMiles > 0 ? Math.round(totalMiles) : null,
-        lines: mileLines
-      },
-      {
-        id: 'rail',
-        tone: 'rail',
-        kicker: 'MyTrips Wrapped',
-        title: 'Most Used Railroad',
-        big: railLabel,
-        lines: railLines
-      },
-      lineCard,
-      {
-        id: 'places',
-        tone: 'places',
-        kicker: 'MyTrips Wrapped',
-        title: 'Stations Visited',
-        big: placeBig,
-        countUp: placeCountUp,
-        lines: placeLines
-      },
-      {
-        id: 'longest',
-        tone: 'longest',
-        kicker: 'MyTrips Wrapped',
-        title: 'Longest Trip',
-        big: longBig,
-        countUp: longCount,
-        lines: longLines
-      },
-      {
-        id: 'ticket',
-        tone: 'ticket',
-        ticket: true,
-        kicker: 'MyTrips Wrapped',
-        title: 'Trip Summary',
-        big: rider.name,
-        lines: [
-          (year ? 'Trips recorded in ' + year : 'All-time trip records'),
-          n + (n === 1 ? ' trip recorded' : ' trips recorded'),
-          mileText,
-          railLabel ? (railLabel + ' was the most-used railroad') : 'Most-used railroad is not available'
-        ]
-      }
-    ];
+    var todOrder = ['Morning', 'Midday', 'Evening', 'Night'];
+    var bestTod = '', bestTodN = 0;
+    todOrder.forEach(function (name) {
+      var c = stats.tod && stats.tod[name] || 0;
+      if (c > bestTodN) { bestTodN = c; bestTod = name; }
+    });
+    if (bestTod && bestTodN > 0) {
+      add({
+        id: 'time', tone: 'time', kicker: KICKER, title: 'Favorite Time of Day', big: bestTod,
+        lines: ['You started ' + bestTodN + (bestTodN === 1 ? ' trip' : ' trips') + ' in the ' + bestTod.toLowerCase() + '.']
+      });
+    }
+    if (stats.longestStreak >= 2) {
+      add({
+        id: 'streak', tone: 'streak', kicker: KICKER, title: 'Longest Streak',
+        big: String(stats.longestStreak), countUp: stats.longestStreak,
+        lines: ['You rode ' + stats.longestStreak + ' days in a row.']
+      });
+    }
+    if (stats.carbonMiles > 0 && stats.co2Car > stats.co2Rail) {
+      var saved = stats.co2Car - stats.co2Rail;
+      add({
+        id: 'carbon', tone: 'carbon', kicker: KICKER, title: 'CO2 Saved',
+        big: saved < 1 ? 'Under 1 kg' : (Math.round(saved).toLocaleString() + ' kg'),
+        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone. This is the same EPA estimate as More Stats.']
+      });
+    }
     cards.forEach(function (card) {
       card.lines = (card.lines || []).filter(Boolean);
       if (card.countUp == null || !isFinite(Number(card.countUp))) delete card.countUp;
     });
-    return { yearLabel: yearLabel, cards: cards, summary: summary };
-  }
-
-  function rhythmCard(n, year) {
-    if (year && n > 1 && n < 365) {
-      var every = Math.max(1, Math.round(365 / n));
-      if (every === 1) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged at least one trip per day.'] };
-      return { title: 'Approx. Days Between Trips', big: String(every), countUp: every, lines: ['Based on the number of trips logged during the selected year.'] };
-    }
-    if (year && n >= 365) return { title: 'A Ride a Day', big: String(n), countUp: n, lines: ['You averaged more than one trip per day.'] };
-    if (n === 1) return { title: 'Trips Logged', big: '1', countUp: 1, lines: ['One trip is currently recorded.'] };
-    return { title: 'Trips Logged', big: String(n), countUp: n, lines: ['Trips recorded across all available dates.'] };
+    return { cards: cards, summary: stats };
   }
 
   root.rrWrappedBuild = buildWrapped;
@@ -435,6 +455,41 @@
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
     });
   }
+  function mapSvg(map) {
+    if (!map || !map.line || map.line.length < 2 || !map.origin || !map.dest) return '';
+    var pts = map.line.slice();
+    pts.push([map.origin.lat, map.origin.lon], [map.dest.lat, map.dest.lon]);
+    (map.stops || []).forEach(function (s) { pts.push([s.lat, s.lon]); });
+    var minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    pts.forEach(function (p) {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLon) minLon = p[1];
+      if (p[1] > maxLon) maxLon = p[1];
+    });
+    var latPad = Math.max(0.02, (maxLat - minLat) * 0.22);
+    var lonPad = Math.max(0.02, (maxLon - minLon) * 0.22);
+    minLat -= latPad; maxLat += latPad; minLon -= lonPad; maxLon += lonPad;
+    function X(lon) { return ((lon - minLon) / (maxLon - minLon)) * 100; }
+    function Y(lat) { return ((maxLat - lat) / (maxLat - minLat)) * 100; }
+    var d = map.line.map(function (p, i) {
+      return (i ? 'L' : 'M') + X(p[1]).toFixed(2) + ' ' + Y(p[0]).toFixed(2);
+    }).join(' ');
+    var dots = (map.stops || []).map(function (s) {
+      return '<circle cx="' + X(s.lon).toFixed(2) + '" cy="' + Y(s.lat).toFixed(2) + '" r="2.2" fill="#ffffff" stroke="#0ac700" stroke-width="0.7"/>';
+    }).join('');
+    function label(pt) {
+      return '<text x="' + X(pt.lon).toFixed(2) + '" y="' + Math.max(5, Y(pt.lat) - 2.6).toFixed(2) + '" text-anchor="middle" fill="#ffffff" font-size="3.2" font-weight="700" stroke="#07093e" stroke-width="0.5" paint-order="stroke">' + esc(pt.name) + '</text>';
+    }
+    return '<svg class="rr-tracked-map" viewBox="0 0 100 100" role="img" aria-label="Route from ' + esc(map.origin.name) + ' to ' + esc(map.dest.name) + '">' +
+      '<rect width="100" height="100" rx="3" fill="#07093e"/>' +
+      '<path d="' + d + '" fill="none" stroke="#0ac700" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>' +
+      dots +
+      '<circle cx="' + X(map.origin.lon).toFixed(2) + '" cy="' + Y(map.origin.lat).toFixed(2) + '" r="1.9" fill="#ffffff" stroke="#0ac700" stroke-width="0.55"/>' +
+      '<circle cx="' + X(map.dest.lon).toFixed(2) + '" cy="' + Y(map.dest.lat).toFixed(2) + '" r="1.9" fill="#0ac700" stroke="#ffffff" stroke-width="0.45"/>' +
+      label(map.origin) + label(map.dest) +
+      '</svg>';
+  }
   function cardHtml(card, opts) {
     opts = opts || {};
     var toneId = TONES[card.tone] ? card.tone : 'cover';
@@ -453,15 +508,8 @@
       var state = i < at ? 'is-done' : (i === at ? 'is-now' : '');
       prog += '<i class="' + state + '"><b></b></i>';
     }
-    var blobs = BLOB_POS.map(function (blob, bi) {
-      var color = look.blob[bi % look.blob.length];
-      return '<span class="rr-wrapped-blob" style="left:' + (blob.x * 100) + '%;top:' + (blob.y * 100) + '%;width:' + (blob.s * 100) + '%;background:' + color + '"></span>';
-    }).join('');
-    var bits = deco(card.id).map(function (bit) {
-      var color = look.spark[bit.ci % look.spark.length];
-      return '<span class="rr-wrapped-bit is-' + bit.kind + '" style="left:' + (bit.x * 100) + '%;top:' + (bit.y * 100) + '%;--s:' + (bit.s * 100) + '%;--rot:' + bit.rot + 'deg;background:' + color + '"></span>';
-    }).join('');
     var lines = (card.lines || []).map(function (line) { return '<p>' + esc(line) + '</p>'; }).join('');
+    var route = mapSvg(card.map);
     var big = card.big
       ? ('<div class="rr-wrapped-big is-' + kind + '"' + (numeric ? (' data-count="' + Number(card.countUp) + '"') : '') + '>' + esc(card.big) + '</div>')
       : '';
@@ -478,14 +526,14 @@
       (look.light ? ' is-light' : ' is-dark');
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
-      '<div class="rr-wrapped-shapes" aria-hidden="true">' + blobs + bits + '</div>' +
       notches +
       '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/brand/mytrips-logo-wide.png" alt="MyTrips by RailroadRadar"></div>' +
       '<div class="rr-wrapped-story">' +
-        '<p class="rr-wrapped-kicker">' + esc(card.kicker || 'MyTrips Wrapped') + '</p>' +
+        '<p class="rr-wrapped-kicker">' + esc(card.kicker || 'RailroadRadar Tracked') + '</p>' +
         '<h2>' + esc(card.title || '') + '</h2>' +
         big +
         (lines ? ('<div class="rr-wrapped-lines">' + lines + '</div>') : '') +
+        route +
       '</div>' +
       '<div class="rr-wrapped-plate is-mark"><img class="rr-wrapped-mark" src="/assets/logo.png" alt="RailroadRadar"></div>' +
       hits +
@@ -545,7 +593,7 @@
     el.hidden = true;
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<div class="rr-wrapped-shell" role="dialog" aria-modal="true" aria-labelledby="rr-wrapped-title">' +
-      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">MyTrips Wrapped</h2><span id="rr-wrapped-count"></span>' +
+      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">RailroadRadar Tracked</h2><span id="rr-wrapped-count"></span>' +
       '<button type="button" class="rr-wrapped-close" id="rr-wrapped-close">Close</button></div>' +
       '<div id="rr-wrapped-stage"></div>' +
       '<p class="rr-wrapped-note" id="rr-wrapped-note"></p>' +
@@ -655,53 +703,23 @@
     g.addColorStop(1, look.bg[2]);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    BLOB_POS.forEach(function (blob, bi) {
-      ctx.save();
-      ctx.filter = 'blur(' + Math.round(w * 0.028) + 'px)';
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = look.blob[bi % look.blob.length];
-      ctx.beginPath();
-      ctx.arc(blob.x * w, blob.y * h, (blob.s * w) / 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
-    deco(card.id).forEach(function (bit) {
-      var bw = bit.s * w;
-      var bh = bit.kind === 'pill' ? bw * 0.42 : bw;
-      ctx.save();
-      ctx.translate(bit.x * w, bit.y * h);
-      ctx.rotate(bit.rot * Math.PI / 180);
-      ctx.fillStyle = look.spark[bit.ci % look.spark.length];
-      if (bit.kind === 'dot') {
-        ctx.beginPath();
-        ctx.arc(0, 0, bw / 2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        roundRect(ctx, -bw / 2, -bh / 2, bw, bh, bit.kind === 'pill' ? bh / 2 : bw * 0.22);
-        ctx.fill();
-      }
-      ctx.restore();
-    });
-
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
-    var platePad = w * 0.018;
-    var lockW = contentW * (square ? 0.7 : 0.78);
-    var lockInner = lockW - platePad * 2;
-    var lockH = lockup ? lockInner * (lockup.naturalHeight / lockup.naturalWidth) : 0;
-    var lockBlock = lockup ? (lockH + platePad * 2) : 0;
-    var markW = contentW * (square ? 0.4 : 0.46);
-    var markInner = markW - platePad * 2;
-    var markH = mark ? markInner * (mark.naturalHeight / mark.naturalWidth) : 0;
-    var markBlock = mark ? (markH + platePad * 2) : 0;
+    var lockW = contentW * (square ? 0.62 : 0.7);
+    var lockH = lockup ? lockW * (lockup.naturalHeight / lockup.naturalWidth) : 0;
+    var lockBlock = lockH;
+    var markW = contentW * (square ? 0.32 : 0.36);
+    var markH = mark ? markW * (mark.naturalHeight / mark.naturalWidth) : 0;
+    var markBlock = markH;
     var top = h * (square ? 0.09 : 0.085);
     var bottom = h - h * (square ? 0.045 : 0.04);
     var numeric = card.countUp != null && isFinite(Number(card.countUp));
     var kind = bigKind(card.big, numeric);
+    var mapScale = card.map ? 0.78 : 1;
     var base = {
       kicker: w * (square ? 0.03 : 0.034),
-      title: w * (square ? 0.062 : 0.078),
-      big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)),
+      title: w * (square ? 0.062 : 0.078) * mapScale,
+      big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)) * mapScale,
       line: w * (square ? 0.036 : 0.044)
     };
     var measured = null;
@@ -714,14 +732,16 @@
     }
     var y = top;
     if (lockup) {
-      drawPlate(ctx, lockup, pad, y, lockW, platePad);
-      y += lockBlock + h * 0.02;
+      drawLogo(ctx, lockup, pad, y, lockW);
+      y += lockBlock + h * (card.map ? 0.035 : 0.025);
     }
     var roomTop = y;
-    var roomBottom = bottom - markBlock - h * 0.015;
+    var mapH = card.map ? h * (square ? 0.28 : 0.22) : 0;
+    var roomBottom = bottom - markBlock - mapH - h * 0.015;
     var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) / 2);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
-    if (mark) drawPlate(ctx, mark, w - pad - markW, bottom - markBlock, markW, platePad);
+    if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
+    if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
     if (card.ticket) {
       ctx.fillStyle = STAGE;
       var nr = w * 0.034;
@@ -763,6 +783,67 @@
       h: hgt, kickerSize: kickerSize, titleSize: titleSize, bigSize: bigSize, lineSize: lineSize,
       gap: gap, kicker: kicker, title: title, big: big, paragraphs: paragraphs
     };
+  }
+  function drawRouteMap(ctx, map, x, y, w, hgt) {
+    if (!map || !map.line || map.line.length < 2) return;
+    var pts = map.line.slice();
+    pts.push([map.origin.lat, map.origin.lon], [map.dest.lat, map.dest.lon]);
+    (map.stops || []).forEach(function (s) { pts.push([s.lat, s.lon]); });
+    var minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    pts.forEach(function (p) {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLon) minLon = p[1];
+      if (p[1] > maxLon) maxLon = p[1];
+    });
+    var latPad = Math.max(0.02, (maxLat - minLat) * 0.22);
+    var lonPad = Math.max(0.02, (maxLon - minLon) * 0.22);
+    minLat -= latPad; maxLat += latPad; minLon -= lonPad; maxLon += lonPad;
+    function X(lon) { return x + ((lon - minLon) / (maxLon - minLon)) * w; }
+    function Y(lat) { return y + ((maxLat - lat) / (maxLat - minLat)) * hgt; }
+    ctx.save();
+    roundRect(ctx, x, y, w, hgt, Math.min(18, w * 0.03));
+    ctx.fillStyle = '#07093e';
+    ctx.fill();
+    ctx.clip();
+    ctx.beginPath();
+    map.line.forEach(function (p, i) {
+      var px = X(p[1]), py = Y(p[0]);
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    });
+    ctx.strokeStyle = '#0ac700';
+    ctx.lineWidth = Math.max(3, w * 0.012);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    (map.stops || []).forEach(function (s) {
+      ctx.beginPath();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0ac700';
+      ctx.lineWidth = Math.max(2, w * 0.006);
+      ctx.arc(X(s.lon), Y(s.lat), Math.max(5, w * 0.014), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    function endpoint(pt, fill) {
+      ctx.beginPath();
+      ctx.fillStyle = fill;
+      ctx.arc(X(pt.lon), Y(pt.lat), Math.max(5, w * 0.012), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 ' + Math.round(w * 0.042) + 'px ' + DISPLAY;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#07093e';
+      var lx = Math.max(x + 8, Math.min(x + w - 8, X(pt.lon)));
+      var ly = Math.max(y + Math.round(w * 0.05), Y(pt.lat) - 6);
+      ctx.strokeText(pt.name, lx, ly);
+      ctx.fillText(pt.name, lx, ly);
+    }
+    endpoint(map.origin, '#ffffff');
+    endpoint(map.dest, '#0ac700');
+    ctx.restore();
   }
   function drawStory(ctx, card, look, x, y, contentW, base, scale, measured) {
     ctx.textAlign = 'left';
@@ -818,22 +899,9 @@
       y += measured.gap * 0.2;
     });
   }
-  function drawPlate(ctx, img, x, y, plateW, pad) {
-    var innerW = plateW - pad * 2;
-    var innerH = innerW * (img.naturalHeight / img.naturalWidth);
-    var plateH = innerH + pad * 2;
-    ctx.save();
-    ctx.fillStyle = '#07093e';
-    ctx.shadowColor = 'rgba(0,0,0,.25)';
-    ctx.shadowBlur = pad;
-    roundRect(ctx, x, y, plateW, plateH, plateH * 0.22);
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-    ctx.lineWidth = Math.max(3, plateW * 0.012);
-    ctx.strokeStyle = '#0ac700';
-    ctx.stroke();
-    ctx.drawImage(img, x + pad, y + pad, innerW, innerH);
-    ctx.restore();
+  function drawLogo(ctx, img, x, y, w) {
+    var h = w * (img.naturalHeight / img.naturalWidth);
+    ctx.drawImage(img, x, y, w, h);
   }
   function drawProgress(ctx, look, w, h, at, total) {
     var count = Math.max(1, total);
@@ -863,7 +931,7 @@
     var card = pack.cards[index];
     try {
       var blob = await drawCard(card, square, { index: index, total: pack.cards.length });
-      var name = 'railroadradar-wrapped-' + (card.id || 'card') + (square ? '-square' : '') + '.png';
+      var name = 'railroadradar-tracked-' + (card.id || 'card') + (square ? '-square' : '') + '.png';
       if (root.rrWrappedSharePng) await root.rrWrappedSharePng(blob, name);
       else {
         var url = URL.createObjectURL(blob);
@@ -886,18 +954,23 @@
     var note = document.getElementById('rr-wrapped-note');
     el.hidden = false;
     el.setAttribute('aria-hidden', 'false');
-    if (note) note.textContent = 'Gathering your rides…';
+    if (note) note.textContent = 'Gathering your trips…';
     var loaded = null;
     try { loaded = await root.rrWrappedLoadTrips(); } catch (err) { loaded = null; }
     if (!adminNow()) { closeViewer(); return; }
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
     if (!loaded || !Array.isArray(loaded.trips)) {
-      if (note) note.textContent = 'Your trips could not be loaded.';
-      pack = buildWrapped([], {});
+      if (note) note.textContent = 'We could not load your trips just now. Please try again in a moment.';
+      pack = buildWrapped([], {}, null);
       index = 0;
       paint();
       return;
     }
+    var stats = null;
+    if (root.rrMoreStatsForTracked) {
+      try { stats = await root.rrMoreStatsForTracked(loaded.trips); } catch (_) { stats = null; }
+    }
+    if (!adminNow()) { closeViewer(); return; }
     pack = buildWrapped(loaded.trips, {
       approximate: loaded.milesExact === false || loaded.complete === false,
       miles: root.rrWrappedMiles,
@@ -905,7 +978,7 @@
       rail: root.rrWrappedRailLabel,
       line: root.rrWrappedLineName,
       place: root.rrWrappedPlace
-    });
+    }, stats);
     index = 0;
     if (note) note.textContent = '';
     paint();

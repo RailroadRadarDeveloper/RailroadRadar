@@ -186,6 +186,7 @@
     var now = Date.now();
     var ridden = trips.filter(function (t) { var s = tripStartMs(t); return s && s <= now && !t.cancelled; });
     var out = { trips: ridden.length, miles: 0, minutes: 0, longDist: null, longTime: null, endpoints: {}, visited: {}, lines: {},
+      railCounts: {}, lineRide: {},
       dow: [0, 0, 0, 0, 0, 0, 0], tod: { Morning: 0, Midday: 0, Evening: 0, Night: 0 }, months: [], longestStreak: 0, linesDone: 0, noStopList: 0, combos: [] };
     out.upcoming = trips.filter(function (t) { var s = tripStartMs(t); return s && s > now && !t.cancelled; }).length;
     var lineCache = {}, days = {};
@@ -194,15 +195,24 @@
       // A special move doesn't follow a line's route, so it adds no line (and no line drawn on the map).
       var special = typeof rrTripIsSpecialMove === 'function' ? rrTripIsSpecialMove(t) : (t.specialMove === true || t.specialMove === 'true');
       out.miles += miles;
+      var seenRail = {}, seenLine = {};
       segs.forEach(function (s, i) {
         mins += segMinutes(s, t, i, segs.length);
         var rr = String(s.railroad || t.railroad || '').toLowerCase();
+        if (rr && !seenRail[rr]) { seenRail[rr] = 1; out.railCounts[rr] = (out.railCounts[rr] || 0) + 1; }
         var o = s.originStationId, d = s.destStationId;
         [o, d].forEach(function (id) { if (id) { out.endpoints[rr + ':' + id] = (out.endpoints[rr + ':' + id] || 0) + 1; out.visited[rr + ':' + id] = 1; } });
         var lid = String(s.lineId || '');
         if (!lid || !o || !d || special) return;
         var key = rr + ':' + lid;
         var info = lineCache[key] || (lineCache[key] = lineInfo(rr, lid, s.lineName));
+        var ride = out.lineRide[key] || (out.lineRide[key] = { name: info.name, rr: rr, lid: lid, trips: 0, bestMiles: -1, sample: null });
+        if (!seenLine[key]) { seenLine[key] = 1; ride.trips++; }
+        var segMi = Number(s.miles) || 0;
+        if (segMi >= ride.bestMiles) {
+          ride.bestMiles = segMi;
+          ride.sample = { rr: rr, lid: lid, o: o, d: d, oName: s.originName || '', dName: s.destName || '' };
+        }
         if (!info.stations.length) { out.noStopList++; return; }
         out.lines[key] = { key: key, rr: rr, lid: lid, name: info.name, stations: info.stations };
       });
@@ -620,6 +630,7 @@
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   } catch (_) {}
   window.rrMoreStatsCompute = compute;
+  window.rrMoreStatsForTracked = function (trips) { return withOrder(compute(trips || [])); };
   window.rrMoreStatsAmtrakElectricShare = electricShareOf;
   window.rrMoreStatsMount = mount;
   mount();
