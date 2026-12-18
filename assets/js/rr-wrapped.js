@@ -811,7 +811,7 @@
       ctx.arc(w, h * 0.58, nr, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawProgress(ctx, look, w, h, at, total);
+    /* Downloaded cards are standalone images, so omit the in-viewer progress bars. */
   }
   function measureStory(ctx, card, contentW, base, scale, ticket) {
     var kickerSize = base.kicker * scale;
