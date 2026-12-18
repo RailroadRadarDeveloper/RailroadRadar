@@ -21,7 +21,7 @@
   var BRAND = tone(false, ['#07093e', '#07093e', '#0b1458'], '#ffffff', '#0ac700', ['#0ac700', '#0ac700', '#0ac700']);
   var TONES = {
     cover: BRAND, trips: BRAND, miles: BRAND, rail: BRAND, line: BRAND,
-    places: BRAND, longest: BRAND, month: BRAND, time: BRAND, streak: BRAND, carbon: BRAND, empty: BRAND
+    places: BRAND, longest: BRAND, lookingAhead: BRAND, month: BRAND, time: BRAND, streak: BRAND, carbon: BRAND, empty: BRAND
   };
 
   function tone(light, bg, ink, kicker, blob) {
@@ -321,12 +321,19 @@
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
     if (!stats || !(stats.trips > 0)) {
-      return {
-        cards: [{
-          id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '',
-          lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.']
-        }]
-      };
+      var emptyCards = [{ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '', lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.'] }];
+      if (stats && stats.nextTrip) {
+        var upcoming = stats.nextTrip;
+        var upcomingSegs = Array.isArray(upcoming.segments) && upcoming.segments.length ? upcoming.segments : [upcoming];
+        var upcomingFirst = upcomingSegs[0] || {};
+        var upcomingLast = upcomingSegs[upcomingSegs.length - 1] || {};
+        var upcomingFrom = showPlace(upcomingFirst.originName || upcoming.originName);
+        var upcomingTo = showPlace(upcomingLast.destName || upcoming.destName);
+        var upcomingDate = new Date(upcomingFirst.departTime || upcomingFirst.startTime || upcoming.startTime || upcoming.departTime);
+        var upcomingDateLabel = isNaN(upcomingDate.getTime()) ? '' : upcomingDate.toLocaleDateString();
+        emptyCards.push({ id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
+      }
+      return { cards: emptyCards, summary: stats };
     }
     var cards = [];
     function add(card) { if (card && card.title) cards.push(card); }
@@ -341,6 +348,27 @@
         id: 'miles', tone: 'miles', kicker: KICKER, title: 'Miles Traveled',
         big: formatNum(stats.miles), countUp: Math.round(stats.miles),
         lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
+      });
+    }
+    if (stats.nextTrip) {
+      var next = stats.nextTrip;
+      var nextSegs = Array.isArray(next.segments) && next.segments.length ? next.segments : [next];
+      var first = nextSegs[0] || {};
+      var last = nextSegs[nextSegs.length - 1] || {};
+      var from = showPlace(first.originName || next.originName);
+      var to = showPlace(last.destName || next.destName);
+      var route = from && to ? (from + ' to ' + to) : (publicName(next.lineName || next.routeName) || 'Your scheduled trip');
+      var rawDate = first.departTime || first.startTime || next.startTime || next.departTime;
+      var date = rawDate instanceof Date ? rawDate : new Date(rawDate);
+      var dateLabel = !isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
+      var train = next.trainNumber || next.trainNo || next.number || first.trainNumber || '';
+      var details = [];
+      if (dateLabel) details.push(dateLabel);
+      if (train) details.push('Train ' + String(train));
+      add({
+        id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead',
+        big: route,
+        lines: ['Your next scheduled trip' + (details.length ? ' · ' + details.join(' · ') : '') + '.']
       });
     }
     var topRail = topCount(stats.railCounts);
