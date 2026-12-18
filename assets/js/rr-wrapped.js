@@ -317,6 +317,137 @@
     return 'Top ' + pct + '% of riders for ' + phrase + '.';
   }
 
+
+  function tripTimeMs(t) {
+    if (!t) return 0;
+    var first = Array.isArray(t.segments) && t.segments.length ? t.segments[0] : {};
+    var candidates = [first.departTime, first.startTime, first.startTimeMs, t.startTime, t.startTimeMs, t.departTime];
+    for (var i = 0; i < candidates.length; i++) {
+      var v = candidates[i];
+      if (v == null || v === '') continue;
+      try {
+        if (typeof v.toDate === 'function') {
+          var d = v.toDate();
+          if (d && !isNaN(d.getTime())) return d.getTime();
+          continue;
+        }
+        if (typeof v === 'object' && v.seconds != null) {
+          var td = Number(v.seconds) * 1000 + Math.floor(Number(v.nanoseconds || 0) / 1e6);
+          if (td) return td;
+          continue;
+        }
+        var n = new Date(v).getTime();
+        if (n) return n;
+      } catch (_) {}
+    }
+    return 0;
+  }
+  function nextScheduledTrip(trips, stats) {
+    if (stats && stats.nextTrip) return stats.nextTrip;
+    var now = Date.now();
+    var upcoming = (Array.isArray(trips) ? trips : []).filter(function (t) {
+      var start = tripTimeMs(t);
+      return start && start > now && !t.cancelled;
+    }).sort(function (a, b) { return tripTimeMs(a) - tripTimeMs(b); });
+    return upcoming.length ? upcoming[0] : null;
+  }
+  function riddenTrips(trips) {
+    var now = Date.now();
+    return (Array.isArray(trips) ? trips : []).filter(function (t) {
+      var start = tripTimeMs(t);
+      return start && start <= now && !t.cancelled;
+    });
+  }
+  function trainNumbersOf(t) {
+    var segs = Array.isArray(t.segments) && t.segments.length ? t.segments : [t];
+    var out = [];
+    segs.forEach(function (seg) {
+      var raw = seg && (seg.trainNumber || seg.trainNo || seg.number);
+      if (!raw && seg === t) raw = t.trainNumber;
+      String(raw || '').split(/\s*\/\s*|\s*,\s*/).forEach(function (part) {
+        var n = String(part || '').trim();
+        if (!n || /^extra$/i.test(n) || n === '-' || n === '—') return;
+        var rr = String((seg && seg.railroad) || t.railroad || '').toLowerCase();
+        out.push({ n: n, rr: rr });
+      });
+    });
+    if (!out.length && t.trainNumber) {
+      String(t.trainNumber).split(/\s*\/\s*/).forEach(function (part) {
+        var n = String(part || '').trim();
+        if (n && !/^extra$/i.test(n)) out.push({ n: n, rr: String(t.railroad || '').toLowerCase() });
+      });
+    }
+    return out;
+  }
+  function mostRiddenTrain(trips, railOf) {
+    var counts = {};
+    riddenTrips(trips).forEach(function (t) {
+      if (t.specialMove === true || t.specialMove === 'true') return;
+      var seen = {};
+      trainNumbersOf(t).forEach(function (item) {
+        var key = item.n.toUpperCase();
+        if (seen[key]) return;
+        seen[key] = 1;
+        var row = counts[key] || (counts[key] = { n: item.n, count: 0, rails: {} });
+        row.count++;
+        if (item.rr) row.rails[item.rr] = (row.rails[item.rr] || 0) + 1;
+      });
+    });
+    var best = null;
+    Object.keys(counts).forEach(function (k) {
+      var row = counts[k];
+      if (!best || row.count > best.count || (row.count === best.count && row.n < best.n)) best = row;
+    });
+    if (!best || best.count < 2) return null;
+    var railKey = topKey(best.rails).key;
+    var rail = railKey ? (publicName(railOf(railKey)) || publicName(railKey)) : '';
+    return { number: best.n, count: best.count, rail: rail };
+  }
+  function travelerType(trips, stats) {
+    var ridden = riddenTrips(trips);
+    if (!ridden.length || !stats || !(stats.trips > 0)) return null;
+    var n = ridden.length;
+    var dow = stats.dow || [0, 0, 0, 0, 0, 0, 0];
+    var weekend = (dow[0] || 0) + (dow[6] || 0);
+    var tod = stats.tod || {};
+    var morning = tod.Morning || 0;
+    var evening = (tod.Evening || 0) + (tod.Night || 0);
+    var bestRide = null;
+    Object.keys(stats.lineRide || {}).forEach(function (k) {
+      var ride = stats.lineRide[k];
+      if (!ride || !(ride.trips > 0)) return;
+      if (!bestRide || ride.trips > bestRide.trips) bestRide = ride;
+    });
+    var routeTrips = bestRide ? bestRide.trips : 0;
+    var routeName = bestRide ? (showPlace(bestRide.name) || publicName(bestRide.name)) : '';
+    var avgMiles = n ? (Number(stats.miles) || 0) / n : 0;
+    var stations = Number(stats.stations) || 0;
+    var rails = Number(stats.railroadCount) || Object.keys(stats.railCounts || {}).length;
+    function pct(part) { return Math.round((part / n) * 100); }
+    if (routeTrips >= 3 && routeTrips / n >= 0.5) {
+      return { name: 'Daily Commuter', reason: 'You rode ' + (routeName || 'the same route') + ' ' + routeTrips + ' times, ' + pct(routeTrips) + '% of your trips.' };
+    }
+    if (avgMiles >= 100 && n >= 1 && (Number(stats.miles) || 0) > 0) {
+      return { name: 'Long Hauler', reason: 'Your trips averaged ' + formatNum(avgMiles) + ' miles.' };
+    }
+    if (stations >= 8 || rails >= 3) {
+      var bits = [];
+      if (stations >= 8) bits.push(stations + ' stations');
+      if (rails >= 3) bits.push(rails + ' railroads');
+      return { name: 'Explorer', reason: 'You visited ' + bits.join(' across ') + '.' };
+    }
+    if (weekend / n >= 0.5 && weekend >= 2) {
+      return { name: 'Weekend Wanderer', reason: weekend + ' of your ' + n + ' trips were on a Saturday or Sunday.' };
+    }
+    if (morning / n >= 0.5 && morning >= 1) {
+      return { name: 'Early Bird', reason: morning + ' of your ' + n + ' trips started in the morning.' };
+    }
+    if (evening / n >= 0.5 && evening >= 1) {
+      return { name: 'Night Owl', reason: evening + ' of your ' + n + ' trips started in the evening or at night.' };
+    }
+    return { name: 'Rail Regular', reason: 'You logged ' + n + (n === 1 ? ' trip' : ' trips') + ' across your railroads.' };
+  }
+
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
@@ -338,14 +469,16 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      if (stats && stats.nextTrip) {
-        var upcoming = stats.nextTrip;
+      var upcomingTrip = nextScheduledTrip(trips, stats);
+      if (upcomingTrip) {
+        var upcoming = upcomingTrip;
         var upcomingSegs = Array.isArray(upcoming.segments) && upcoming.segments.length ? upcoming.segments : [upcoming];
         var upcomingFirst = upcomingSegs[0] || {};
         var upcomingLast = upcomingSegs[upcomingSegs.length - 1] || {};
         var upcomingFrom = showPlace(upcomingFirst.originName || upcoming.originName);
         var upcomingTo = showPlace(upcomingLast.destName || upcoming.destName);
-        var upcomingDate = new Date(upcomingFirst.departTime || upcomingFirst.startTime || upcoming.startTime || upcoming.departTime);
+        var upcomingMs = tripTimeMs(upcoming);
+        var upcomingDate = upcomingMs ? new Date(upcomingMs) : new Date(NaN);
         var upcomingDateLabel = isNaN(upcomingDate.getTime()) ? '' : upcomingDate.toLocaleDateString();
         cards.splice(2, 0, { id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
       }
@@ -365,16 +498,16 @@
         lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
       });
     }
-    if (stats.nextTrip) {
-      var next = stats.nextTrip;
+    var next = nextScheduledTrip(trips, stats);
+    if (next) {
       var nextSegs = Array.isArray(next.segments) && next.segments.length ? next.segments : [next];
       var first = nextSegs[0] || {};
       var last = nextSegs[nextSegs.length - 1] || {};
       var from = showPlace(first.originName || next.originName);
       var to = showPlace(last.destName || next.destName);
       var route = from && to ? (from + ' to ' + to) : (publicName(next.lineName || next.routeName) || 'Your scheduled trip');
-      var rawDate = first.departTime || first.startTime || next.startTime || next.departTime;
-      var date = rawDate instanceof Date ? rawDate : new Date(rawDate);
+      var nextMs = tripTimeMs(next);
+      var date = nextMs ? new Date(nextMs) : new Date(NaN);
       var dateLabel = !isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
       var train = next.trainNumber || next.trainNo || next.number || first.trainNumber || '';
       var details = [];
@@ -456,6 +589,22 @@
         lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.', 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.']
       });
     }
+    var topTrain = mostRiddenTrain(trips, railOf);
+    if (topTrain) {
+      add({
+        id: 'most-train', tone: 'rail', kicker: KICKER, title: 'Most Ridden Train',
+        big: 'Train ' + topTrain.number,
+        lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.']
+      });
+    }
+    var persona = travelerType(trips, stats);
+    if (persona) {
+      add({
+        id: 'traveler', tone: 'cover', kicker: KICKER, title: 'Type of Traveler',
+        big: persona.name,
+        lines: [persona.reason]
+      });
+    }
     var cardDefaults = [
       ['cover', 'cover', 'Trips Tracked', '0', 'Your completed trip count will appear here.'],
       ['miles', 'miles', 'Miles Traveled', '0', 'Your logged rail miles will appear here.'],
@@ -472,7 +621,7 @@
       if (cards.some(function (card) { return card.id === item[0]; })) return;
       cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
     });
-    var cardOrder = ['cover', 'miles', 'looking-ahead', 'rail', 'places', 'longest', 'line', 'month', 'time', 'streak', 'carbon'];
+    var cardOrder = ['cover', 'miles', 'looking-ahead', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
@@ -660,6 +809,7 @@
         route +
       '</div>' +
       '<div class="rr-wrapped-plate is-mark"><img class="rr-wrapped-mark" src="/assets/logo.png" alt="RailroadRadar"></div>' +
+      '<p class="rr-wrapped-url">railroadradar.com</p>' +
       hits +
       '</article>';
   }
@@ -704,11 +854,36 @@
     return (root.location && String(root.location.pathname || '').replace(/\/+$/, '').toLowerCase() === '/mytrips/tracked');
   }
 
+  var trackedPushed = false;
+  var trackedReturn = '';
+  function trackedHref() {
+    var search = (root.location && root.location.search) || '';
+    var hash = (root.location && root.location.hash) || '';
+    return '/MyTrips/Tracked/' + search + hash;
+  }
+  function enterTrackedUrl() {
+    if (!root.history || !root.location || isTrackedRoute()) return;
+    try {
+      trackedReturn = root.location.pathname + root.location.search + root.location.hash;
+      root.history.pushState({ rrTracked: 1 }, '', trackedHref());
+      trackedPushed = true;
+    } catch (_) {}
+  }
+  function leaveTrackedUrl() {
+    if (!trackedPushed || !root.history) return;
+    trackedPushed = false;
+    try {
+      if (root.history.state && root.history.state.rrTracked) root.history.back();
+      else root.history.replaceState(null, '', trackedReturn || '/mytrips/');
+    } catch (_) {}
+  }
   function closeViewer() {
     var el = document.getElementById('rr-wrapped');
-    if (!el) return;
-    el.hidden = true;
-    el.setAttribute('aria-hidden', 'true');
+    if (el) {
+      el.hidden = true;
+      el.setAttribute('aria-hidden', 'true');
+    }
+    leaveTrackedUrl();
   }
   function step(delta) {
     if (!pack || !pack.cards.length) return;
@@ -869,6 +1044,13 @@
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
     if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
     if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
+    ctx.save();
+    ctx.fillStyle = '#0ac700';
+    ctx.font = '700 ' + Math.round(w * 0.028) + 'px ' + DISPLAY;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('railroadradar.com', pad, bottom);
+    ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
       var nr = w * 0.034;
@@ -1073,6 +1255,7 @@
   async function openViewer() {
     trackedDebug('open-requested', { state: trackedSnapshot() });
     if (!adminNow()) { trackedDebug('open-blocked-not-admin', { state: trackedSnapshot() }); return; }
+    enterTrackedUrl();
     ensureViewer();
     var el = document.getElementById('rr-wrapped');
     var note = document.getElementById('rr-wrapped-note');
@@ -1134,7 +1317,13 @@
     }
     trackedDebug('wire-complete', { state: trackedSnapshot() });
   }
-  root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });
+  root.addEventListener('popstate', function () {
+    if (!isTrackedRoute()) {
+      trackedPushed = false;
+      var el = document.getElementById('rr-wrapped');
+      if (el) { el.hidden = true; el.setAttribute('aria-hidden', 'true'); }
+    } else if (adminNow()) openViewer();
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
 })(typeof window !== 'undefined' ? window : globalThis);
