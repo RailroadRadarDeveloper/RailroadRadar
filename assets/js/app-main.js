@@ -461,6 +461,10 @@
     };
     window.rrWrappedMiles = function(trip) { return tripMilesValue(trip); };
     window.rrWrappedWhen = function(trip) { return tripDepartInstant(trip); };
+    window.rrFindTripStation = findTripStation;
+    window.rrTripStationsForLine = getTripLogStationsForLine;
+    window.rrTripPolylines = rrGetCachedTripPolylines;
+    window.rrSnapTripPolyline = rrSnapToPolyline;
     window.rrWrappedPlace = function(trip, which) {
       try {
         const name = rrTripOdName(trip, which);

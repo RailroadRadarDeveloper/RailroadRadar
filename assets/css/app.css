@@ -7853,11 +7853,11 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 
 #rr-wrapped {
-  --rrw-stage: #14082a;
+  --rrw-stage: #07093e;
   position: fixed;
   inset: 0;
   z-index: 10080;
-  background: rgba(8, 2, 24, 0.84);
+  background: #07093e;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7883,14 +7883,17 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 #rr-wrapped .rr-wrapped-top h2 {
   margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
   color: #fff;
   font-family: "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
-  font-size: 22px;
+  font-size: clamp(16px, 4.4vw, 22px);
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: -0.02em;
 }
 #rr-wrapped-count {
+  flex: 0 0 auto;
   color: #fff;
   background: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
@@ -7924,7 +7927,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   color: #fff;
 }
 #rr-wrapped button:focus-visible {
-  outline: 3px solid #FFE14A;
+  outline: 3px solid #0ac700;
   outline-offset: 2px;
 }
 
@@ -7943,7 +7946,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   display: flex;
   flex-direction: column;
   color: var(--rrw-ink, #fff);
-  background: linear-gradient(165deg, var(--rrw-a, #6D28D9) 0%, var(--rrw-b, #07093e) 46%, var(--rrw-c, #3B0764) 100%);
+  background: linear-gradient(165deg, var(--rrw-a, #07093e) 0%, var(--rrw-b, #07093e) 46%, var(--rrw-c, #0b1458) 100%);
   font-family: "RR Wrapped", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
@@ -8050,7 +8053,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 .rr-wrapped-kicker {
   margin: 0;
-  color: var(--rrw-kicker, #FFE14A);
+  color: var(--rrw-kicker, #0ac700);
   font-size: 15px;
   font-size: 3.5cqw;
   font-weight: 700;
@@ -8082,6 +8085,14 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .rr-wrapped-big.is-mid { font-size: 36px; font-size: 8.4cqw; line-height: 0.98; letter-spacing: -0.03em; }
 .rr-wrapped-big.is-long { font-size: 30px; font-size: 6.8cqw; line-height: 1; letter-spacing: -0.03em; }
 .rr-wrapped-lines { max-width: 100%; }
+.rr-tracked-map {
+  display: block;
+  width: 100%;
+  height: min(28vh, 240px);
+  margin-top: 8px;
+  border-radius: 14px;
+  background: #07093e;
+}
 .rr-wrapped-lines p {
   margin: 0;
   max-width: 100%;
@@ -8106,7 +8117,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   height: 28px;
   margin-top: -14px;
   border-radius: 50%;
-  background: var(--rrw-stage, #14082a);
+  background: var(--rrw-stage, #07093e);
 }
 .rr-wrapped-notch.is-left { left: -14px; }
 .rr-wrapped-notch.is-right { right: -14px; }
