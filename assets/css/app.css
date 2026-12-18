@@ -8259,3 +8259,107 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   #rr-wrapped .rr-wrapped-lines p { font-size: 16px; }
   #rr-wrapped .rr-tracked-map { height: min(30vh, 260px); min-height: 200px; }
 }
+
+
+/* Wrapped story: keep one portrait download and fit every card element to the
+   available viewport, including route maps with long/complex geometry. */
+#rr-wrapped .rr-wrapped-shell { min-height: 0 !important; }
+#rr-wrapped-stage { min-height: 0 !important; overflow: hidden; }
+#rr-wrapped .rr-wrapped-card,
+#rr-wrapped .rr-wrapped-card.is-square {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(12px, 3.2vh, 28px) clamp(12px, 3vw, 40px) clamp(10px, 2.8vh, 24px);
+}
+#rr-wrapped .rr-wrapped-plate {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+#rr-wrapped .rr-wrapped-plate img {
+  max-width: 100%;
+  max-height: clamp(28px, 8vh, 76px);
+  object-fit: contain;
+}
+#rr-wrapped .rr-wrapped-plate.is-mark {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-top: clamp(4px, 1.4vh, 16px);
+}
+#rr-wrapped .rr-wrapped-plate.is-mark img {
+  max-height: clamp(22px, 5vh, 48px);
+}
+#rr-wrapped .rr-wrapped-story,
+#rr-wrapped .rr-wrapped-story:has(.rr-tracked-map) {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  justify-content: center !important;
+  gap: clamp(5px, 1.6vh, 16px);
+  margin-top: clamp(6px, 1.8vh, 20px);
+}
+#rr-wrapped .rr-wrapped-story > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#rr-wrapped .rr-wrapped-card h2,
+#rr-wrapped .rr-wrapped-big,
+#rr-wrapped .rr-wrapped-lines,
+#rr-wrapped .rr-wrapped-lines p {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+#rr-wrapped .rr-wrapped-card h2 {
+  font-size: clamp(20px, 4vw, 52px);
+  line-height: 1.02;
+}
+#rr-wrapped .rr-wrapped-big.is-num { font-size: clamp(34px, 9vw, 112px); }
+#rr-wrapped .rr-wrapped-big.is-short { font-size: clamp(24px, 5.5vw, 64px); }
+#rr-wrapped .rr-wrapped-big.is-mid { font-size: clamp(21px, 4vw, 46px); }
+#rr-wrapped .rr-wrapped-big.is-long { font-size: clamp(18px, 3.2vw, 38px); }
+#rr-wrapped .rr-wrapped-lines p {
+  font-size: clamp(12px, 1.65vw, 20px);
+  line-height: 1.25;
+}
+#rr-wrapped .rr-tracked-map {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: auto !important;
+  max-height: min(34vh, 320px);
+  object-fit: contain;
+  overflow: visible;
+}
+@media (max-width: 600px) {
+  #rr-wrapped .rr-wrapped-card,
+  #rr-wrapped .rr-wrapped-card.is-square {
+    padding: 12px 12px 10px;
+  }
+  #rr-wrapped .rr-wrapped-story,
+  #rr-wrapped .rr-wrapped-story:has(.rr-tracked-map) {
+    gap: clamp(5px, 1.2vh, 10px);
+    margin-top: 8px;
+  }
+  #rr-wrapped .rr-wrapped-card h2 { font-size: clamp(19px, 6vw, 28px); }
+  #rr-wrapped .rr-wrapped-big.is-num { font-size: clamp(32px, 12vw, 60px); }
+  #rr-wrapped .rr-wrapped-big.is-short { font-size: clamp(23px, 7vw, 34px); }
+  #rr-wrapped .rr-wrapped-big.is-mid { font-size: clamp(20px, 5.8vw, 28px); }
+  #rr-wrapped .rr-wrapped-big.is-long { font-size: clamp(18px, 5vw, 24px); }
+  #rr-wrapped .rr-wrapped-lines p { font-size: clamp(12px, 3.5vw, 16px); }
+  #rr-wrapped .rr-tracked-map {
+    max-height: min(28vh, 230px);
+  }
+}
+@media (max-height: 700px) {
+  #rr-wrapped .rr-wrapped-story,
+  #rr-wrapped .rr-wrapped-story:has(.rr-tracked-map) {
+    gap: 5px;
+    margin-top: 6px;
+  }
+  #rr-wrapped .rr-wrapped-plate.is-mark { margin-top: 4px; }
+  #rr-wrapped .rr-tracked-map { max-height: 25vh; }
+}
