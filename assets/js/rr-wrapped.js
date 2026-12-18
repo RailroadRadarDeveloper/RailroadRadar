@@ -1077,6 +1077,7 @@
       root.__rrTrackedAdminObserver = observer;
     }
   }
-  root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
 })(typeof window !== 'undefined' ? window : globalThis);
