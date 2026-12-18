@@ -599,15 +599,13 @@
       '<div class="rr-wrapped-actions">' +
       '<button type="button" id="rr-wrapped-prev">Back</button>' +
       '<button type="button" id="rr-wrapped-next">Next</button>' +
-      '<button type="button" id="rr-wrapped-save">Save Image (9:16)</button>' +
-      '<button type="button" id="rr-wrapped-square">Save Square (1:1)</button>' +
+      '<button type="button" id="rr-wrapped-save">Download Story</button>' +
       '</div></div>';
     document.body.appendChild(el);
     el.querySelector('#rr-wrapped-close').addEventListener('click', closeViewer);
     el.querySelector('#rr-wrapped-prev').addEventListener('click', function () { step(-1); });
     el.querySelector('#rr-wrapped-next').addEventListener('click', function () { step(1); });
     el.querySelector('#rr-wrapped-save').addEventListener('click', function () { saveCard(false); });
-    el.querySelector('#rr-wrapped-square').addEventListener('click', function () { saveCard(true); });
     el.querySelector('#rr-wrapped-stage').addEventListener('click', function (e) {
       var hit = e.target && e.target.closest ? e.target.closest('.rr-wrapped-hit') : null;
       if (!hit) return;
