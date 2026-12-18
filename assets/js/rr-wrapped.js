@@ -157,7 +157,7 @@
     return 'short';
   }
 
-  var KICKER = 'RailroadRadar Tracked';
+  var KICKER = '';
 
   function milesBetween(lat1, lon1, lat2, lon2) {
     var R = 3958.8;
@@ -592,7 +592,7 @@
       notches +
       '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/brand/mytrips-logo-wide.png" alt="MyTrips by RailroadRadar"></div>' +
       '<div class="rr-wrapped-story">' +
-        '<p class="rr-wrapped-kicker">' + esc(card.kicker || 'RailroadRadar Tracked') + '</p>' +
+        (card.kicker ? '<p class="rr-wrapped-kicker">' + esc(card.kicker) + '</p>' : '') +
         '<h2>' + esc(card.title || '') + '</h2>' +
         big +
         (lines ? ('<div class="rr-wrapped-lines">' + lines + '</div>') : '') +
@@ -638,7 +638,11 @@
     }
     requestAnimationFrame(frame);
   }
-  function closeViewer() {
+
+  function isTrackedRoute() {
+    return (root.location && String(root.location.pathname || '').replace(/\\/+$/, '').toLowerCase() === '/mytrips/tracked');
+  }
+\n  function closeViewer() {
     var el = document.getElementById('rr-wrapped');
     if (!el) return;
     el.hidden = true;
@@ -656,7 +660,7 @@
     el.hidden = true;
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<div class="rr-wrapped-shell" role="dialog" aria-modal="true" aria-labelledby="rr-wrapped-title">' +
-      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">RailroadRadar Tracked</h2><span id="rr-wrapped-count"></span>' +
+      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">Tracked</h2><span id="rr-wrapped-count"></span>' +
       '<button type="button" class="rr-wrapped-close" id="rr-wrapped-close">Close</button></div>' +
       '<div id="rr-wrapped-stage"></div>' +
       '<p class="rr-wrapped-note" id="rr-wrapped-note"></p>' +
@@ -1050,6 +1054,6 @@
     });
     setEntry(adminNow());
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
 })(typeof window !== 'undefined' ? window : globalThis);
