@@ -493,9 +493,10 @@
 
   function adminNow() {
     try {
-      if (root.rrWrappedIsAdmin) return !!root.rrWrappedIsAdmin();
-      // site-nav.js marks the shared admin badge only after Firebase admin
-      // permissions have been resolved. Use that same verified page state.
+      if (root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()) return true;
+      // site-nav.js exposes its verified admin state on this header control.
+      var adminButton = document.getElementById('btn-admin-header');
+      if (adminButton && adminButton.classList.contains('is-visible')) return true;
       var badge = document.getElementById('header-admin-badge');
       if (badge && badge.classList.contains('is-visible')) return true;
       var globalBadge = document.querySelector('.rr-global-verified-badge.is-visible');
@@ -514,10 +515,37 @@
       btn.setAttribute('aria-hidden', 'true');
     }
   }
+  function isMyTripsPage() {
+    var path = String(root.location && root.location.pathname || '').replace(/\\/+$/, '').toLowerCase();
+    return path === '/mytrips' || path === '/mytrips/tracked';
+  }
+  function ensureHeaderEntry(show) {
+    if (!isMyTripsPage()) return;
+    var link = document.getElementById('rr-tracked-header-open');
+    if (!link) {
+      var header = document.querySelector('.header') || document.querySelector('header');
+      if (!header) return;
+      var host = header.querySelector('.header-right') || header;
+      link = document.createElement('a');
+      link.id = 'rr-tracked-header-open';
+      link.href = '/MyTrips/Tracked/';
+      link.textContent = 'Tracked';
+      link.setAttribute('aria-label', 'Open Tracked');
+      link.style.cssText = 'display:none;align-items:center;justify-content:center;margin-left:8px;padding:8px 12px;border:1px solid rgba(255,255,255,.55);border-radius:8px;background:transparent;color:#fff;font:600 13px/1 Arial,sans-serif;text-decoration:none;white-space:nowrap;';
+      var adminButton = host.querySelector('#btn-admin-header');
+      if (adminButton && adminButton.parentNode === host) adminButton.insertAdjacentElement('afterend', link);
+      else host.appendChild(link);
+    }
+    link.style.display = show ? 'inline-flex' : 'none';
+    link.setAttribute('aria-hidden', show ? 'false' : 'true');
+    if (show) link.removeAttribute('tabindex');
+    else link.setAttribute('tabindex', '-1');
+  }
   function setEntry(on) {
     var show = !!(on && adminNow());
     setOne(document.getElementById('rr-wrapped-open'), show);
     setOne(document.getElementById('rr-tracked-banner'), show);
+    ensureHeaderEntry(show);
     if (!show) closeViewer();
   }
   root.rrWrappedOnAdmin = setEntry;
@@ -1061,14 +1089,23 @@
       el.addEventListener('click', function () { openViewer(); });
     });
     setEntry(adminNow());
-    // Firebase admin resolution in site-nav.js is asynchronous. Re-check when
-    // its shared admin badge becomes visible so the entry button is restored.
+    // Firebase admin resolution in site-nav.js is asynchronous. Its admin
+    // dashboard button is the authoritative shared signal on MyTrips pages.
     if (root.MutationObserver && !root.__rrTrackedAdminObserver) {
-      var observer = new root.MutationObserver(function () { setEntry(adminNow()); });
-      var header = document.querySelector('header') || document.body;
+      var observer = new root.MutationObserver(function () {
+        var admin = adminNow();
+        setEntry(admin);
+        if (isTrackedRoute() && admin) {
+          var viewer = document.getElementById('rr-wrapped');
+          if (!viewer || viewer.hidden) openViewer();
+        }
+      });
+      var header = document.querySelector('.header') || document.querySelector('header') || document.body;
       if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'] });
       root.__rrTrackedAdminObserver = observer;
     }
+    // Direct visits and refreshes on /MyTrips/Tracked/ must open the story too.
+    if (isTrackedRoute() && adminNow()) openViewer();
   }
   root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
