@@ -516,7 +516,7 @@
     }
   }
   function isMyTripsPage() {
-    var path = String(root.location && root.location.pathname || '').replace(/\\/+$/, '').toLowerCase();
+    var path = String(root.location && root.location.pathname || '').replace(/\/+$/, '').toLowerCase();
     return path === '/mytrips' || path === '/mytrips/tracked';
   }
   function ensureHeaderEntry(show) {
@@ -676,7 +676,7 @@
   }
 
   function isTrackedRoute() {
-    return (root.location && String(root.location.pathname || '').replace(/\\/+$/, '').toLowerCase() === '/mytrips/tracked');
+    return (root.location && String(root.location.pathname || '').replace(/\/+$/, '').toLowerCase() === '/mytrips/tracked');
   }
 \n  function closeViewer() {
     var el = document.getElementById('rr-wrapped');
