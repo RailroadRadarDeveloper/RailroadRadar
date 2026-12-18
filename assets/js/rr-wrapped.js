@@ -320,8 +320,24 @@
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
-    if (!stats || !(stats.trips > 0)) {
-      var emptyCards = [{ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '', lines: ['Log a ride in MyTrips and your RailroadRadar Tracked story will show up here.'] }];
+    var cards = [];
+    var hasTrips = !!(stats && stats.trips > 0);
+    if (!hasTrips) {
+      cards.push({ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '0', lines: ['Log a ride in MyTrips to start filling in your stats.'] });
+      [
+        ['cover', 'cover', 'Trips Tracked', '0', 'Your completed trip count will appear here.'],
+        ['miles', 'miles', 'Miles Traveled', '0', 'Your logged rail miles will appear here.'],
+        ['rail', 'rail', 'Top Railroad', 'No data yet', 'Your most-used railroad will appear here.'],
+        ['places', 'places', 'Stations Visited', '0', 'Your visited stations will appear here.'],
+        ['longest', 'longest', 'Longest Trip', 'No data yet', 'Your longest trip will appear here.'],
+        ['line', 'line', 'Top Route', 'No data yet', 'Your most-used route will appear here.'],
+        ['month', 'month', 'Busiest Month', 'No data yet', 'Your busiest month will appear here.'],
+        ['time', 'time', 'Favorite Time of Day', 'No data yet', 'Your most common departure time will appear here.'],
+        ['streak', 'streak', 'Longest Streak', '0', 'Your consecutive riding days will appear here.'],
+        ['carbon', 'carbon', 'CO2 Saved', 'No data yet', 'Your estimated CO2 savings will appear here.']
+      ].forEach(function (item) {
+        cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
+      });
       if (stats && stats.nextTrip) {
         var upcoming = stats.nextTrip;
         var upcomingSegs = Array.isArray(upcoming.segments) && upcoming.segments.length ? upcoming.segments : [upcoming];
@@ -331,11 +347,10 @@
         var upcomingTo = showPlace(upcomingLast.destName || upcoming.destName);
         var upcomingDate = new Date(upcomingFirst.departTime || upcomingFirst.startTime || upcoming.startTime || upcoming.departTime);
         var upcomingDateLabel = isNaN(upcomingDate.getTime()) ? '' : upcomingDate.toLocaleDateString();
-        emptyCards.push({ id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
+        cards.splice(2, 0, { id: 'looking-ahead', tone: 'lookingAhead', kicker: KICKER, title: 'Looking Ahead', big: upcomingFrom && upcomingTo ? upcomingFrom + ' to ' + upcomingTo : 'Your scheduled trip', lines: ['Your next scheduled trip' + (upcomingDateLabel ? ' · ' + upcomingDateLabel : '') + '.'] });
       }
-      return { cards: emptyCards, summary: stats };
+      return { cards: cards, summary: stats };
     }
-    var cards = [];
     function add(card) { if (card && card.title) cards.push(card); }
     var n = stats.trips;
     add({
@@ -441,6 +456,27 @@
         lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.', 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.']
       });
     }
+    var cardDefaults = [
+      ['cover', 'cover', 'Trips Tracked', '0', 'Your completed trip count will appear here.'],
+      ['miles', 'miles', 'Miles Traveled', '0', 'Your logged rail miles will appear here.'],
+      ['rail', 'rail', 'Top Railroad', 'No data yet', 'Your most-used railroad will appear here.'],
+      ['places', 'places', 'Stations Visited', '0', 'Your visited stations will appear here.'],
+      ['longest', 'longest', 'Longest Trip', 'No data yet', 'Your longest trip will appear here.'],
+      ['line', 'line', 'Top Route', 'No data yet', 'Your most-used route will appear here.'],
+      ['month', 'month', 'Busiest Month', 'No data yet', 'Your busiest month will appear here.'],
+      ['time', 'time', 'Favorite Time of Day', 'No data yet', 'Your most common departure time will appear here.'],
+      ['streak', 'streak', 'Longest Streak', '0', 'Your consecutive riding days will appear here.'],
+      ['carbon', 'carbon', 'CO2 Saved', 'No data yet', 'Your estimated CO2 savings will appear here.']
+    ];
+    cardDefaults.forEach(function (item) {
+      if (cards.some(function (card) { return card.id === item[0]; })) return;
+      cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
+    });
+    var cardOrder = ['cover', 'miles', 'looking-ahead', 'rail', 'places', 'longest', 'line', 'month', 'time', 'streak', 'carbon'];
+    cards.sort(function (a, b) {
+      var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+    });
     cards.forEach(function (card) {
       card.lines = (card.lines || []).filter(Boolean);
       if (card.countUp == null || !isFinite(Number(card.countUp))) delete card.countUp;
