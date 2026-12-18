@@ -491,22 +491,64 @@
   var index = 0;
   var pack = null;
 
+  // Opt-in diagnostics: visit /MyTrips/Tracked/?rrdebug=tracked, then inspect
+  // window.rrTrackedDiagnostics() and the [RR Tracked] console entries.
+  var TRACKED_DEBUG = false;
+  try { TRACKED_DEBUG = new URLSearchParams(root.location.search).get('rrdebug') === 'tracked'; } catch (_) {}
+  var trackedDebugEvents = [];
+  function trackedDebug(event, details) {
+    if (!TRACKED_DEBUG) return;
+    var record = { event: event, at: new Date().toISOString(), path: root.location && root.location.pathname, details: details || {} };
+    trackedDebugEvents.push(record);
+    if (trackedDebugEvents.length > 100) trackedDebugEvents.shift();
+    try { root.console.info('[RR Tracked]', record); } catch (_) {}
+  }
+  function trackedElementState(id) {
+    var el = document.getElementById(id);
+    return el ? { exists: true, hidden: !!el.hidden, className: String(el.className || ''), ariaHidden: el.getAttribute('aria-hidden'), wired: el.getAttribute('data-wired') } : { exists: false };
+  }
+  function trackedSnapshot() {
+    var adminButton = document.getElementById('btn-admin-header');
+    var badge = document.getElementById('header-admin-badge');
+    var globalBadge = document.querySelector('.rr-global-verified-badge');
+    return {
+      readyState: document.readyState,
+      path: root.location && root.location.pathname,
+      adminButton: adminButton ? { exists: true, className: adminButton.className, hidden: !!adminButton.hidden } : { exists: false },
+      headerAdminBadge: badge ? { exists: true, className: badge.className, hidden: !!badge.hidden } : { exists: false },
+      globalVerifiedBadge: globalBadge ? { exists: true, className: globalBadge.className, title: globalBadge.title } : { exists: false },
+      adminPredicateExists: typeof root.rrWrappedIsAdmin === 'function',
+      loadTripsExists: typeof root.rrWrappedLoadTrips === 'function',
+      openButton: trackedElementState('rr-wrapped-open'),
+      trackedBanner: trackedElementState('rr-tracked-banner'),
+      viewer: trackedElementState('rr-wrapped')
+    };
+  }
+  root.rrTrackedDiagnostics = function () {
+    var snapshot = trackedSnapshot();
+    try { root.console.info('[RR Tracked] Current diagnostics', snapshot, trackedDebugEvents.slice()); } catch (_) {}
+    return { snapshot: snapshot, events: trackedDebugEvents.slice() };
+  };
+  trackedDebug('script-evaluated', { script: (document.currentScript && document.currentScript.src) || 'currentScript unavailable' });
+
   function adminNow() {
     try {
       // site-nav.js exposes the admin dashboard control only after the
       // authenticated user's admin permissions have been resolved.
       var adminButton = document.getElementById('btn-admin-header');
-      if (adminButton && adminButton.classList.contains('is-visible')) return true;
+      if (adminButton && adminButton.classList.contains('is-visible')) { trackedDebug('admin-detected', { source: 'btn-admin-header' }); return true; }
 
       // Other pages may provide a shared admin predicate. A false/early
       // result must not override the verified admin state already on the page.
-      if (root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()) return true;
+      if (root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()) { trackedDebug('admin-detected', { source: 'rrWrappedIsAdmin' }); return true; }
 
       var badge = document.getElementById('header-admin-badge');
-      if (badge && badge.classList.contains('is-visible')) return true;
+      if (badge && badge.classList.contains('is-visible')) { trackedDebug('admin-detected', { source: 'header-admin-badge' }); return true; }
       var globalBadge = document.querySelector('.rr-global-verified-badge.is-visible');
-      return !!globalBadge && globalBadge.title === 'Admin';
-    } catch (_) { return false; }
+      var result = !!globalBadge && globalBadge.title === 'Admin';
+      trackedDebug('admin-check', { result: result, state: trackedSnapshot() });
+      return result;
+    } catch (err) { trackedDebug('admin-check-error', { message: String(err && err.message || err) }); return false; }
   }
   function setOne(btn, show) {
     if (!btn) return;
@@ -521,7 +563,9 @@
     }
   }
   function setEntry(on) {
-    var show = !!(on && adminNow());
+    var admin = adminNow();
+    var show = !!(on && admin);
+    trackedDebug('set-entry', { requested: !!on, admin: admin, show: show, state: trackedSnapshot() });
     setOne(document.getElementById('rr-wrapped-open'), show);
     setOne(document.getElementById('rr-tracked-banner'), show);
     if (!show) closeViewer();
@@ -1024,7 +1068,8 @@
     }
   }
   async function openViewer() {
-    if (!adminNow()) return;
+    trackedDebug('open-requested', { state: trackedSnapshot() });
+    if (!adminNow()) { trackedDebug('open-blocked-not-admin', { state: trackedSnapshot() }); return; }
     ensureViewer();
     var el = document.getElementById('rr-wrapped');
     var note = document.getElementById('rr-wrapped-note');
@@ -1032,10 +1077,13 @@
     el.setAttribute('aria-hidden', 'false');
     if (note) note.textContent = 'Gathering your trips…';
     var loaded = null;
-    try { loaded = await root.rrWrappedLoadTrips(); } catch (err) { loaded = null; }
+    if (typeof root.rrWrappedLoadTrips !== 'function') trackedDebug('trip-loader-missing', { state: trackedSnapshot() });
+    try { loaded = await root.rrWrappedLoadTrips(); trackedDebug('trip-load-resolved', { valid: !!loaded, tripsIsArray: !!(loaded && Array.isArray(loaded.trips)), tripCount: loaded && Array.isArray(loaded.trips) ? loaded.trips.length : null, complete: loaded && loaded.complete, milesExact: loaded && loaded.milesExact }); }
+    catch (err) { trackedDebug('trip-load-rejected', { name: err && err.name, message: String(err && err.message || err), stack: String(err && err.stack || '').slice(0, 1600) }); loaded = null; }
     if (!adminNow()) { closeViewer(); return; }
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
     if (!loaded || !Array.isArray(loaded.trips)) {
+      trackedDebug('trip-load-invalid-result', { loadedType: typeof loaded, keys: loaded && typeof loaded === 'object' ? Object.keys(loaded) : [] });
       if (note) note.textContent = 'We could not load your trips just now. Please try again in a moment.';
       pack = buildWrapped([], {}, null);
       index = 0;
@@ -1057,25 +1105,31 @@
     }, stats);
     index = 0;
     if (note) note.textContent = '';
+    trackedDebug('story-built', { cardCount: pack && pack.cards ? pack.cards.length : 0, statsAvailable: !!stats, state: trackedSnapshot() });
     paint();
+    trackedDebug('story-painted', { state: trackedSnapshot() });
   }
 
   function wire() {
+    trackedDebug('wire-start', { state: trackedSnapshot() });
     ['rr-wrapped-open', 'rr-tracked-banner'].forEach(function (id) {
       var el = document.getElementById(id);
-      if (!el || el.getAttribute('data-wired') === '1') return;
+      if (!el || el.getAttribute('data-wired') === '1') { trackedDebug('wire-skip-element', { id: id, exists: !!el, alreadyWired: !!(el && el.getAttribute('data-wired') === '1') }); return; }
       el.setAttribute('data-wired', '1');
-      el.addEventListener('click', function () { openViewer(); });
+      el.addEventListener('click', function () { trackedDebug('entry-click', { id: id }); openViewer(); });
+      trackedDebug('entry-wired', { id: id });
     });
     setEntry(adminNow());
     // Firebase admin resolution in site-nav.js is asynchronous. Re-check when
     // its shared admin badge becomes visible so the entry button is restored.
     if (root.MutationObserver && !root.__rrTrackedAdminObserver) {
-      var observer = new root.MutationObserver(function () { setEntry(adminNow()); });
+      var observer = new root.MutationObserver(function (mutations) { trackedDebug('admin-dom-mutation', { count: mutations.length, state: trackedSnapshot() }); setEntry(adminNow()); });
       var header = document.querySelector('header') || document.body;
       if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'] });
       root.__rrTrackedAdminObserver = observer;
+      trackedDebug('admin-observer-started', { target: header && header.tagName });
     }
+    trackedDebug('wire-complete', { state: trackedSnapshot() });
   }
   root.addEventListener('popstate', function () { if (!isTrackedRoute()) closeViewer(); else if (adminNow()) openViewer(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
