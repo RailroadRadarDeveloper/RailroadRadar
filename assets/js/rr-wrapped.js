@@ -552,14 +552,17 @@
   }
   function setOne(btn, show) {
     if (!btn) return;
+    // Only touch attributes/classes when the value actually changes. Chrome
+    // queues a class mutation record even for a no-op classList.remove/add,
+    // which would re-trigger the admin MutationObserver forever and freeze the page.
     if (show) {
-      btn.hidden = false;
-      btn.classList.add('is-visible');
-      btn.setAttribute('aria-hidden', 'false');
+      if (btn.hidden) btn.hidden = false;
+      if (!btn.classList.contains('is-visible')) btn.classList.add('is-visible');
+      if (btn.getAttribute('aria-hidden') !== 'false') btn.setAttribute('aria-hidden', 'false');
     } else {
-      btn.hidden = true;
-      btn.classList.remove('is-visible');
-      btn.setAttribute('aria-hidden', 'true');
+      if (!btn.hidden) btn.hidden = true;
+      if (btn.classList.contains('is-visible')) btn.classList.remove('is-visible');
+      if (btn.getAttribute('aria-hidden') !== 'true') btn.setAttribute('aria-hidden', 'true');
     }
   }
   function setEntry(on) {
