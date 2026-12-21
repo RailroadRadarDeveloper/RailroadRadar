@@ -112,6 +112,15 @@
 			var container = this._container = L.DomUtil.create("div", "leaflet-gl-layer");
 			// Same origin Leaflet uses for route lines, so a zoom scale stays pinned to the overlay.
 			container.style.transformOrigin = "0 0";
+			// Leaflet animates the route SVG with a 0.25 s transform transition during
+			// animated zooms. Give the basemap container the same transition so it
+			// follows the lines instead of jumping straight to the final scale.
+			if (!document.getElementById("rr-gl-zoom-sync")) {
+				var st = document.createElement("style");
+				st.id = "rr-gl-zoom-sync";
+				st.textContent = ".leaflet-zoom-anim .leaflet-gl-layer{transition:transform 0.25s cubic-bezier(0,0,0.25,1)}";
+				document.head.appendChild(st);
+			}
 			this._resizeContainer();
 			var offset = this._map.getSize().multiplyBy(this.options.padding);
 			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
@@ -270,11 +279,14 @@
 			clearTimeout(this._settleTimer);
 			// Batch a trackpad flurry into one redraw. The CSS transform keeps the
 			// current frame glued to the overlays until then.
-			this._settleTimer = setTimeout(function() {
-				self._settleTimer = null;
-				if (!self._map || self._zooming || self._zoomSerial !== serial) return;
-				self._settleZoom();
-			}, 80);
+			// Settle now, in the same task as Leaflet's zoomend, which has already reset
+			// the route SVG and markers to the new zoom. Waiting (the old 80 ms batching
+			// delay) left the basemap showing the previous, still-scaled frame while the
+			// lines and trains were already redrawn at the new zoom.
+			self._settleZoom();
+			if (self._settling && self._glMap && typeof self._glMap.redraw === "function") {
+				try { self._glMap.redraw(); } catch (err) {}
+			}
 		},
 		_settleZoom: function() {
 			if (!this._map || !this._glMap || this._zooming || this._settling) return;

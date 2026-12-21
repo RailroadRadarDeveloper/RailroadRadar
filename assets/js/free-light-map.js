@@ -24,7 +24,7 @@
         window.maplibregl = gl;
         gl.setWorkerUrl(root + 'maplibre-gl-worker.mjs');
         gl.setWorkerCount(1);
-        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=6fad820f83');
+        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=aa8c81bc37');
       });
       resources = new Promise(function (resolve, reject) {
         var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
@@ -102,7 +102,9 @@
           }
           if (this._mapRef !== map || generation !== this._generation) return;
           var vector = this._vector = L.maplibreGL({
-            style: this._styleUrl, padding: 0,
+            style: this._styleUrl, // Draw one extra viewport on every side so zooming out keeps the basemap
+            // under the route lines and trains instead of shrinking to a rectangle.
+            padding: 1,
             interactive: false, attributionControl: false, pixelRatio: 1,
             // No extra fade. The previous frame stays up (preserveDrawingBuffer)
             // and the page behind the canvas is the land color.
