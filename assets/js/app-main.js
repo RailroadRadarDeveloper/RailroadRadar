@@ -10906,6 +10906,21 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           return !!(snap.exists && (snap.data() || {}).required !== false);
         } catch (_) { return false; }
       }
+      const RR_SECTION_FIELDS = ['sectionMode', 'sectionTrainNumber', 'sectionDestination', 'sectionSplitPoint', 'sectionStopAtSplit'];
+      // True when the report carries no train-section choice, so the section fields can be left out.
+      function rrCanDropEmptySectionFields(d) {
+        if (!d || !RR_SECTION_FIELDS.some(function(k) { return k in d; })) return false;
+        return String(d.sectionMode || '') === ''
+          && String(d.sectionTrainNumber || '') === ''
+          && String(d.sectionDestination || '') === ''
+          && String(d.sectionSplitPoint || '') === ''
+          && d.sectionStopAtSplit !== true;
+      }
+      function rrWithoutSectionFields(d) {
+        const out = Object.assign({}, d);
+        RR_SECTION_FIELDS.forEach(function(k) { delete out[k]; });
+        return out;
+      }
       async function submitTrainReport(payload) {
         if (!auth || !auth.currentUser) throw new Error('Sign in required');
         if (!db) throw new Error('Firestore is not configured');
@@ -11103,10 +11118,20 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           try {
             await db.collection('pendingReports').doc(docId).set(pendingData);
           } catch (pendingErr) {
-            if (pendingErr && pendingErr.code === 'permission-denied') {
-              throw new Error('Your report could not be sent for approval. If someone else\'s report for this train is already waiting, try again after it has been reviewed.');
+            if (pendingErr && pendingErr.code === 'permission-denied' && rrCanDropEmptySectionFields(pendingData)) {
+              // Older deployed rules reject the train-section fields. Retry without them when no section was chosen.
+              try {
+                await db.collection('pendingReports').doc(docId).set(rrWithoutSectionFields(pendingData));
+                pendingErr = null;
+              } catch (retryErr) { pendingErr = retryErr; }
             }
-            throw pendingErr;
+            if (!pendingErr) {
+              // Saved on the retry without the empty train-section fields.
+            } else if (pendingErr.code === 'permission-denied') {
+              throw new Error('Your report could not be sent for approval. If someone else\'s report for this train is already waiting, try again after it has been reviewed.');
+            } else {
+              throw pendingErr;
+            }
           }
           try {
             if (typeof window.logUserAction === 'function') {
@@ -11115,7 +11140,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           } catch (_) {}
           return { pending: true, id: docId };
         }
-        await ref.set(data, { merge: true });
+        try {
+          await ref.set(data, { merge: true });
+        } catch (writeErr) {
+          if (!(writeErr && writeErr.code === 'permission-denied' && rrCanDropEmptySectionFields(data))) throw writeErr;
+          // Older deployed rules reject the train-section fields. Retry without them when no section was chosen.
+          await ref.set(rrWithoutSectionFields(data), { merge: true });
+        }
         try {
           const localRow = Object.assign({ id: docId }, data, {
             createdAt: existing.exists ? Date.now() : Date.now(),
