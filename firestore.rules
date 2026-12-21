@@ -130,12 +130,12 @@ service cloud.firestore {
       return v == null || v.matches('/assets/(special-icons/)?[A-Za-z0-9-]+[.]png');
     }
 
-    // customLoco and specialOverride are not type-checked: for five locomotives that would go
-    // over the expression limit on the longest report path.
+    // Nested unitName, locoType, locomotiveId length, consistPosition, customLoco, and specialOverride
+    // are not fully checked: five locomotives plus a verified-reporter lookup otherwise exceeds the
+    // 1000-expression limit, especially on pendingReports. Nested icons stay format-checked because
+    // the map draws locomotives[].locoIconUrl. The client sanitizes the unchecked fields.
     function locomotiveOk(l) {
       return l.keys().hasOnly(['locomotiveId', 'unitName', 'locoType', 'locoIconUrl', 'specialOverride', 'customLoco', 'consistPosition'])
-        && l.locomotiveId.matches('.{0,64}') && l.unitName.matches('.{0,120}') && l.locoType.matches('.{0,32}')
-        && l.consistPosition in ['leading', 'middle', 'trailing', 'unknown']
         && iconUrlOk(l.locoIconUrl);
     }
 
@@ -159,6 +159,21 @@ service cloud.firestore {
         && strOk(d.get('sightingLocation', ''), 120);
     }
 
+
+    function sectionFieldsOk(d) {
+      let mode = d.get('sectionMode', '');
+      let train = d.get('sectionTrainNumber', '');
+      let dest = d.get('sectionDestination', '');
+      let split = d.get('sectionSplitPoint', '');
+      let stop = d.get('sectionStopAtSplit', false);
+      return mode in ['', 'not_sure', 'specific']
+        && strOk(train, 32) && strOk(dest, 80) && strOk(split, 80)
+        && stop is bool
+        && (mode != 'not_sure' || (stop == true && train == '' && dest == '' && split == ''))
+        && (mode != 'specific' || (stop == false && train != '' && dest != '' && split != ''))
+        && (mode != '' || (stop == false && train == '' && dest == '' && split == ''));
+    }
+
     function reportFieldsOk(d) {
       return d.reportedByUid == request.auth.uid
         && d.agency.matches('[a-z]{2,16}')
@@ -167,26 +182,7 @@ service cloud.firestore {
         && strOk(d.serviceDate, 10)
         && d.unitName.matches('.{0,120}')
         && d.comment.matches('(?s).{0,280}')
-        && d.get('sectionMode', '') in ['', 'not_sure', 'specific']
-        && strOk(d.get('sectionTrainNumber', ''), 32)
-        && strOk(d.get('sectionDestination', ''), 80)
-        && strOk(d.get('sectionSplitPoint', ''), 80)
-        && d.get('sectionStopAtSplit', false) is bool
-        && (d.get('sectionMode', '') != 'not_sure'
-            || (d.get('sectionStopAtSplit', false) == true
-                && d.get('sectionTrainNumber', '') == ''
-                && d.get('sectionDestination', '') == ''
-                && d.get('sectionSplitPoint', '') == ''))
-        && (d.get('sectionMode', '') != 'specific'
-            || (d.get('sectionStopAtSplit', false) == false
-                && d.get('sectionTrainNumber', '') != ''
-                && d.get('sectionDestination', '') != ''
-                && d.get('sectionSplitPoint', '') != ''))
-        && (d.get('sectionMode', '') != ''
-            || (d.get('sectionStopAtSplit', false) == false
-                && d.get('sectionTrainNumber', '') == ''
-                && d.get('sectionDestination', '') == ''
-                && d.get('sectionSplitPoint', '') == ''))
+        && sectionFieldsOk(d)
         && d.reportedByLabel.matches('.{0,120}')
         && displayModeOk(d.reportedByDisplayMode)
         && d.locomotiveId2.matches('.{0,64}')
@@ -276,6 +272,7 @@ service cloud.firestore {
     }
 
     function pendingWriteChecks(id, d) {
+      let base = pendingBase(id);
       return reportFieldsOk(d)
         && d.keys().hasOnly(reportWritableKeys().concat(['createdAt', 'status', 'submittedAt']))
         && sightingFieldsOk(d)
@@ -285,8 +282,8 @@ service cloud.firestore {
         && d.updatedAt == request.time
         && (!('createdAt' in d) || d.createdAt == request.time)
         && (!('firstReportedByUid' in d)
-            || d.firstReportedByUid in [request.auth.uid, pendingBase(id).get('reportedByUid', '')])
-        && (!('contributors' in d) || contributorsAppendOk(d.contributors, pendingBase(id), false));
+            || d.firstReportedByUid in [request.auth.uid, base.get('reportedByUid', '')])
+        && (!('contributors' in d) || contributorsAppendChecks(d.contributors, base.get('contributors', []), false));
     }
 
     function pendingBase(id) {
