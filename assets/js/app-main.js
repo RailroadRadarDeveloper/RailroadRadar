@@ -10910,6 +10910,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!auth || !auth.currentUser) throw new Error('Sign in required');
         if (!db) throw new Error('Firestore is not configured');
         const user = auth.currentUser;
+        if (!user.emailVerified) throw new Error('Verify your email address before submitting a report.');
         const ban = await checkUserBanned(user);
         if (ban) {
           const why = ban.reason ? (' Reason: ' + ban.reason) : '';
@@ -10932,10 +10933,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!future && agency === 'mbta' && !vehicleId) throw new Error('Vehicle ID is required');
         if (future && !vehicleId) vehicleId = '';
         const locomotiveId = payload.locomotiveId != null ? String(payload.locomotiveId).trim() : (agency === 'mbta' ? '' : vehicleId);
-        const unitName = payload.unitName || (rosterEntry(agency, agency === 'mbta' ? locomotiveId : vehicleId) || {}).name || (agency === 'mbta' ? (locomotiveId || vehicleId) : vehicleId);
+        const unitName = String(payload.unitName || (rosterEntry(agency, agency === 'mbta' ? locomotiveId : vehicleId) || {}).name || (agency === 'mbta' ? (locomotiveId || vehicleId) : vehicleId) || '').slice(0, 120);
         const docId = trainReportDocId(agency, trainNumber, vehicleId, serviceDate);
         const ref = db.collection('trainReports').doc(docId);
         const existing = await ref.get();
+        if (existing.exists) {
+          const prevUpdated = existing.data() && existing.data().updatedAt;
+          const prevMs = prevUpdated && typeof prevUpdated.toMillis === 'function'
+            ? prevUpdated.toMillis()
+            : (prevUpdated ? new Date(prevUpdated).getTime() : 0);
+          if (prevMs && Date.now() - prevMs < 30000) {
+            throw new Error('This train was updated less than 30 seconds ago. Wait a moment and try again.');
+          }
+        }
         const now = firebase.firestore.FieldValue.serverTimestamp();
         const reportedByEmail = user.email || null;
         const reportedByName = (user.displayName && String(user.displayName).trim()) || null;
@@ -10997,7 +11007,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         // The rules only accept /assets/ icons on reports.
         function assetIconOrNull(url) {
           const p = rrAssetPath(url);
-          return /^\/assets\/[A-Za-z0-9-]+[.]png$/.test(p) ? p : null;
+          return /^\/assets\/(?:special-icons\/)?[A-Za-z0-9-]+[.]png$/.test(p) ? p : null;
+        }
+        function reportLocoTypeOrEmpty(value) {
+          return value ? String(value).slice(0, 32) : '';
+        }
+        function reportPhotoOrNull(url) {
+          const u = String(url || '').trim();
+          return (u.length <= 500 && /^https:\/\/lh[0-9]+\.googleusercontent\.com\//.test(u)) ? u : null;
         }
         const fvDelete = firebase.firestore.FieldValue.delete();
         const data = {
@@ -11009,7 +11026,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           reportedByUid: user.uid,
           reportedByDisplayMode: reportedByDisplayMode,
           reportedByLabel: reportedByLabel,
-          reportedByPhotoURL: user.photoURL || null,
+          reportedByPhotoURL: reportPhotoOrNull(user.photoURL),
           reportedByVerified: !!reporterVerified,
           updatedAt: now,
           comment: payload.comment ? String(payload.comment).trim().slice(0, 280) : '',
@@ -11038,9 +11055,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (locosPayload && locosPayload.length) {
           data.locomotives = locosPayload.slice(0, 5).map(function(L) {
             return {
-              locomotiveId: L.locomotiveId != null ? String(L.locomotiveId).trim() : '',
-              unitName: L.unitName || '',
-              locoType: L.locoType ? String(L.locoType) : '',
+              locomotiveId: L.locomotiveId != null ? String(L.locomotiveId).trim().slice(0, 64) : '',
+              unitName: String(L.unitName || '').slice(0, 120),
+              locoType: reportLocoTypeOrEmpty(L.locoType),
               locoIconUrl: assetIconOrNull(L.locoIconUrl),
               specialOverride: !!L.specialOverride,
               customLoco: !!L.customLoco,
@@ -11052,7 +11069,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const L1 = data.locomotives[1];
           data.locomotiveId2 = L1 ? L1.locomotiveId : '';
           data.unitName2 = L1 ? L1.unitName : '';
-          data.locoType2 = L1 ? L1.locoType : '';
+          data.locoType2 = L1 ? reportLocoTypeOrEmpty(L1.locoType) : '';
           data.locoIconUrl2 = L1 ? L1.locoIconUrl : null;
         } else {
           data.locomotives = null;
@@ -11062,17 +11079,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           data.locoIconUrl2 = null;
         }
         if (agency === 'mbta') {
-          data.locomotiveId = locomotiveId;
+          data.locomotiveId = String(locomotiveId || '').slice(0, 64);
           const rosterSpecial = !!(payload.specialOverride) || (!!(locomotiveId && rosterEntry('mbta', locomotiveId)) && !payload.customLoco);
           if (rosterSpecial && !payload.customLoco) {
             // Roster special: do not force HSP-46 type/icon (would override specialIcons[locomotiveId])
             data.specialOverride = true;
-            data.locoType = payload.locoType ? String(payload.locoType) : '';
+            data.locoType = reportLocoTypeOrEmpty(payload.locoType);
             data.locoIconUrl = assetIconOrNull(resolveMbtaLocoIconUrl(payload.locoIconUrl || (data.locoType && MBTA_LOCO_TYPES[data.locoType]) || null, data.locoType));
             if (!payload.locoIconUrl && !data.locoType) data.locoIconUrl = null;
           } else if (payload.locoType) {
             data.specialOverride = false;
-            data.locoType = String(payload.locoType);
+            data.locoType = reportLocoTypeOrEmpty(payload.locoType);
             data.locoIconUrl = assetIconOrNull(resolveMbtaLocoIconUrl(payload.locoIconUrl || MBTA_LOCO_TYPES[data.locoType] || MBTA_LOCO_TYPES['HSP-46'], data.locoType));
           } else {
             data.specialOverride = false;
@@ -11080,7 +11097,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             data.locoIconUrl = assetIconOrNull(resolveMbtaLocoIconUrl(payload.locoIconUrl || MBTA_LOCO_TYPES['HSP-46'], data.locoType));
           }
         } else if (payload.locoType) {
-          data.locoType = String(payload.locoType);
+          data.locoType = reportLocoTypeOrEmpty(payload.locoType);
           data.locoIconUrl = assetIconOrNull(payload.locoIconUrl || MBTA_LOCO_TYPES[data.locoType] || null);
         } else if (existing.exists && (existing.data() || {}).locoIconUrl && !assetIconOrNull(existing.data().locoIconUrl)) {
           data.locoIconUrl = null;
@@ -11903,7 +11920,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const code = (e && e.code) || '';
           let msg = (e && e.message) || String(e);
           if (/permission-denied/i.test(code)) {
-            msg = 'Your report could not be saved. Reload the page and try again.';
+            if (auth && auth.currentUser && !auth.currentUser.emailVerified) {
+              msg = 'Verify your email address before submitting a report.';
+            } else {
+              msg = 'Your report could not be saved. Check that you are signed in with a verified email, then try again. If this train was just updated, wait 30 seconds.';
+            }
           }
           setErr(msg);
           showNotification(msg, 'error');

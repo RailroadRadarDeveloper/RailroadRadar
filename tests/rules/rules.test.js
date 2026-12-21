@@ -226,6 +226,107 @@ describe('trainReports', () => {
   });
 });
 
+// Payload shape written by submitTrainReport: merge, FieldValue.delete scrubbers, section fields, and a locomotives array.
+const liveLoco = (id, extra) => ({
+  locomotiveId: id, unitName: 'Unit ' + id, locoType: 'HSP-46', locoIconUrl: '/assets/hsp46.png',
+  specialOverride: false, customLoco: true, consistPosition: 'unknown', ...extra
+});
+const liveReport = (uid, extra) => ({
+  agency: 'mbta', trainNumber: null, vehicleId: '1700', unitName: 'HSP-46 #2038', serviceDate: null,
+  reportedByUid: uid, reportedByDisplayMode: 'first_initial', reportedByLabel: 'A.',
+  reportedByPhotoURL: 'https://lh3.googleusercontent.com/a/abc=s96-c', reportedByVerified: false,
+  contributors: [entry(uid)], updatedAt: now(), comment: '',
+  sectionMode: '', sectionTrainNumber: '', sectionDestination: '', sectionSplitPoint: '', sectionStopAtSplit: false,
+  sightingMethod: FieldValue.delete(), sightingOther: FieldValue.delete(), sightingLocation: FieldValue.delete(),
+  reportedByEmail: FieldValue.delete(), reportedByName: FieldValue.delete(),
+  firstReportedByEmail: FieldValue.delete(), firstReportedByName: FieldValue.delete(),
+  firstReportedByUid: uid, firstReportedByDisplayMode: 'first_initial', firstReportedByLabel: 'A.',
+  locomotives: [liveLoco('2038')], locomotiveId: '2038', locomotiveId2: '', unitName2: '', locoType2: '', locoIconUrl2: null,
+  specialOverride: false, locoType: 'HSP-46', locoIconUrl: '/assets/hsp46.png', createdAt: now(), ...extra
+});
+
+describe('live train report writes', () => {
+  it('lets a non-admin create the site payload for each railroad', async () => {
+    const cases = [
+      ['mbta_2100', { agency: 'mbta', vehicleId: '2100' }],
+      ['amtrak_2026-12-21_449', { agency: 'amtrak', trainNumber: '449', vehicleId: '620', serviceDate: '2026-12-21', locomotiveId: '620' }],
+      ['mnr_2026-12-21_1501', { agency: 'mnr', trainNumber: '1501', vehicleId: '201', serviceDate: '2026-12-21' }],
+      ['lirr_2026-12-21_1701', { agency: 'lirr', trainNumber: '1701', vehicleId: '4001', serviceDate: '2026-12-21' }],
+      ['njt_2026-12-21_3701', { agency: 'njt', trainNumber: '3701', vehicleId: '4601', serviceDate: '2026-12-21' }],
+      ['ctrail_2026-12-21_4301', { agency: 'ctrail', trainNumber: '4301', vehicleId: '6690', serviceDate: '2026-12-21' }]
+    ];
+    for (const [id, extra] of cases) {
+      await ok(as('bob').doc('trainReports/' + id).set(liveReport('bob', extra), { merge: true }));
+    }
+  });
+  it('lets a second non-admin append to a live report, including five locomotives and a special icon', async () => {
+    await ok(as('bob').doc('trainReports/mbta_2101').set(liveReport('bob', { vehicleId: '2101' }), { merge: true }));
+    await env.withSecurityRulesDisabled(async (c) => {
+      await c.firestore().doc('trainReports/mbta_2101').update({ updatedAt: Timestamp.fromMillis(Date.now() - 31_000) });
+    });
+    let first;
+    await env.withSecurityRulesDisabled(async (c) => { first = (await c.firestore().doc('trainReports/mbta_2101').get()).data().contributors; });
+    const locos = ['2030', '2031', '2032', '2033', '2034'].map((id) => liveLoco(id));
+    const { createdAt, firstReportedByUid, firstReportedByLabel, firstReportedByDisplayMode, ...update } = liveReport('ver', {
+      vehicleId: '2101',
+      reportedByVerified: true,
+      contributors: [...first, entry('ver', { verified: true })],
+      locomotives: locos,
+      locomotiveId: '2030',
+      locomotiveId2: '2031',
+      unitName2: 'Unit 2031',
+      locoType2: 'HSP-46',
+      locoIconUrl2: '/assets/hsp46.png',
+      locoIconUrl: '/assets/special-icons/hsp46-v2-96fe45ec.png'
+    });
+    await ok(as('ver').doc('trainReports/mbta_2101').set(update, { merge: true }));
+  });
+  it('lets a non-admin create a five-locomotive report', async () => {
+    const locos = ['2030', '2031', '2032', '2033', '2034'].map((id) => liveLoco(id));
+    await ok(as('bob').doc('trainReports/mbta_2102').set(liveReport('bob', {
+      vehicleId: '2102', locomotives: locos, locomotiveId: '2030',
+      locomotiveId2: '2031', unitName2: 'Unit 2031', locoType2: 'HSP-46', locoIconUrl2: '/assets/hsp46.png'
+    }), { merge: true }));
+  });
+  it('lets a held user queue a five-locomotive pending report', async () => {
+    const locos = ['2030', '2031', '2032', '2033', '2034'].map((id) => liveLoco(id));
+    const { createdAt, sightingMethod, sightingOther, sightingLocation, reportedByEmail, reportedByName, firstReportedByEmail, firstReportedByName, ...body } = liveReport('alice', {
+      vehicleId: '2103', locomotives: locos, locomotiveId: '2030',
+      locomotiveId2: '2031', unitName2: 'Unit 2031', locoType2: 'HSP-46', locoIconUrl2: '/assets/hsp46.png'
+    });
+    await ok(as('alice').doc('pendingReports/mbta_2103').set({
+      ...body, status: 'pending', submittedAt: now(), sightingMethod: '', sightingOther: '', sightingLocation: ''
+    }));
+  });
+  it('denies a nested locomotive icon that is not an /assets/ png', async () => {
+    await no(as('bob').doc('trainReports/mbta_2104').set(liveReport('bob', {
+      vehicleId: '2104',
+      locomotives: [liveLoco('2038', { locoIconUrl: 'https://example.com/x.png' })]
+    }), { merge: true }));
+  });
+  it('lets a non-admin replace a legacy report that stored null dual fields', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await c.firestore().doc('trainReports/mbta_1713').set({
+        agency: 'mbta', trainNumber: null, vehicleId: '1713', unitName: 'HSP-46 #2038', serviceDate: '2026-09-30',
+        reportedByUid: 'old', reportedByDisplayMode: 'first_initial', reportedByLabel: 'John H.',
+        reportedByPhotoURL: null, reportedByVerified: false, comment: '',
+        contributors: [entry('old', { label: 'John H.', at: 1 })],
+        firstReportedByUid: 'old', firstReportedByDisplayMode: 'first_initial', firstReportedByLabel: 'John H.',
+        locomotives: [liveLoco('2038', { locoIconUrl: null })],
+        locomotiveId: '2038', locomotiveId2: null, unitName2: null, locoType2: null, locoIconUrl2: null,
+        locoType: 'HSP-46', locoIconUrl: null, specialOverride: false,
+        createdAt: Timestamp.fromMillis(Date.now() - 86400000),
+        updatedAt: Timestamp.fromMillis(Date.now() - 86400000)
+      });
+    });
+    const { createdAt, firstReportedByUid, firstReportedByLabel, firstReportedByDisplayMode, ...update } = liveReport('bob', {
+      vehicleId: '1713',
+      contributors: [entry('old', { label: 'John H.', at: 1 }), entry('bob')]
+    });
+    await ok(as('bob').doc('trainReports/mbta_1713').set(update, { merge: true }));
+  });
+});
+
 describe('train report appreciation hearts', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
