@@ -224,18 +224,24 @@
 			this._releaseHold();
 			var canvas = this._glMap && this._glMap._actualCanvas;
 			if (!canvas || !this._map || !canvas.width) return false;
-			var url;
-			try { url = canvas.toDataURL("image/jpeg", 0.6); }
-			catch (err) { return false; }
-			if (!url) return false;
+			// Copy the frame with drawImage instead of encoding it with toDataURL.
+			// Encoding the padded canvas synchronously froze the page for hundreds of
+			// milliseconds on every zoom settle, and a trackpad pinch settles many times.
+			var hold;
+			try {
+				hold = document.createElement("canvas");
+				hold.width = canvas.width;
+				hold.height = canvas.height;
+				var ctx = hold.getContext("2d");
+				if (!ctx) return false;
+				ctx.drawImage(canvas, 0, 0);
+			} catch (err) { return false; }
 			var pane = this._map.getPane(this.getPaneName()) || this._map.getPane("tilePane");
 			var paneRect = pane.getBoundingClientRect();
 			var rect = canvas.getBoundingClientRect();
-			var img = document.createElement("img");
+			var img = hold;
 			img.className = "rr-zoom-hold";
-			img.alt = "";
 			img.setAttribute("aria-hidden", "true");
-			img.src = url;
 			img.style.cssText = "position:absolute;pointer-events:none;object-fit:fill;z-index:1;";
 			img.style.left = (rect.left - paneRect.left) + "px";
 			img.style.top = (rect.top - paneRect.top) + "px";
@@ -298,7 +304,9 @@
 			}
 			this._settling = true;
 			var canvas = this._glMap._actualCanvas;
-			this._captureAlignedHold();
+			// No snapshot hold here: _zoomEnd redraws the new view in this same task,
+			// so the hold was removed before the browser ever painted it, while its
+			// capture and layout reads stalled every zoom settle.
 			if (canvas) canvas.style.visibility = "hidden";
 			if (canvas) L.DomUtil.setTransform(canvas, L.point(0, 0), 1);
 			var offset = this._map.getSize().multiplyBy(this.options.padding || 0);

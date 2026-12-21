@@ -24,7 +24,7 @@
         window.maplibregl = gl;
         gl.setWorkerUrl(root + 'maplibre-gl-worker.mjs');
         gl.setWorkerCount(1);
-        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=aa8c81bc37');
+        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=ce5e1d3f5b');
       });
       resources = new Promise(function (resolve, reject) {
         var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
