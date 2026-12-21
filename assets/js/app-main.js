@@ -9280,18 +9280,171 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // every label when they refresh, and each measurement makes the browser lay out the page
       // again. A label's width only changes with its text, so changed labels are measured together
       // once the current script finishes. Train labels are the only tooltips placed below.
+      // Zoom lag: while the view is changing, and at every settle, Leaflet rewrites the position
+      // of every train marker (twice per zoom step) and reprojects and redraws every route line,
+      // even those far outside the screen. Markers and route lines that cannot be on screen,
+      // even after the current zoom gesture, are left alone and marked stale. A stale layer is
+      // placed from its current coordinates as soon as it can be seen again: right away if a
+      // live update moves it or it is added, otherwise on the next map movement once the view
+      // is settled. Everything on screen is positioned exactly as before.
+      const rrStaleMarkers = new Set();
+      const rrStalePaths = new Set();
+      let rrKeepArea = null;
+      let rrZoomFromBounds = null;
+      let rrZoomGesture = false;
+      let rrZoomQuietTimer = null;
+      let rrViewBusy = false;
+      function rrAreaAt(center, zoom) {
+        const half = map.getSize().divideBy(2);
+        const c = map.project(center, zoom);
+        return L.latLngBounds(map.unproject(c.subtract(half), zoom), map.unproject(c.add(half), zoom));
+      }
+      function rrUnionArea(a, b) {
+        if (!a) return L.latLngBounds(b.getSouthWest(), b.getNorthEast());
+        const u = L.latLngBounds(a.getSouthWest(), a.getNorthEast());
+        u.extend(b.getSouthWest()); u.extend(b.getNorthEast());
+        return u;
+      }
+      // Padding covers marker icons and labels that stick out past the edge, plus the
+      // route renderer's extra drawn area (padding: 1), plus a little slack for zooms
+      // that do not announce their target (fractional trackpad pinches).
+      function rrPadded(b, extra) {
+        try { return b.pad(1.6 + (extra || 0)); } catch (_) { return null; }
+      }
+      function rrSetKeepArea(area, extra) {
+        rrKeepArea = area ? rrPadded(area, extra) : null;
+      }
+      function rrMarkerOffscreen(m) {
+        if (!rrKeepArea || !m._map || !m._icon || !m._latlng) return false;
+        return !rrKeepArea.contains(m._latlng);
+      }
+      function rrPathOffscreen(p) {
+        if (!rrKeepArea || !p._map || !p._path) return false;
+        let b;
+        try { b = p.getBounds(); } catch (_) { return false; }
+        if (!b || !b.isValid()) return false;
+        return !rrKeepArea.intersects(b);
+      }
+      const rrMarkerSetPos = L.Marker.prototype._setPos;
+      L.Marker.include({
+        _setPos: function(pos) {
+          if (rrMarkerOffscreen(this)) { this._rrStale = true; rrStaleMarkers.add(this); return; }
+          this._rrStale = false;
+          return rrMarkerSetPos.call(this, pos);
+        }
+      });
+      const rrPolyProject = L.Polyline.prototype._project;
+      const rrPolyUpdate = L.Polyline.prototype._update;
+      L.Polyline.include({
+        _project: function() {
+          if (rrPathOffscreen(this)) { this._rrStale = true; rrStalePaths.add(this); return; }
+          return rrPolyProject.call(this);
+        },
+        _update: function() {
+          if (this._rrStale) { if (rrPathOffscreen(this)) return; rrPolyProject.call(this); this._rrStale = false; rrStalePaths.delete(this); }
+          return rrPolyUpdate.call(this);
+        }
+      });
+      function rrRefreshStale(force) {
+        if (!force && rrViewBusy) return;
+        if (rrStaleMarkers.size) {
+          rrStaleMarkers.forEach(function(m) {
+            if (!m._map) { m._rrStale = false; rrStaleMarkers.delete(m); return; }
+            if (!force && rrMarkerOffscreen(m)) return;
+            m._rrStale = false; rrStaleMarkers.delete(m);
+            m.update();
+          });
+        }
+        if (rrStalePaths.size) {
+          rrStalePaths.forEach(function(p) {
+            if (!p._map) { p._rrStale = false; rrStalePaths.delete(p); return; }
+            if (!force && rrPathOffscreen(p)) return;
+            p._rrStale = false; rrStalePaths.delete(p);
+            rrPolyProject.call(p);
+            rrPolyUpdate.call(p);
+          });
+        }
+      }
+      let rrLiveZooming = false;
+      const rrQueuedLive = new Map();
+      map.on('zoomstart', function() {
+        rrLiveZooming = true;
+        rrViewBusy = true;
+        rrZoomGesture = true;
+        rrZoomFromBounds = map.getBounds();
+        rrSetKeepArea(rrZoomFromBounds, 0.9);
+        if (rrZoomQuietTimer) { clearTimeout(rrZoomQuietTimer); rrZoomQuietTimer = null; }
+      });
+      map.on('zoomanim', function(e) {
+        if (!rrZoomGesture || !e) return;
+        try {
+          const target = rrAreaAt(e.center, e.zoom);
+          let dz = 0;
+          try { dz = Math.abs(e.zoom - map.getZoom()); } catch (_) {}
+          rrSetKeepArea(rrUnionArea(rrZoomFromBounds, target), dz > 1.25 ? dz : 0);
+        } catch (_) {}
+      });
+      function rrApplyQueuedLive() {
+        if (!rrQueuedLive.size) return;
+        const q = Array.from(rrQueuedLive.entries());
+        rrQueuedLive.clear();
+        q.forEach(function(pair) { try { pair[0].setLatLng(pair[1]); } catch (_) {} });
+      }
+      map.on('zoomend', function() {
+        rrZoomGesture = false;
+        rrZoomFromBounds = null;
+        // Keep the generous area through the settle (zoomend reprojects paths, moveend redraws them).
+        if (rrZoomQuietTimer) clearTimeout(rrZoomQuietTimer);
+        rrZoomQuietTimer = setTimeout(function() {
+          rrZoomQuietTimer = null;
+          rrLiveZooming = false;
+          rrApplyQueuedLive();
+          rrViewBusy = false;
+          rrSetKeepArea(map.getBounds(), 0);
+          rrRefreshStale(false);
+        }, 150);
+      });
+      map.on('movestart', function() { if (!rrZoomGesture) rrViewBusy = true; });
+      map.on('move', function() { if (!rrViewBusy) rrRefreshStale(false); });
+      map.on('moveend', function() {
+        if (rrZoomGesture || rrZoomQuietTimer) return;
+        rrViewBusy = false;
+        rrSetKeepArea(map.getBounds(), 0);
+        rrRefreshStale(false);
+      });
+      map.on('resize', function() { rrSetKeepArea(map.getBounds(), 0); rrRefreshStale(false); });
+      rrSetKeepArea(map.getBounds(), 0);
+      // Live position updates that land in the middle of a zoom are held and applied
+      // together shortly after the zoom settles, so they do not compete with zoom frames.
+      const rrMarkerSetLatLng = L.Marker.prototype.setLatLng;
+      L.Marker.include({
+        setLatLng: function(latlng) {
+          if (rrLiveZooming && this._map && this._icon) {
+            rrQueuedLive.set(this, latlng);
+            return this;
+          }
+          if (rrQueuedLive.size) rrQueuedLive.delete(this);
+          return rrMarkerSetLatLng.call(this, latlng);
+        }
+      });
       const rrTooltipSetPosition = L.Tooltip.prototype._setPosition;
       const rrLabelsToMeasure = new Set();
+      let rrLabelMeasureTimer = null;
       function rrMeasureLabels() {
+        rrLabelMeasureTimer = null;
+        // Measuring forces a page layout. While a zoom is in progress, keep the cached widths
+        // and measure once, 150 ms after the last zoom settles.
+        if (rrLiveZooming) { rrLabelMeasureTimer = setTimeout(rrMeasureLabels, 150); return; }
         const labels = Array.from(rrLabelsToMeasure);
         rrLabelsToMeasure.clear();
-        labels.forEach(function(t) { if (t._map) t._rrWidth = t._container.offsetWidth; });
+        const widths = labels.map(function(t) { return t._map ? t._container.offsetWidth : 0; });
+        labels.forEach(function(t, i) { if (t._map) t._rrWidth = widths[i]; });
         labels.forEach(function(t) { if (t._map) t._updatePosition(); });
       }
       L.Tooltip.include({
         _updateLayout: function() {
           if (this.options.direction !== 'bottom') return;
-          if (!rrLabelsToMeasure.size) queueMicrotask(rrMeasureLabels);
+          if (!rrLabelsToMeasure.size && !rrLabelMeasureTimer) queueMicrotask(rrMeasureLabels);
           rrLabelsToMeasure.add(this);
         },
         _setPosition: function(pos) {
@@ -13650,12 +13803,24 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const perf = { frames: 0, ms: 0 };
         function kick() { if (!motionPaused && !raf && active.size && !document.hidden) raf = requestAnimationFrame(frame); }
         function pauseMotion() {
+          motionZooming = true;
+          if (motionResumeTimer) { clearTimeout(motionResumeTimer); motionResumeTimer = null; }
           if (motionPaused) return;
           motionPaused = true;
           motionPausedAt = performance.now();
           if (raf) { cancelAnimationFrame(raf); raf = 0; }
         }
+        let motionResumeTimer = null;
+        let motionZooming = false;
         function resumeMotion() {
+          motionZooming = false;
+          // A trackpad pinch settles many times in a row; stay paused until it has been
+          // quiet for 150 ms so train moves do not land between zoom steps.
+          if (motionResumeTimer) clearTimeout(motionResumeTimer);
+          motionResumeTimer = setTimeout(function () { motionResumeTimer = null; resumeMotionNow(); }, 150);
+        }
+        function resumeMotionNow() {
+          if (motionZooming) return;
           if (!motionPaused) { kick(); return; }
           const dt = performance.now() - motionPausedAt;
           motionPaused = false;
