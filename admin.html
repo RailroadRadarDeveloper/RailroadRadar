@@ -1668,6 +1668,18 @@
         if (results) results.innerHTML = '';
       }
     }
+    function rosterRequestIconOptions(row) {
+      const m = new Map();
+      const add = (u, label) => { u = String(u || '').trim(); if (u && /^\/assets\/.+[.]png$/.test(u) && !m.has(u)) m.set(u, label || u.split('/').pop()); };
+      const eq = document.getElementById('admin-equipment-icon-select');
+      Array.from(eq ? eq.options : []).forEach(o => { if (o.value) add(o.value, o.textContent); });
+      (adminEquipmentRows || []).forEach(x => add(x.iconUrl, x.name || x.id));
+      ['/assets/hsp46.png', '/assets/f40ph.png', '/assets/gp40mc.png', '/assets/amtrak.png', '/assets/amtrak-acs64.png', '/assets/amtrak-acela.png', '/assets/amtrak-empire.png', '/assets/alc42-phase7.png', '/assets/njt-alp.png', '/assets/lirr.png', '/assets/mnr.png', '/assets/mnr-new-haven.png', '/assets/mbta-1030.png', '/assets/mbta-1036.png', '/assets/mbta-1071.png', '/assets/mbta-1072.png', '/assets/mbta-1129.png', '/assets/mbta-1130.png', '/assets/mbta-1776.png', '/assets/mbta-massdot.png'].forEach(u => add(u));
+      ['/assets/special-icons/acs64-v2-5d36a377.png','/assets/special-icons/acs64-v2-6ae6da0e.png','/assets/special-icons/alc-42-pvii-d1086309.png','/assets/special-icons/amtk-642-71ffee21.png','/assets/special-icons/amtrak-1b25b85a.png','/assets/special-icons/dm-de30-521dd58b.png','/assets/special-icons/dm-de30-87f3a848.png','/assets/special-icons/dm-de30-de27fa5e.png','/assets/special-icons/f40ph-3c-7f951eac.png','/assets/special-icons/f40ph-3c-nobg-4adad414.png','/assets/special-icons/f40ph-3c-nobg-9057e17a.png','/assets/special-icons/f40ph-3c-nobg-9d21863f.png','/assets/special-icons/f40ph-3c-nobg-a38bec44.png','/assets/special-icons/f40ph-3c-nobg-b3305e14.png','/assets/special-icons/f40ph-3c-nobg-e25f04d0.png','/assets/special-icons/f40ph-4c-49d41217.png','/assets/special-icons/f40ph-4c-8f563a25.png','/assets/special-icons/f40ph-4c-b326417a.png','/assets/special-icons/f40ph-4c-ce978415.png','/assets/special-icons/f40ph-4c-fc7f53ed.png','/assets/special-icons/hsp46-v2-107f41f7.png','/assets/special-icons/hsp46-v2-1319e607.png','/assets/special-icons/hsp46-v2-1374f204.png','/assets/special-icons/hsp46-v2-3676c5dd.png','/assets/special-icons/hsp46-v2-5571921b.png','/assets/special-icons/hsp46-v2-700c7e5a.png','/assets/special-icons/hsp46-v2-8fac8dd2.png','/assets/special-icons/hsp46-v2-96fe45ec.png','/assets/special-icons/hsp46-voldermort-534b13e2.png','/assets/special-icons/hsp46-voldermort-eb2a453e.png','/assets/special-icons/m7a-v2-5dfcdd3d.png','/assets/special-icons/mp36-bc82c984.png','/assets/special-icons/my-trips-11-fae9d9ba.png','/assets/special-icons/my-trips-12-7c532a87.png','/assets/special-icons/my-trips-14-4084d8f9.png','/assets/special-icons/my-trips-882d2c48.png','/assets/special-icons/my-trips-a03249a2.png','/assets/special-icons/slim-downeaster-locomotive-portrait-83007a84.png','/assets/special-icons/surfliner-sc44-1e18a568.png','/assets/special-icons/surfliner-sc44-5a3e591f.png','/assets/special-icons/untitled-design-44c6e893.png','/assets/special-icons/xmas-f40-581f93ed.png'].forEach(u => add(u));
+      const cur = String((row.current && row.current.iconUrl) || '');
+      add(cur);
+      return '<option value="">Keep Current Icon</option>' + Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1])).map(p => '<option value="' + escapeHtmlLite(p[0]) + '"' + (p[0] === cur ? ' selected' : '') + '>' + escapeHtmlLite(p[1]) + (p[0] === cur ? ' (Current)' : '') + '</option>').join('');
+    }
     function rosterDiff(current, proposed) {
       const cur = current || {};
       return ['name', 'type', 'iconUrl', 'notes'].map(function(key) {
@@ -1687,11 +1699,17 @@
       snap.forEach(function(doc) { rows.push(Object.assign({ id: doc.id }, doc.data() || {})); });
       if (body) {
         body.innerHTML = rows.map(function(row) {
-          return '<tr><td>' + escapeHtmlLite((row.agency || '') + ' ' + (row.unitId || '')) + '<div class="meta">' + escapeHtmlLite(row.displayName || 'Editor') + ' · ' + escapeHtmlLite(row.action || 'update') + '</div><div class="meta">' + escapeHtmlLite(row.reason || '') + '</div></td><td>' + rosterDiff(row.current, row) + '</td><td><button type="button" class="rr-btn" data-request-approve="' + escapeHtmlLite(row.id) + '">Approve</button> <button type="button" class="rr-btn secondary" data-request-reject="' + escapeHtmlLite(row.id) + '">Reject</button></td></tr>';
+          return '<tr><td>' + escapeHtmlLite((row.agency || '') + ' ' + (row.unitId || '')) + '<div class="meta">' + escapeHtmlLite(row.displayName || 'Editor') + ' · ' + escapeHtmlLite(row.action || 'update') + '</div><div class="meta">' + escapeHtmlLite(row.reason || '') + '</div>' + (row.iconRequest === true ? '<div class="meta rr-new-icon-requested" style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;background:#0ac700;color:#07093e;font-weight:700;">New Icon Requested</div>' : '') + '</td><td>' + rosterDiff(row.current, row) + (row.iconRequest === true ? '<label style="display:block;margin-top:6px;font-weight:700;">Icon For This Unit<select data-request-icon="' + escapeHtmlLite(row.id) + '" style="display:block;max-width:100%;margin-top:4px;">' + rosterRequestIconOptions(row) + '</select></label>' : '') + '</td><td><button type="button" class="rr-btn" data-request-approve="' + escapeHtmlLite(row.id) + '">Approve</button> <button type="button" class="rr-btn secondary" data-request-reject="' + escapeHtmlLite(row.id) + '">Reject</button></td></tr>';
         }).join('') || '<tr><td colspan="3">No pending roster requests.</td></tr>';
       }
       if (status) status.textContent = rows.length + ' pending request' + (rows.length === 1 ? '' : 's');
       window.__rrRosterRequestRows = rows;
+    }
+    function rosterRequestChosenIcon(row) {
+      const sel = document.querySelector('select[data-request-icon="' + String(row.id || '').replace(/"/g, '') + '"]');
+      const picked = sel ? String(sel.value || '').trim() : '';
+      if (picked) return picked;
+      return String((row.current && row.current.iconUrl) || '') || null;
     }
     async function reviewRosterRequest(id, approve) {
       if (!db || !id) return;
@@ -1708,7 +1726,7 @@
           action: row.action || 'update',
           name: row.name || '',
           type: row.type || '',
-          iconUrl: row.iconUrl || null,
+          iconUrl: row.iconRequest === true ? rosterRequestChosenIcon(row) : (row.iconUrl || null),
           notes: row.notes || '',
           active: row.action !== 'remove',
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()

@@ -470,10 +470,116 @@
     if (root.__rrEditorProfile) showOwnRequests(agency, id);
   }
 
-  var ROSTER_ICONS = [
-    '', '/assets/hsp46.png', '/assets/f40ph.png', '/assets/gp40mc.png', '/assets/amtrak.png',
-    '/assets/amtrak-acs64.png', '/assets/njt-alp.png', '/assets/mbta-1030.png', '/assets/mbta-1776.png', '/assets/mbta-massdot.png'
+  // Every known train icon: the built-in files plus the uploaded special icons in the repo.
+  // Kept static so the picker costs no extra Firestore reads.
+  var ROSTER_ICON_FILES = [
+    ['/assets/hsp46.png', 'HSP46'], ['/assets/f40ph.png', 'F40PH'], ['/assets/gp40mc.png', 'GP40MC'],
+    ['/assets/amtrak.png', 'Amtrak'], ['/assets/amtrak-acs64.png', 'Amtrak ACS-64'], ['/assets/amtrak-acela.png', 'Amtrak Acela'],
+    ['/assets/amtrak-empire.png', 'Amtrak Empire'], ['/assets/alc42-phase7.png', 'ALC-42 Phase VII'], ['/assets/njt-alp.png', 'NJ Transit ALP'],
+    ['/assets/lirr.png', 'LIRR'], ['/assets/mnr.png', 'Metro-North'], ['/assets/mnr-new-haven.png', 'Metro-North New Haven'],
+    ['/assets/mbta-1030.png', 'MBTA 1030'], ['/assets/mbta-1036.png', 'MBTA 1036'], ['/assets/mbta-1071.png', 'MBTA 1071'],
+    ['/assets/mbta-1072.png', 'MBTA 1072'], ['/assets/mbta-1129.png', 'MBTA 1129'], ['/assets/mbta-1130.png', 'MBTA 1130'],
+    ['/assets/mbta-1776.png', 'MBTA 1776'], ['/assets/mbta-massdot.png', 'MBTA MassDOT'],
+    ['/assets/special-icons/acs64-v2-5d36a377.png', ''],
+    ['/assets/special-icons/acs64-v2-6ae6da0e.png', ''],
+    ['/assets/special-icons/alc-42-pvii-d1086309.png', ''],
+    ['/assets/special-icons/amtk-642-71ffee21.png', ''],
+    ['/assets/special-icons/amtrak-1b25b85a.png', ''],
+    ['/assets/special-icons/dm-de30-521dd58b.png', ''],
+    ['/assets/special-icons/dm-de30-87f3a848.png', ''],
+    ['/assets/special-icons/dm-de30-de27fa5e.png', ''],
+    ['/assets/special-icons/f40ph-3c-7f951eac.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-4adad414.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-9057e17a.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-9d21863f.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-a38bec44.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-b3305e14.png', ''],
+    ['/assets/special-icons/f40ph-3c-nobg-e25f04d0.png', ''],
+    ['/assets/special-icons/f40ph-4c-49d41217.png', ''],
+    ['/assets/special-icons/f40ph-4c-8f563a25.png', ''],
+    ['/assets/special-icons/f40ph-4c-b326417a.png', ''],
+    ['/assets/special-icons/f40ph-4c-ce978415.png', ''],
+    ['/assets/special-icons/f40ph-4c-fc7f53ed.png', ''],
+    ['/assets/special-icons/hsp46-v2-107f41f7.png', ''],
+    ['/assets/special-icons/hsp46-v2-1319e607.png', ''],
+    ['/assets/special-icons/hsp46-v2-1374f204.png', ''],
+    ['/assets/special-icons/hsp46-v2-3676c5dd.png', ''],
+    ['/assets/special-icons/hsp46-v2-5571921b.png', ''],
+    ['/assets/special-icons/hsp46-v2-700c7e5a.png', ''],
+    ['/assets/special-icons/hsp46-v2-8fac8dd2.png', ''],
+    ['/assets/special-icons/hsp46-v2-96fe45ec.png', ''],
+    ['/assets/special-icons/hsp46-voldermort-534b13e2.png', ''],
+    ['/assets/special-icons/hsp46-voldermort-eb2a453e.png', ''],
+    ['/assets/special-icons/m7a-v2-5dfcdd3d.png', ''],
+    ['/assets/special-icons/mp36-bc82c984.png', ''],
+    ['/assets/special-icons/my-trips-11-fae9d9ba.png', ''],
+    ['/assets/special-icons/my-trips-12-7c532a87.png', ''],
+    ['/assets/special-icons/my-trips-14-4084d8f9.png', ''],
+    ['/assets/special-icons/my-trips-882d2c48.png', ''],
+    ['/assets/special-icons/my-trips-a03249a2.png', ''],
+    ['/assets/special-icons/slim-downeaster-locomotive-portrait-83007a84.png', ''],
+    ['/assets/special-icons/surfliner-sc44-1e18a568.png', ''],
+    ['/assets/special-icons/surfliner-sc44-5a3e591f.png', ''],
+    ['/assets/special-icons/untitled-design-44c6e893.png', ''],
+    ['/assets/special-icons/xmas-f40-581f93ed.png', '']
   ];
+  var REQUEST_NEW_ICON = '__request_new__';
+
+  function rosterIconLabel(src) {
+    var f = String(src || '').split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+    if (src.indexOf('/assets/special-icons/') === 0) f = f.replace(/-[0-9a-f]{8}$/, '');
+    return f.replace(/-/g, ' ').replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) || src;
+  }
+
+  // Full list: static files, plus any icon already used by a loaded roster row (no new reads).
+  function rosterIconChoices(curIcon) {
+    var out = [], seen = {};
+    function add(src, label) {
+      src = String(src || '').trim();
+      if (!src || seen[src] || !/^\/assets\/.+[.]png$/.test(src)) return;
+      seen[src] = true;
+      out.push([src, label || rosterIconLabel(src)]);
+    }
+    ROSTER_ICON_FILES.forEach(function (p) { add(p[0], p[1]); });
+    try {
+      var lists = [];
+      if (typeof root.rrMbtaLocoRosterList === 'function') lists = lists.concat(root.rrMbtaLocoRosterList() || []);
+      if (typeof root.rrAmtrakLocoRosterList === 'function') lists = lists.concat(root.rrAmtrakLocoRosterList() || []);
+      lists.forEach(function (row) { if (row && row.iconUrl) add(row.iconUrl); });
+      if (typeof root.rrMbtaLocoRosterList === 'function') {
+        (root.rrMbtaLocoRosterList() || []).forEach(function (row) {
+          if (row && typeof root.rrMbtaLocoIconFor === 'function') add(root.rrMbtaLocoIconFor(row.number));
+        });
+      }
+    } catch (_) {}
+    add(curIcon, curIcon ? rosterIconLabel(curIcon) + ' (Current)' : '');
+    return out;
+  }
+
+  function fillRosterIconSelect(sel, curIcon) {
+    sel.innerHTML = '';
+    var first = document.createElement('option');
+    first.value = '';
+    first.textContent = 'Keep Current';
+    sel.appendChild(first);
+    var choices = rosterIconChoices(curIcon), counts = {};
+    choices.forEach(function (p) { counts[p[1]] = (counts[p[1]] || 0) + 1; });
+    var nth = {};
+    choices.forEach(function (p) {
+      var opt = document.createElement('option');
+      opt.value = p[0];
+      var label = p[1];
+      if (counts[label] > 1) { nth[label] = (nth[label] || 0) + 1; label += ' ' + nth[label]; }
+      opt.textContent = label;
+      sel.appendChild(opt);
+    });
+    var req = document.createElement('option');
+    req.value = REQUEST_NEW_ICON;
+    req.textContent = 'Request New Icon';
+    sel.appendChild(req);
+    var has = Array.prototype.some.call(sel.options, function (o) { return o.value === curIcon; });
+    sel.value = curIcon && has ? curIcon : '';
+  }
 
   function currentRosterSnapshot(agency, unitId) {
     var row = typeof root.rrEquipmentLocoLookup === 'function' ? root.rrEquipmentLocoLookup(agency, unitId) : null;
@@ -504,13 +610,6 @@
       '<div class="rr-edit-actions"><button type="button" class="unit-more" id="rr-edit-cancel">Cancel</button><button type="button" class="unit-more rr-edit-save" id="rr-edit-save">Submit Request</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
-    var icon = wrap.querySelector('#rr-edit-icon');
-    ROSTER_ICONS.forEach(function (src) {
-      var opt = document.createElement('option');
-      opt.value = src;
-      opt.textContent = src ? src.replace('/assets/', '') : 'Keep Current';
-      icon.appendChild(opt);
-    });
     wrap.querySelector('#rr-edit-cancel').addEventListener('click', function () { wrap.hidden = true; });
     wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.hidden = true; });
     wrap.querySelector('#rr-edit-save').addEventListener('click', submitRosterEdit);
@@ -530,7 +629,7 @@
     document.getElementById('rr-edit-unit').textContent = agencyName(wrap.dataset.agency) + ' ' + wrap.dataset.unit;
     document.getElementById('rr-edit-name').value = cur.name || '';
     document.getElementById('rr-edit-type').value = cur.type || '';
-    document.getElementById('rr-edit-icon').value = ROSTER_ICONS.indexOf(cur.iconUrl) >= 0 ? cur.iconUrl : '';
+    fillRosterIconSelect(document.getElementById('rr-edit-icon'), String(cur.iconUrl || ''));
     document.getElementById('rr-edit-notes').value = '';
     document.getElementById('rr-edit-reason').value = '';
     document.getElementById('rr-edit-error').textContent = '';
@@ -545,7 +644,9 @@
     if (!reason) { err.textContent = 'Add a reason for this change.'; return; }
     var current = {};
     try { current = JSON.parse(wrap.dataset.current || '{}'); } catch (_) {}
-    var icon = document.getElementById('rr-edit-icon').value || null;
+    var iconChoice = document.getElementById('rr-edit-icon').value || '';
+    var wantsNewIcon = iconChoice === REQUEST_NEW_ICON;
+    var icon = wantsNewIcon ? null : (iconChoice || null);
     var data = {
       agency: wrap.dataset.agency,
       unitId: wrap.dataset.unit,
@@ -565,6 +666,8 @@
       status: 'pending',
       createdAt: root.firebase.firestore.FieldValue.serverTimestamp()
     };
+    // A new icon request only flags the request; it never changes iconUrl.
+    if (wantsNewIcon) data.iconRequest = true;
     err.textContent = 'Sending…';
     root.firebase.firestore().collection('rosterEditRequests').add(data).then(function () {
       wrap.hidden = true;
