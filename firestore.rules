@@ -618,7 +618,7 @@ service cloud.firestore {
       function rosterRequestOk() {
         return request.resource.data.keys().hasOnly([
             'agency', 'unitId', 'action', 'name', 'type', 'iconUrl', 'notes', 'reason',
-            'current', 'uid', 'displayName', 'status', 'createdAt'])
+            'current', 'uid', 'displayName', 'status', 'createdAt', 'iconRequest'])
           && request.resource.data.agency is string
           && request.resource.data.agency.matches('[a-z]{2,16}')
           && request.resource.data.unitId is string
@@ -641,7 +641,12 @@ service cloud.firestore {
               || request.resource.data.iconUrl == null
               || request.resource.data.iconUrl.matches('/assets/.+[.]png'))
           && request.resource.data.current is map
-          && request.resource.data.current.keys().size() <= 8;
+          && request.resource.data.current.keys().size() <= 8
+          && (!('iconRequest' in request.resource.data)
+              || (request.resource.data.iconRequest is bool
+                  && (request.resource.data.iconRequest == false
+                      || !('iconUrl' in request.resource.data)
+                      || request.resource.data.iconUrl == null)));
       }
       allow create: if isRosterEditor() && rosterRequestOk();
       allow get: if isAdmin() || (activeUser() && resource.data.uid == request.auth.uid);

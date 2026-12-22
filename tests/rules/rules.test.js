@@ -588,6 +588,27 @@ describe('roster editors and edit requests', () => {
   });
 });
 
+describe('rosterEditRequests new icon flag', () => {
+  const request = (extra = {}) => ({
+    agency: 'mbta', unitId: '1030', action: 'update', name: 'New Name', type: 'F40PH-3C',
+    iconUrl: null, notes: 'Paint name', reason: 'Needs a new icon',
+    current: { name: 'Old', type: 'F40PH' }, uid: 'alice', displayName: 'Alice', status: 'pending', createdAt: now(), ...extra
+  });
+  it('a trusted editor can flag a new icon request, and nobody else can', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('rosterEditors/alice').set({ uid: 'alice', displayName: 'Alice', username: 'alice' });
+    });
+    await ok(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true })));
+    await ok(as('alice').collection('rosterEditRequests').add(request({ iconRequest: false, iconUrl: '/assets/mbta-1030.png' })));
+    await ok(as('alice').collection('rosterEditRequests').add(request({ iconUrl: '/assets/mbta-1030.png' })));
+    await no(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', iconRequest: true })));
+    await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: 'yes' })));
+    await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true, iconUrl: '/assets/mbta-1030.png' })));
+    await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true, iconRequestNote: 'Blue paint' })));
+    await no(as('alice').collection('rosterEditRequests').add(request({ iconUrl: 'https://example.com/x.png' })));
+  });
+});
+
 describe('verifiedReporters', () => {
   // Public for the checkmarks, so it may not hold an email or name.
   const v = (extra) => ({ uid: 'x', verifiedAt: now(), verifiedByUid: 'viewer', ...extra });
