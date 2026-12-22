@@ -316,6 +316,8 @@
         try {
           await db.collection('accounts').doc(u.uid).set(payload, { merge: true });
           accountDocCache = Object.assign(accountDocCache || {}, payload);
+          try { sessionStorage.removeItem('rrAcctMirror:' + u.uid); } catch (_) {}
+          rrFsDrop('accounts:' + u.uid);
         } catch (err) {
           console.warn('[cookies] accounts persist failed', err);
         }
@@ -368,12 +370,35 @@
           if (currentUserSettings.cookieDecidedAt) payload.cookieDecidedAt = currentUserSettings.cookieDecidedAt;
         }
         let stored = null;
+        // The mirror is re-checked at most every 6 hours per tab session instead of on every page load.
+        // The remembered copy is dropped whenever this browser writes the accounts doc.
+        const mirrorKey = 'rrAcctMirror:' + uid;
+        try {
+          const hit = JSON.parse(sessionStorage.getItem(mirrorKey) || 'null');
+          if (hit && hit.data && Date.now() - Number(hit.at || 0) < 6 * 60 * 60 * 1000) {
+            accountDocCache = hit.data;
+            return;
+          }
+        } catch (_) {}
         try {
           const snap = await ref.get();
           stored = snap && snap.exists ? (snap.data() || {}) : null;
         } catch (readErr) {
           stored = null;
         }
+        const rememberMirror = function(data) {
+          try {
+            const plain = JSON.parse(JSON.stringify(data || {}, function(k, v) {
+              const raw = this[k];
+              return (raw && typeof raw.toMillis === 'function') ? { __rrMs: raw.toMillis() } : v;
+            }), function(k, v) {
+              return (v && typeof v === 'object' && typeof v.__rrMs === 'number' && Object.keys(v).length === 1) ? firebase.firestore.Timestamp.fromMillis(v.__rrMs) : v;
+            });
+            sessionStorage.setItem(mirrorKey, JSON.stringify({ at: Date.now(), data: plain }, function(k, v) {
+              return (v && typeof v.toMillis === 'function') ? { __rrMs: v.toMillis() } : v;
+            }));
+          } catch (_) {}
+        };
         accountDocCache = stored;
         const loginAt = stored && stored.lastLoginAt;
         const loginMs = loginAt && typeof loginAt.toMillis === 'function' ? loginAt.toMillis() : 0;
@@ -381,11 +406,13 @@
         const changed = !stored || Object.keys(payload).some(function(k) {
           return k !== 'lastLoginAt' && stored[k] !== payload[k];
         });
-        if (!changed && loginFresh) return;
+        if (!changed && loginFresh) { if (stored) rememberMirror(stored); return; }
         if (loginFresh) delete payload.lastLoginAt;
         if (!stored) payload.createdAt = ts;
         await ref.set(payload, { merge: true });
         accountDocCache = Object.assign({}, stored, payload);
+        try { sessionStorage.removeItem('rrAcctMirror:' + uid); } catch (_) {}
+        rrFsDrop('accounts:' + uid);
       } catch (err) {
         console.warn('[accounts] mirror upsert skipped', err && err.message ? err.message : err);
       }
@@ -775,14 +802,26 @@
       // The banned screen hid the map inline, so reload without ?recheck=1 to bring it back.
       if (hadLock) location.replace(location.pathname);
     }
-    async function checkUserBanned(user) {
+    // A "not banned" answer is reused for 10 minutes within the same tab session, so reloads and
+    // page switches do not re-read bannedUsers/bannedEmails. Report and trip-log submits pass fresh=true.
+    const RR_BAN_CHECK_TTL_MS = 10 * 60 * 1000;
+    async function checkUserBanned(user, fresh) {
       // After rules: non-admins may only read bannedUsers/{ownUid}. Do not query by email.
       if (!db || !user) return null;
       const uid = user.uid;
+      const banKey = 'rrBanOk:' + uid;
+      if (!fresh) {
+        try {
+          const at = Number(sessionStorage.getItem(banKey) || 0);
+          if (at && Date.now() - at < RR_BAN_CHECK_TTL_MS) return null;
+        } catch (_) {}
+      }
+      let failed = false;
       try {
         const byUid = await db.collection('bannedUsers').doc(uid).get();
         if (byUid.exists) return rrRememberBan(user, Object.assign({ id: byUid.id }, byUid.data() || {}));
       } catch (err) {
+        failed = true;
         console.warn('[bannedUsers] check failed', err);
       }
       try {
@@ -792,8 +831,10 @@
           if (byEmail.exists) return rrRememberBan(user, Object.assign({ id: byEmail.id, email: email }, byEmail.data() || {}));
         }
       } catch (err) {
+        failed = true;
         console.warn('[bannedEmails] check failed', err);
       }
+      if (!failed) { try { sessionStorage.setItem(banKey, String(Date.now())); } catch (_) {} }
       return null;
     }
     function escapeHtmlLite(s) {
@@ -809,6 +850,9 @@
     // keys whenever it reloads them after an edit.
     const RR_PUBLIC_CACHE_TTL_MS = 7 * 60 * 1000;
     const RR_FS_PUBLIC_TTL = (window.rrFsCache && window.rrFsCache.PUBLIC_TTL) || (5 * 60 * 1000);
+    // trainReports change only when someone files a report, and the submitter's own tab drops the cache,
+    // so a 15-minute cache halves the Firestore reads from the 7-minute refresh without hiding new reports for long.
+    const RR_FS_REPORTS_TTL = 15 * 60 * 1000;
     function rrFsQuery(key, ttl, run, force) {
       if (window.rrFsCache && window.rrFsCache.query) return window.rrFsCache.query(key, ttl, run, !!force);
       return Promise.resolve().then(run);
@@ -992,7 +1036,7 @@
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         rrFsDrop('userSettings:' + user.uid);
-        rrFsDrop('accounts:' + user.uid);
+        try { sessionStorage.removeItem('rrAcctMirror:' + user.uid); } catch (_) {} rrFsDrop('accounts:' + user.uid);
         try {
           await db.collection('accounts').doc(user.uid).set({
             uid: user.uid,
@@ -1353,7 +1397,7 @@
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         rrFsDrop('userSettings:' + user.uid);
-        rrFsDrop('accounts:' + user.uid);
+        try { sessionStorage.removeItem('rrAcctMirror:' + user.uid); } catch (_) {} rrFsDrop('accounts:' + user.uid);
         try {
           await db.collection('accounts').doc(user.uid).set({
             uid: user.uid,
@@ -6192,7 +6236,7 @@ function closeTripDetailView(opts) {
       const saveUser = (typeof rrAuthUser === 'function') ? rrAuthUser() : currentUser;
       if (saveUser && typeof checkUserBanned === 'function') {
         try {
-          const ban = await checkUserBanned(saveUser);
+          const ban = await checkUserBanned(saveUser, true);
           if (ban) {
             setTripLogError('This account is banned' + (ban.reason ? (': ' + ban.reason) : '.'));
             if (typeof showBannedScreen === 'function') showBannedScreen(ban.reason || '');
@@ -8885,7 +8929,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
         rrFsDrop('userSettings:' + u.uid);
-        rrFsDrop('accounts:' + u.uid);
+        try { sessionStorage.removeItem('rrAcctMirror:' + u.uid); } catch (_) {} rrFsDrop('accounts:' + u.uid);
         try {
           await db.collection('accounts').doc(u.uid).set({
             legalAccepted: true,
@@ -10700,7 +10744,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           ' data-rr-heart="' + safeId + '" data-owner-uid="' + safeOwner + '"' + (self ? ' disabled aria-disabled="true"' : '') +
           ' onclick="rrToggleReportHeart(this)"><span class="rr-report-heart-icon" aria-hidden="true">' + (cached.mine ? '♥' : '♡') + '</span> ' +
           '<span class="rr-report-heart-label">' + (cached.mine ? 'Appreciated' : 'Appreciate') + '</span> <span class="rr-report-heart-count">' + Number(cached.count || 0) + '</span></button></div>';
-        if (!cached.loaded && !cached.loading) rrLoadReportHeartState(reportId);
+        // Hearts are read only once the button is actually on screen (see rrWatchReportHearts), not while
+        // popup HTML is built for markers or lists nobody opened.
+        if (!cached.loaded && !cached.loading) rrWatchReportHearts();
         return html;
       }
       function rrUpdateHeartButtons(reportId) {
@@ -10717,6 +10763,32 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           if (count) count.textContent = String(Number(state.count || 0));
         });
       }
+      let rrHeartWatchTimer = null;
+      function rrHeartButtonShown(btn) {
+        if (!btn || !btn.isConnected || btn.getClientRects().length === 0) return false;
+        const pop = btn.closest('.leaflet-popup');
+        if (pop && !pop.classList.contains('leaflet-popup-content-wrapper') && pop.offsetParent === null && getComputedStyle(pop).position !== 'fixed') return false;
+        const r = btn.getBoundingClientRect();
+        const vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+        return r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
+      }
+      // Checks a few times a second while heart buttons exist; stops when none are left unloaded.
+      function rrWatchReportHearts() {
+        if (rrHeartWatchTimer) return;
+        rrHeartWatchTimer = setInterval(function() {
+          const btns = document.querySelectorAll('[data-rr-heart]');
+          let pending = false;
+          btns.forEach(function(btn) {
+            const id = btn.getAttribute('data-rr-heart');
+            const c = rrReportHeartCache[id] || {};
+            if (c.loaded || c.loading) return;
+            pending = true;
+            if (typeof document !== 'undefined' && document.hidden) return;
+            if (rrHeartButtonShown(btn)) rrLoadReportHeartState(id);
+          });
+          if (!pending) { clearInterval(rrHeartWatchTimer); rrHeartWatchTimer = null; }
+        }, 400);
+      }
       async function rrLoadReportHeartState(reportId, force) {
         if (!db || !reportId) return;
         const old = rrReportHeartCache[reportId] || {};
@@ -10727,7 +10799,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const user = currentUser || (auth && auth.currentUser) || null;
           rrReportHeartCache[reportId] = { count: snap.size, mine: !!(user && snap.docs.some(function(d) { return (d.data() || {}).uid === user.uid; })), loaded: true, loading: false, at: Date.now() };
           rrUpdateHeartButtons(reportId);
-        } catch (e) { rrReportHeartCache[reportId] = Object.assign({}, old, { loading: false }); console.warn('[report-hearts] load failed', e); }
+        } catch (e) {
+          // Remember the failure for a minute; otherwise every popup re-render asked again.
+          rrReportHeartCache[reportId] = Object.assign({}, old, { loading: false, loaded: true, at: Date.now() - 30000 + 60000 });
+          console.warn('[report-hearts] load failed', e);
+        }
       }
       async function rrToggleReportHeart(button) {
         if (!button || !db) return;
@@ -10979,9 +11055,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const col = db.collection('trainReports');
           const today = nyServiceDateToday();
           const snaps = await Promise.all([
-            rrFsQuery('trainReports:day:' + today, RR_FS_PUBLIC_TTL, function() { return col.where('serviceDate', '==', today).get(); }, !!force),
-            rrFsQuery('trainReports:mbta', RR_FS_PUBLIC_TTL, function() { return col.where('agency', '==', 'mbta').get(); }, !!force),
-            rrFsQuery('trainReports:future:' + today, RR_FS_PUBLIC_TTL, function() { return col.where('serviceDate', '>', today).get(); }, !!force)
+            rrFsQuery('trainReports:day:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '==', today).get(); }, !!force),
+            rrFsQuery('trainReports:mbta', RR_FS_REPORTS_TTL, function() { return col.where('agency', '==', 'mbta').get(); }, !!force),
+            rrFsQuery('trainReports:future:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>', today).get(); }, !!force)
           ]);
           trainReportsBaseRows = trainReportRows(snaps);
           rebuildAllTrainReports();
@@ -11021,8 +11097,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const col = db.collection('trainReports');
           const win = rrWeekWindow(-1);
           const snaps = await Promise.all([
-            rrFsQuery('trainReports:updated:' + win.weekId, RR_FS_PUBLIC_TTL, function() { return col.where('updatedAt', '>=', new Date(win.startMs)).get(); }, !!force),
-            rrFsQuery('trainReports:service:' + win.weekId, RR_FS_PUBLIC_TTL, function() { return col.where('serviceDate', '>=', win.weekId).get(); }, !!force)
+            rrFsQuery('trainReports:updated:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('updatedAt', '>=', new Date(win.startMs)).get(); }, !!force),
+            rrFsQuery('trainReports:service:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>=', win.weekId).get(); }, !!force)
           ]);
           trainReportsHistoryRows = trainReportRows(snaps);
           trainReportsHistoryFetchedAt = Date.now();
@@ -11037,7 +11113,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!force && Date.now() - trainReportsFullFetchedAt < 60000) return;
         try {
           if (force) rrFsDrop('trainReports:all');
-          trainReportsFullRows = trainReportRows([await rrFsQuery('trainReports:all', RR_FS_PUBLIC_TTL, function() { return db.collection('trainReports').get(); }, !!force)]);
+          trainReportsFullRows = trainReportRows([await rrFsQuery('trainReports:all', RR_FS_REPORTS_TTL, function() { return db.collection('trainReports').get(); }, !!force)]);
           trainReportsFullFetchedAt = Date.now();
           rebuildAllTrainReports();
         } catch (e) {
@@ -11079,7 +11155,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!db) throw new Error('Firestore is not configured');
         const user = auth.currentUser;
         if (!user.emailVerified) throw new Error('Verify your email address before submitting a report.');
-        const ban = await checkUserBanned(user);
+        const ban = await checkUserBanned(user, true);
         if (ban) {
           const why = ban.reason ? (' Reason: ' + ban.reason) : '';
           throw new Error('Your account is banned from submitting reports.' + why);
@@ -13369,7 +13445,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const winWrap = document.getElementById('weekly-leaderboard-winner');
         const winText = document.getElementById('weekly-leaderboard-winner-text');
         const winPhoto = document.getElementById('weekly-leaderboard-winner-photo-slot');
-        await loadTrainReportHistory(true);
+        // Uses the cached week unless it is older than the reports TTL, or the Refresh button asked for fresh data.
+        await loadTrainReportHistory(!!(arguments[0] && arguments[0].force));
         const current = buildWeeklyLeaderboardRows(0);
         await hydrateLeaderboardPhotos(current.rows);
         if (rangeEl) rangeEl.textContent = 'This week \u00b7 ' + rrFmtWeekRange(current.week) + ' \u00b7 ' + ((typeof RR_POINTS_PER_REPORT === 'number') ? RR_POINTS_PER_REPORT : 5) + ' points per report';
@@ -13467,7 +13544,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (btnH) btnH.addEventListener('click', function() { openWeeklyLeaderboard(); });
         if (btnP) btnP.addEventListener('click', function() { openWeeklyLeaderboard(); });
         if (btnC) btnC.addEventListener('click', function() { closeWeeklyLeaderboard(); });
-        if (btnR) btnR.addEventListener('click', function() { renderWeeklyLeaderboard(); });
+        if (btnR) btnR.addEventListener('click', function() { renderWeeklyLeaderboard({ force: true }); });
         if (modal) modal.addEventListener('click', function(e) { if (e.target === modal) closeWeeklyLeaderboard(); });
         window.addEventListener('popstate', function() {
           const open = modal && modal.classList.contains('open');
@@ -14808,12 +14885,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     }
     // Docs found missing (or expired) are remembered too, so a train with no stored copy is not re-read on every refresh.
     const rrStopActualMiss = {};
+    // After a failed read or write (offline, quota exhausted), that doc is left alone for a while.
+    const rrStopActualBackoff = {};
+    const RR_STOP_ACTUALS_BACKOFF_MS = 10 * 60 * 1000;
+    function rrStopActualsBackedOff(id) {
+      return !!rrStopActualBackoff[id] && Date.now() < rrStopActualBackoff[id];
+    }
     async function rrLoadStopActuals(agency, trainNumber, serviceDate, maxAgeMs) {
       const id = rrStopActualDocId(agency, trainNumber, serviceDate);
       const ttl = Number(maxAgeMs) > 0 ? Number(maxAgeMs) : 60000;
       if (rrStopActualMem[id] && (Date.now() - (rrStopActualMem[id]._at || 0)) < ttl) return rrStopActualMem[id];
       if (!rrStopActualMem[id] && rrStopActualMiss[id] && (Date.now() - rrStopActualMiss[id]) < ttl) return null;
       if (typeof db === 'undefined' || !db) return null;
+      if (rrStopActualsBackedOff(id)) return rrStopActualMem[id] || null;
       try {
         const snap = await db.collection('trainStopActuals').doc(id).get();
         if (!snap.exists) { rrStopActualMiss[id] = Date.now(); return null; }
@@ -14828,8 +14912,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         rrStopActualMem[id] = Object.assign({ _at: Date.now() }, data, { stops: rrCleanStoredStops(data.stops) });
         return rrStopActualMem[id];
       } catch (e) {
+        rrStopActualBackoff[id] = Date.now() + RR_STOP_ACTUALS_BACKOFF_MS;
         console.warn('[stopActuals] load failed', e && e.message);
-        return null;
+        return rrStopActualMem[id] || null;
       }
     }
     function rrApplyStopActuals(stops, cached) {
@@ -14887,6 +14972,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // A stored copy newer than this is trusted, so repeated popups and refreshes by many visitors do not rewrite it.
       const stored = rrStopActualMem[id];
       if (stored && (Date.now() - (stored._at || 0)) < 180000 && !rrStopActualsAddInfo(stored.stops, payloadStops)) return;
+      if (rrStopActualsBackedOff(id)) return;
       const last = stops[stops.length - 1] || {};
       const lastDate = last.scheduledTime || last.predictedTime || last.actualTime || Date.now();
       const lastMs = (lastDate && lastDate.getTime) ? lastDate.getTime() : Number(lastDate) || Date.now();
@@ -14905,6 +14991,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       rrStopActualMem[id] = Object.assign({ _at: Date.now(), stops: payloadStops }, doc);
       db.collection('trainStopActuals').doc(id).set(doc, { merge: true }).catch(function(e) {
         if (previous) rrStopActualMem[id] = previous; else delete rrStopActualMem[id];
+        rrStopActualBackoff[id] = Date.now() + RR_STOP_ACTUALS_BACKOFF_MS;
         console.warn('[stopActuals] save failed', e && e.message);
       });
     }
@@ -14920,8 +15007,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         return true;
       });
     }
+    // Background stop-actual recording ran in every signed-in browser for every train on the map, so the
+    // reads and writes grew with the number of signed-in visitors. The stored copies are shared by everyone,
+    // so each browser now takes a background turn about one time in RR_STOP_ACTUALS_SHARE_ONE_IN, decided once
+    // per page load. Opening a train popup still reads and saves that train's stops as before.
+    const RR_STOP_ACTUALS_SHARE_ONE_IN = 4;
+    const rrStopActualsBackgroundOn = Math.random() < 1 / RR_STOP_ACTUALS_SHARE_ONE_IN;
+    function rrStopActualsBackgroundTurn() {
+      return rrStopActualsBackgroundOn;
+    }
     async function rrRecordMbtaMapActuals(vehicles) {
       if (!auth || !auth.currentUser || !db || !vehicles || !vehicles.length) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!rrStopActualsBackgroundTurn()) return;
       if (typeof apiUrl !== 'function') return;
       const tripIds = vehicles.map(function(v) {
         return v && v.relationships && v.relationships.trip && v.relationships.trip.data && v.relationships.trip.data.id;
@@ -14963,7 +15061,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const tnum = (typeof extractTrainNumber === 'function' ? extractTrainNumber(tripId) : '') || String(tripId);
         // This runs for every MBTA trip with a passed stop on every 60 s map refresh. A copy up to 15 min old is
         // enough to tell whether there is anything new; only when there is, re-read it fresh (60 s) before merging.
-        let cached = await rrLoadStopActuals('mbta', tnum, svc, 15 * 60 * 1000);
+        let cached = await rrLoadStopActuals('mbta', tnum, svc, 30 * 60 * 1000);
         if (rrMbtaActualsMergeChanged(cached, byTrip[tripId])) cached = await rrLoadStopActuals('mbta', tnum, svc);
         const merged = ((cached && cached.stops) || []).map(function(s) { return Object.assign({}, s); });
         let changed = !cached;
@@ -14999,6 +15097,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     }
     async function rrRecordAmtrakMapActuals(trains) {
       if (!auth || !auth.currentUser || !db || !trains) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!rrStopActualsBackgroundTurn()) return;
       const svc = rrStopServiceDate();
       const list = Array.isArray(trains) ? trains : Object.keys(trains).map(function(k) { return trains[k]; });
       for (let i = 0; i < list.length; i++) {
@@ -15007,7 +15107,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const num = tr.trainNum || tr.trainNumRaw;
         if (!num) continue;
         let stops = amtrakStationsToStops(tr.stations);
-        const cached = await rrLoadStopActuals('amtrak', num, svc);
+        // Background recording: a copy up to 10 minutes old is enough to spot newly passed stops.
+        const cached = await rrLoadStopActuals('amtrak', num, svc, 10 * 60 * 1000);
         if (cached) rrApplyStopActuals(stops, cached);
         const had = (cached && cached.stops) || [];
         const newlyPassed = stops.some(function(s) {
