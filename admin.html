@@ -609,8 +609,8 @@
       #admin-dashboard-title { font-size: 20px; }
       .rr-admin-shell .rr-admin-tabs,
       .rr-admin-tabs {
-        flex-wrap: nowrap;
-        overflow-x: auto;
+        flex-wrap: wrap;
+        overflow-x: visible;
         padding: 8px 12px 12px;
         -webkit-overflow-scrolling: touch;
       }
@@ -688,6 +688,8 @@
         <button type="button" class="rr-admin-tab" data-admin-tab="audit" id="admin-tab-audit">Audit</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="bans" id="admin-tab-bans">Bans</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="admins" id="admin-tab-admins">Admins</button>
+        <button type="button" class="rr-admin-tab" data-admin-tab="editors" id="admin-tab-editors">Roster Editors</button>
+        <button type="button" class="rr-admin-tab" data-admin-tab="requests" id="admin-tab-requests">Roster Requests</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="roster" id="admin-tab-roster">Equipment Roster</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="verified" id="admin-tab-verified">Verified</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="accounts" id="admin-tab-accounts">Accounts</button>
@@ -696,8 +698,6 @@
         <button type="button" class="rr-admin-tab" data-admin-tab="issues" id="admin-tab-issues">Issue Reports</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="survey" id="admin-tab-survey">Survey</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="facilities" id="admin-tab-facilities">Facilities</button>
-        <button type="button" class="rr-admin-tab" data-admin-tab="editors" id="admin-tab-editors">Roster Editors</button>
-        <button type="button" class="rr-admin-tab" data-admin-tab="requests" id="admin-tab-requests">Roster Requests</button>
       </div>
       <div class="rr-lightbox-body">
         <div class="rr-modal-error" id="admin-dashboard-error"></div>
@@ -1057,9 +1057,9 @@
           </div>
         </div>
         <div class="rr-admin-pane" id="admin-pane-editors" data-admin-pane="editors">
-          <p class="rr-modal-hint" style="margin-top:0;">Search by username and add people who may suggest roster edits. Only you can approve those edits.</p>
+          <p class="rr-modal-hint" style="margin-top:0;">Search by username, name, or email, then tap Add. Trusted Roster Editors may suggest roster edits, and only admins can approve those edits.</p>
           <div class="rr-admin-toolbar">
-            <input type="search" id="admin-editor-search" placeholder="Username Or Name" aria-label="Search by username or display name" autocomplete="off">
+            <input type="search" id="admin-editor-search" placeholder="Username, Name, Or Email" aria-label="Search by username, display name, or email" autocomplete="off">
             <button type="button" class="rr-btn secondary" id="admin-editors-refresh">Refresh</button>
           </div>
           <div id="admin-editor-results" class="rr-lightbox-actions"></div>
@@ -1575,14 +1575,27 @@
         if (name && name.indexOf('@') === -1) prev.displayName = name;
         byUid.set(row.uid, prev);
       }
-      const jobs = [
+      const jobs = [];
+      if (q.indexOf('@') !== -1) {
+        // Emails live only in the admin-only accounts mirror. Match the typed case and lowercase.
+        [q, lower].forEach(function(value, index, list) {
+          if (list.indexOf(value) !== index) return;
+          jobs.push(db.collection('accounts').where('email', '==', value).limit(5).get().then(function(snap) {
+            snap.forEach(function(doc) {
+              const d = doc.data() || {};
+              addEditorHit({ uid: String(d.uid || doc.id || '').trim(), username: d.username, displayName: d.displayName });
+            });
+          }).catch(function() {}));
+        });
+      }
+      jobs.push(
         db.collection('usernames').orderBy(firebase.firestore.FieldPath.documentId()).startAt(lower).endAt(lower + '\uf8ff').limit(8).get().then(function(snap) {
           snap.forEach(function(doc) {
             const d = doc.data() || {};
             addEditorHit({ uid: String(d.uid || '').trim(), username: String(d.username || doc.id || '') });
           });
         }).catch(function() {})
-      ];
+      );
       [q, titled, lower].forEach(function(prefix, index, list) {
         if (list.indexOf(prefix) !== index) return;
         jobs.push(db.collection('publicProfiles').orderBy('displayName').startAt(prefix).endAt(prefix + '\uf8ff').limit(8).get().then(function(snap) {
@@ -1595,7 +1608,7 @@
       await Promise.all(jobs);
       const rows = Array.from(byUid.values()).slice(0, 8);
       await Promise.all(rows.map(function(row) {
-        if (row.displayName) return null;
+        if (row.displayName && row.username) return null;
         return db.collection('publicProfiles').doc(row.uid).get().then(function(doc) {
           if (!doc.exists) return;
           const d = doc.data() || {};
@@ -1603,7 +1616,7 @@
         }).catch(function() {});
       }));
       box.innerHTML = rows.filter(function(row) { return row.uid; }).map(function(row) {
-        const label = (row.displayName ? row.displayName + ' · ' : '') + row.username;
+        const label = [row.displayName, row.username].filter(Boolean).join(' · ') || 'User';
         return '<button type="button" class="rr-btn secondary" data-editor-add="' + escapeHtmlLite(row.uid) + '" data-editor-name="' + escapeHtmlLite(row.displayName || row.username) + '" data-editor-user="' + escapeHtmlLite(row.username) + '">Add ' + escapeHtmlLite(label) + '</button>';
       }).join(' ') || '<p class="rr-modal-hint">No Matching User.</p>';
     }
@@ -1612,7 +1625,13 @@
       const status = document.getElementById('admin-editors-status');
       if (!db) { if (status) status.textContent = 'Firestore unavailable.'; return; }
       if (status) status.textContent = 'Loading roster editors…';
-      const snap = await db.collection('rosterEditors').limit(50).get();
+      let snap;
+      try {
+        snap = await db.collection('rosterEditors').limit(50).get();
+      } catch (err) {
+        if (status) status.textContent = 'Could not load Roster Editors. ' + (err && err.code === 'permission-denied' ? 'Admin access is required.' : 'Please try Refresh again.');
+        return;
+      }
       const rows = [];
       snap.forEach(function(doc) { rows.push(Object.assign({ id: doc.id }, doc.data() || {})); });
       if (body) {
@@ -1624,17 +1643,30 @@
     }
     async function setRosterEditor(uid, name, username, on) {
       if (!db || !uid) return;
+      const status = document.getElementById('admin-editors-status');
       const ref = db.collection('rosterEditors').doc(uid);
-      if (!on) { await ref.delete(); }
-      else {
-        await ref.set({
-          uid: uid,
-          displayName: String(name || 'Editor').slice(0, 80),
-          username: String(username || '').slice(0, 24),
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+      try {
+        if (!on) { await ref.delete(); }
+        else {
+          await ref.set({
+            uid: uid,
+            displayName: String(name || username || 'Editor').slice(0, 80),
+            username: String(username || '').slice(0, 24),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        }
+      } catch (err) {
+        if (status) status.textContent = (on ? 'Could not add that Roster Editor. ' : 'Could not remove that Roster Editor. ') + (err && err.code === 'permission-denied' ? 'Admin access is required.' : 'Please try again.');
+        return;
       }
       await loadRosterEditors();
+      if (status && on) status.textContent = 'Added ' + (username || name || 'Roster Editor') + '. ' + status.textContent;
+      if (on) {
+        const search = document.getElementById('admin-editor-search');
+        const results = document.getElementById('admin-editor-results');
+        if (search) search.value = '';
+        if (results) results.innerHTML = '';
+      }
     }
     function rosterDiff(current, proposed) {
       const cur = current || {};
