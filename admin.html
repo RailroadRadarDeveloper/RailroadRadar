@@ -631,6 +631,17 @@
       .rr-admin-table th,
       .rr-admin-table td { padding: 8px 10px; }
     }
+  .rr-icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px;border:1px solid #c9ccd8;border-radius:4px;background:#fff;max-width:520px}
+  .rr-icon-tile{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-height:56px;padding:4px;border:2px solid #e1e3ec;border-radius:4px;background:#f6f7fb;color:#07093e;cursor:pointer}
+  .rr-icon-tile img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+  .rr-icon-tile:hover{border-color:#9aa0b8}
+  .rr-icon-tile:focus-visible{outline:3px solid #07093e;outline-offset:1px}
+  .rr-icon-tile[aria-checked="true"]{border-color:#0ac700;box-shadow:0 0 0 2px #0ac700 inset;background:#eaffea}
+  .rr-icon-tile[aria-checked="true"]::after{content:"";position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:#0ac700}
+  .rr-icon-keep{flex-direction:column;font:700 11px/1.1 inherit;text-align:center}
+  .rr-icon-keep img{max-height:68%}
+  .rr-icon-keep span{display:block;margin-top:2px}
+  @media(max-width:600px){.rr-icon-grid{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));max-height:180px}}
   </style>
   <script>
     !function(b,e,t,r){
@@ -1724,7 +1735,11 @@
       ['/assets/special-icons/acs64-v2-5d36a377.png','/assets/special-icons/acs64-v2-6ae6da0e.png','/assets/special-icons/alc-42-pvii-d1086309.png','/assets/special-icons/amtk-642-71ffee21.png','/assets/special-icons/amtrak-1b25b85a.png','/assets/special-icons/dm-de30-521dd58b.png','/assets/special-icons/dm-de30-87f3a848.png','/assets/special-icons/dm-de30-de27fa5e.png','/assets/special-icons/f40ph-3c-7f951eac.png','/assets/special-icons/f40ph-3c-nobg-4adad414.png','/assets/special-icons/f40ph-3c-nobg-9057e17a.png','/assets/special-icons/f40ph-3c-nobg-9d21863f.png','/assets/special-icons/f40ph-3c-nobg-a38bec44.png','/assets/special-icons/f40ph-3c-nobg-b3305e14.png','/assets/special-icons/f40ph-3c-nobg-e25f04d0.png','/assets/special-icons/f40ph-4c-49d41217.png','/assets/special-icons/f40ph-4c-8f563a25.png','/assets/special-icons/f40ph-4c-b326417a.png','/assets/special-icons/f40ph-4c-ce978415.png','/assets/special-icons/f40ph-4c-fc7f53ed.png','/assets/special-icons/hsp46-v2-107f41f7.png','/assets/special-icons/hsp46-v2-1319e607.png','/assets/special-icons/hsp46-v2-1374f204.png','/assets/special-icons/hsp46-v2-3676c5dd.png','/assets/special-icons/hsp46-v2-5571921b.png','/assets/special-icons/hsp46-v2-700c7e5a.png','/assets/special-icons/hsp46-v2-8fac8dd2.png','/assets/special-icons/hsp46-v2-96fe45ec.png','/assets/special-icons/hsp46-voldermort-534b13e2.png','/assets/special-icons/hsp46-voldermort-eb2a453e.png','/assets/special-icons/m7a-v2-5dfcdd3d.png','/assets/special-icons/mp36-bc82c984.png','/assets/special-icons/my-trips-11-fae9d9ba.png','/assets/special-icons/my-trips-12-7c532a87.png','/assets/special-icons/my-trips-14-4084d8f9.png','/assets/special-icons/my-trips-882d2c48.png','/assets/special-icons/my-trips-a03249a2.png','/assets/special-icons/slim-downeaster-locomotive-portrait-83007a84.png','/assets/special-icons/surfliner-sc44-1e18a568.png','/assets/special-icons/surfliner-sc44-5a3e591f.png','/assets/special-icons/untitled-design-44c6e893.png','/assets/special-icons/xmas-f40-581f93ed.png'].forEach(u => add(u));
       const cur = String((row.current && row.current.iconUrl) || '');
       add(cur);
-      return '<option value="">Keep Current Icon</option>' + Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1])).map(p => '<option value="' + escapeHtmlLite(p[0]) + '"' + (p[0] === cur ? ' selected' : '') + '>' + escapeHtmlLite(p[1]) + (p[0] === cur ? ' (Current)' : '') + '</option>').join('');
+      const curOk = /^\/assets\/.+[.]png$/.test(cur);
+      const tile = (value, label, img, kind, on) => '<button type="button" class="rr-icon-tile' + (kind ? ' rr-icon-' + kind : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + escapeHtmlLite(label) + '" data-value="' + escapeHtmlLite(value) + '" tabindex="' + (on ? '0' : '-1') + '">' + (img ? '<img src="' + escapeHtmlLite(img) + '" alt="" loading="lazy" decoding="async">' : '') + (kind === 'keep' ? (img ? '<span aria-hidden="true">Keep Current</span>' : 'Keep Current') : '') + '</button>';
+      const entries = Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+      const curInList = curOk && m.has(cur);
+      return tile('', 'Keep Current', curOk ? cur : '', 'keep', !curInList) + entries.map(p => tile(p[0], p[1], p[0], '', curInList && p[0] === cur)).join('');
     }
     function rosterDiff(current, proposed) {
       const cur = current || {};
@@ -1745,15 +1760,15 @@
       snap.forEach(function(doc) { rows.push(Object.assign({ id: doc.id }, doc.data() || {})); });
       if (body) {
         body.innerHTML = rows.map(function(row) {
-          return '<tr><td>' + escapeHtmlLite((row.agency || '') + ' ' + (row.unitId || '')) + '<div class="meta">' + escapeHtmlLite(row.displayName || 'Editor') + ' · ' + escapeHtmlLite(row.action || 'update') + '</div><div class="meta">' + escapeHtmlLite(row.reason || '') + '</div>' + (row.iconRequest === true ? '<div class="meta rr-new-icon-requested" style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;background:#0ac700;color:#07093e;font-weight:700;">New Icon Requested</div>' : '') + '</td><td>' + rosterDiff(row.current, row) + (row.iconRequest === true ? '<label style="display:block;margin-top:6px;font-weight:700;">Icon For This Unit<select data-request-icon="' + escapeHtmlLite(row.id) + '" style="display:block;max-width:100%;margin-top:4px;">' + rosterRequestIconOptions(row) + '</select></label>' : '') + '</td><td><button type="button" class="rr-btn" data-request-approve="' + escapeHtmlLite(row.id) + '">Approve</button> <button type="button" class="rr-btn secondary" data-request-reject="' + escapeHtmlLite(row.id) + '">Reject</button></td></tr>';
+          return '<tr><td>' + escapeHtmlLite((row.agency || '') + ' ' + (row.unitId || '')) + '<div class="meta">' + escapeHtmlLite(row.displayName || 'Editor') + ' · ' + escapeHtmlLite(row.action || 'update') + '</div><div class="meta">' + escapeHtmlLite(row.reason || '') + '</div>' + (row.iconRequest === true ? '<div class="meta rr-new-icon-requested" style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;background:#0ac700;color:#07093e;font-weight:700;">New Icon Requested</div>' : '') + '</td><td>' + rosterDiff(row.current, row) + (row.iconRequest === true ? '<div style="display:block;margin-top:6px;font-weight:700;"><span id="rr-req-icon-label-' + escapeHtmlLite(row.id) + '">Icon For This Unit</span><div class="rr-icon-grid" role="radiogroup" aria-labelledby="rr-req-icon-label-' + escapeHtmlLite(row.id) + '" data-request-icon="' + escapeHtmlLite(row.id) + '" data-value="' + escapeHtmlLite(String((row.current && row.current.iconUrl) || '')) + '" style="margin-top:4px;font-weight:400;">' + rosterRequestIconOptions(row) + '</div></div>' : '') + '</td><td><button type="button" class="rr-btn" data-request-approve="' + escapeHtmlLite(row.id) + '">Approve</button> <button type="button" class="rr-btn secondary" data-request-reject="' + escapeHtmlLite(row.id) + '">Reject</button></td></tr>';
         }).join('') || '<tr><td colspan="3">No pending roster requests.</td></tr>';
       }
       if (status) status.textContent = rows.length + ' pending request' + (rows.length === 1 ? '' : 's');
       window.__rrRosterRequestRows = rows;
     }
     function rosterRequestChosenIcon(row) {
-      const sel = document.querySelector('select[data-request-icon="' + String(row.id || '').replace(/"/g, '') + '"]');
-      const picked = sel ? String(sel.value || '').trim() : '';
+      const sel = document.querySelector('[data-request-icon="' + String(row.id || '').replace(/"/g, '') + '"]');
+      const picked = sel ? String(sel.getAttribute('data-value') || '').trim() : '';
       if (picked) return picked;
       return String((row.current && row.current.iconUrl) || '') || null;
     }
@@ -5155,11 +5170,45 @@
         const btn = ev.target.closest('[data-editor-remove]');
         if (btn) setRosterEditor(btn.getAttribute('data-editor-remove'), '', '', false);
       });
+      const pickRequestIcon = function(tile) {
+        const grid = tile && tile.closest('.rr-icon-grid[data-request-icon]');
+        if (!grid) return;
+        grid.querySelectorAll('.rr-icon-tile').forEach(function(t) {
+          const on = t === tile;
+          t.setAttribute('aria-checked', on ? 'true' : 'false');
+          t.tabIndex = on ? 0 : -1;
+        });
+        grid.setAttribute('data-value', tile.getAttribute('data-value') || '');
+      };
       if (requestsBody) requestsBody.addEventListener('click', function(ev) {
+        const tile = ev.target.closest('.rr-icon-tile');
+        if (tile) { pickRequestIcon(tile); return; }
         const yes = ev.target.closest('[data-request-approve]');
         const no = ev.target.closest('[data-request-reject]');
         if (yes) reviewRosterRequest(yes.getAttribute('data-request-approve'), true);
         else if (no) reviewRosterRequest(no.getAttribute('data-request-reject'), false);
+      });
+      if (requestsBody) requestsBody.addEventListener('keydown', function(ev) {
+        const tile = ev.target.closest && ev.target.closest('.rr-icon-tile');
+        const grid = tile && tile.closest('.rr-icon-grid[data-request-icon]');
+        if (!grid) return;
+        const tiles = Array.from(grid.querySelectorAll('.rr-icon-tile'));
+        const i = tiles.indexOf(tile);
+        let cols = 1;
+        try { cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length); } catch (_) {}
+        let next = null;
+        if (ev.key === 'ArrowRight') next = Math.min(tiles.length - 1, i + 1);
+        else if (ev.key === 'ArrowLeft') next = Math.max(0, i - 1);
+        else if (ev.key === 'ArrowDown') next = Math.min(tiles.length - 1, i + cols);
+        else if (ev.key === 'ArrowUp') next = Math.max(0, i - cols);
+        else if (ev.key === 'Home') next = 0;
+        else if (ev.key === 'End') next = tiles.length - 1;
+        else if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); pickRequestIcon(tile); return; }
+        if (next === null) return;
+        ev.preventDefault();
+        pickRequestIcon(tiles[next]);
+        tiles[next].focus();
+        try { tiles[next].scrollIntoView({ block: 'nearest' }); } catch (_) {}
       });
       document.querySelectorAll('.rr-admin-tab').forEach(function(btn) {
         btn.addEventListener('click', async function() {
