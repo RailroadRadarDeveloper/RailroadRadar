@@ -1559,51 +1559,89 @@
         await loadRosterRequests();
       }
     }
+    let editorSearchSeq = 0;
+    let editorSearchTimer = null;
+    function queueRosterEditorSearch(value) {
+      editorSearchSeq++;
+      clearTimeout(editorSearchTimer);
+      const box = document.getElementById('admin-editor-results');
+      if (String(value || '').trim().length < 2 && box) box.innerHTML = '';
+      editorSearchTimer = setTimeout(function() { searchRosterEditorUsers(value); }, 200);
+    }
     async function searchRosterEditorUsers(q) {
-      q = String(q || '').trim();
+      const seq = ++editorSearchSeq;
+      q = String(q || '').trim().replace(/^@+/, '');
       const box = document.getElementById('admin-editor-results');
       if (!box) return;
       if (q.length < 2 || !db) { box.innerHTML = ''; return; }
       const lower = q.toLowerCase();
-      const titled = q.charAt(0).toUpperCase() + q.slice(1);
       const byUid = new Map();
       function addEditorHit(row) {
         if (!row || !row.uid) return;
-        const prev = byUid.get(row.uid) || { uid: row.uid, username: '', displayName: '' };
+        const prev = byUid.get(row.uid) || { uid: row.uid, username: '', displayName: '', email: '' };
         if (row.username) prev.username = String(row.username);
         const name = String(row.displayName || '');
         if (name && name.indexOf('@') === -1) prev.displayName = name;
+        if (row.email) prev.email = String(row.email);
         byUid.set(row.uid, prev);
       }
-      const jobs = [];
-      if (q.indexOf('@') !== -1) {
-        // Emails live only in the admin-only accounts mirror. Match the typed case and lowercase.
-        [q, lower].forEach(function(value, index, list) {
-          if (list.indexOf(value) !== index) return;
-          jobs.push(db.collection('accounts').where('email', '==', value).limit(5).get().then(function(snap) {
-            snap.forEach(function(doc) {
-              const d = doc.data() || {};
-              addEditorHit({ uid: String(d.uid || doc.id || '').trim(), username: d.username, displayName: d.displayName });
-            });
-          }).catch(function() {}));
-        });
+      // Case-insensitive name matching: try the first word as typed, lowercase, Capitalized, and UPPERCASE,
+      // then keep only names that start with the whole query, ignoring case.
+      const firstWord = q.split(/\s+/)[0];
+      const firstLower = firstWord.toLowerCase();
+      const namePrefixes = [];
+      [firstWord, firstLower, firstLower.charAt(0).toUpperCase() + firstLower.slice(1), firstLower.toUpperCase()].forEach(function(v) {
+        if (v && namePrefixes.indexOf(v) === -1) namePrefixes.push(v);
+      });
+      function nameMatches(value) {
+        return String(value || '').toLowerCase().indexOf(lower) === 0;
       }
-      jobs.push(
-        db.collection('usernames').orderBy(firebase.firestore.FieldPath.documentId()).startAt(lower).endAt(lower + '\uf8ff').limit(8).get().then(function(snap) {
+      function prefixQuery(coll, field, prefix, max) {
+        return db.collection(coll).orderBy(field).startAt(prefix).endAt(prefix + '\uf8ff').limit(max).get();
+      }
+      let failed = 0;
+      let attempted = 0;
+      function track(promise, onSnap) {
+        attempted++;
+        return promise.then(onSnap).catch(function() { failed++; });
+      }
+      const jobs = [];
+      jobs.push(track(
+        db.collection('usernames').orderBy(firebase.firestore.FieldPath.documentId()).startAt(lower).endAt(lower + '\uf8ff').limit(8).get(),
+        function(snap) {
           snap.forEach(function(doc) {
             const d = doc.data() || {};
             addEditorHit({ uid: String(d.uid || '').trim(), username: String(d.username || doc.id || '') });
           });
-        }).catch(function() {})
-      );
-      [q, titled, lower].forEach(function(prefix, index, list) {
-        if (list.indexOf(prefix) !== index) return;
-        jobs.push(db.collection('publicProfiles').orderBy('displayName').startAt(prefix).endAt(prefix + '\uf8ff').limit(8).get().then(function(snap) {
+        }
+      ));
+      namePrefixes.forEach(function(prefix) {
+        jobs.push(track(prefixQuery('publicProfiles', 'displayName', prefix, 20), function(snap) {
           snap.forEach(function(doc) {
             const d = doc.data() || {};
+            if (!nameMatches(d.displayName)) return;
             addEditorHit({ uid: doc.id, username: d.username, displayName: d.displayName });
           });
-        }).catch(function() {}));
+        }));
+      });
+      // Emails and account names live only in the admin-only accounts mirror.
+      const emailPrefix = lower.replace(/^@+/, '');
+      if (emailPrefix.length >= 2) {
+        jobs.push(track(prefixQuery('accounts', 'email', emailPrefix, 8), function(snap) {
+          snap.forEach(function(doc) {
+            const d = doc.data() || {};
+            addEditorHit({ uid: String(d.uid || doc.id || '').trim(), username: d.username, displayName: d.displayName, email: d.email });
+          });
+        }));
+      }
+      namePrefixes.forEach(function(prefix) {
+        jobs.push(track(prefixQuery('accounts', 'displayName', prefix, 15), function(snap) {
+          snap.forEach(function(doc) {
+            const d = doc.data() || {};
+            if (!nameMatches(d.displayName)) return;
+            addEditorHit({ uid: String(d.uid || doc.id || '').trim(), username: d.username, displayName: d.displayName, email: d.email });
+          });
+        }));
       });
       await Promise.all(jobs);
       const rows = Array.from(byUid.values()).slice(0, 8);
@@ -1615,10 +1653,16 @@
           addEditorHit({ uid: row.uid, username: d.username, displayName: d.displayName });
         }).catch(function() {});
       }));
-      box.innerHTML = rows.filter(function(row) { return row.uid; }).map(function(row) {
-        const label = [row.displayName, row.username].filter(Boolean).join(' · ') || 'User';
+      if (seq !== editorSearchSeq) return; // A newer search or edit replaced this one.
+      const hits = rows.filter(function(row) { return row.uid; });
+      if (!hits.length) {
+        box.innerHTML = '<p class="rr-modal-hint">' + (failed && failed === attempted ? 'Search failed. Please try again.' : (failed ? 'No Matching User. Some results could not load, so try again.' : 'No Matching User.')) + '</p>';
+        return;
+      }
+      box.innerHTML = hits.map(function(row) {
+        const label = [row.displayName, row.username, row.email].filter(Boolean).join(' · ') || 'User';
         return '<button type="button" class="rr-btn secondary" data-editor-add="' + escapeHtmlLite(row.uid) + '" data-editor-name="' + escapeHtmlLite(row.displayName || row.username) + '" data-editor-user="' + escapeHtmlLite(row.username) + '">Add ' + escapeHtmlLite(label) + '</button>';
-      }).join(' ') || '<p class="rr-modal-hint">No Matching User.</p>';
+      }).join(' ');
     }
     async function loadRosterEditors() {
       const body = document.getElementById('admin-editors-tbody');
@@ -1666,6 +1710,8 @@
         const results = document.getElementById('admin-editor-results');
         if (search) search.value = '';
         if (results) results.innerHTML = '';
+        editorSearchSeq++;
+        clearTimeout(editorSearchTimer);
       }
     }
     function rosterRequestIconOptions(row) {
@@ -5097,7 +5143,7 @@
       const editorResults = document.getElementById('admin-editor-results');
       const editorsBody = document.getElementById('admin-editors-tbody');
       const requestsBody = document.getElementById('admin-requests-tbody');
-      if (editorSearch) editorSearch.addEventListener('input', function() { searchRosterEditorUsers(editorSearch.value); });
+      if (editorSearch) editorSearch.addEventListener('input', function() { queueRosterEditorSearch(editorSearch.value); });
       if (document.getElementById('admin-editors-refresh')) document.getElementById('admin-editors-refresh').addEventListener('click', loadRosterEditors);
       if (document.getElementById('admin-requests-refresh')) document.getElementById('admin-requests-refresh').addEventListener('click', loadRosterRequests);
       if (editorResults) editorResults.addEventListener('click', function(ev) {
