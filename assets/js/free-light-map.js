@@ -24,7 +24,7 @@
         window.maplibregl = gl;
         gl.setWorkerUrl(root + 'maplibre-gl-worker.mjs');
         gl.setWorkerCount(1);
-        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=ce5e1d3f5b');
+        return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=eb5005186f');
       });
       resources = new Promise(function (resolve, reject) {
         var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
@@ -113,6 +113,38 @@
             maxZoom: (opts.maxZoom || 20) - 1
           });
           vector.addTo(map);
+          // Tell the GL bridge which way the next zoom goes before it starts, so it
+          // can drop its padding for zoom-ins only. Zoom-outs keep full padding.
+          (function () {
+            if (typeof vector._dirZoomIn !== 'function') return;
+            vector._zoomInPad = 0.25;
+            var mc = map.getContainer();
+            var dir = function (d) { if (d > 0) vector._dirZoomOut(); else if (d < 0) vector._dirZoomIn(); };
+            mc.addEventListener('wheel', function (e) { dir(e.deltaY); }, { capture: true, passive: true });
+            var pd = 0;
+            mc.addEventListener('touchstart', function (e) {
+              // Touch direction is unknown until the fingers move, and resizing the
+              // GL canvas mid-pinch desyncs it from the route lines. Keep full padding.
+              if (e.touches.length >= 2) { vector._dirZoomOut(); return; }
+              if (e.touches.length === 2) { var a = e.touches[0], b = e.touches[1]; pd = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+            }, { capture: true, passive: true });
+            mc.addEventListener('touchmove', function (e) {
+              if (e.touches.length === 2 && pd) {
+                var a = e.touches[0], b = e.touches[1];
+                var d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+                if (Math.abs(d - pd) > 6) { if (d > pd) vector._dirZoomIn(); else vector._dirZoomOut(); pd = d; }
+              }
+            }, { capture: true, passive: true });
+            mc.addEventListener('dblclick', function () { vector._dirZoomIn(); }, { capture: true, passive: true });
+            mc.addEventListener('click', function (e) {
+              var b = e.target && e.target.closest && e.target.closest('.leaflet-control-zoom-in, .leaflet-control-zoom-out');
+              if (!b) return;
+              if (b.classList.contains('leaflet-control-zoom-in')) vector._dirZoomIn(); else vector._dirZoomOut();
+            }, { capture: true, passive: true });
+            mc.addEventListener('keydown', function (e) {
+              if (e.key === '+' || e.key === '=') vector._dirZoomIn(); else if (e.key === '-' || e.key === '_') vector._dirZoomOut();
+            }, { capture: true, passive: true });
+          })();
           if (vector.getContainer) vector.getContainer().style.background = self._land;
           var gl = vector.getMaplibreMap(), rendered = false;
           var fail = function (why) {

@@ -255,12 +255,69 @@
 			if (this._held && this._held.parentNode) this._held.parentNode.removeChild(this._held);
 			this._held = null;
 		},
+
+		// Zoom-in only: drop the extra padding while zooming in (the scaled-up canvas
+		// still covers the view), so the settle redraw paints far fewer pixels. The
+		// full padding is restored right after the settle, before any later zoom out.
+		_setPad: function(p) {
+			if (!this._map || !this._container || this.options.padding === p) return;
+			this.options.padding = p;
+			this._resizeContainer();
+			var offset = this._map.getSize().multiplyBy(p || 0);
+			var topLeft = this._map.containerPointToLayerPoint([0, 0]).subtract(offset);
+			L.DomUtil.setTransform(this._container, L.point(0, 0), 1);
+			L.DomUtil.setPosition(this._container, this._roundPoint(topLeft));
+			if (this._glMap) { try { this._glMap.resize(); } catch (e) {} }
+		},
+		_padBusy: function() {
+			return !!(this._zooming || this._settling || (this._map && this._map._animatingZoom));
+		},
+		_cancelPadRestore: function() {
+			clearTimeout(this._padRestoreTimer);
+			this._padRestoreTimer = null;
+		},
+		_dirZoomIn: function() {
+			this._cancelPadRestore();
+			if (this._fullPad == null) this._fullPad = this.options.padding || 0;
+			// Only record the intent here. Resizing the GL canvas now would stall the
+			// next frame, delaying Leaflet's queued zoom animation start; the padding
+			// is dropped at zoomstart instead, before any scaling.
+			if (this._padBusy()) return;
+			this._padZoomInHint = Date.now();
+		},
+		_dirZoomOut: function() {
+			this._cancelPadRestore();
+			this._padZoomInHint = false;
+			// Mid-zoom: leave it; _zoomStart restores full padding before a zoom-out scales.
+			if (this._padBusy()) return;
+			if (this._fullPad != null && this.options.padding !== this._fullPad) this._setPad(this._fullPad);
+		},
+		_scheduleRestorePad: function() {
+			var self = this;
+			if (this._fullPad == null || this.options.padding === this._fullPad) return;
+			this._cancelPadRestore();
+			this._padRestoreTimer = setTimeout(function() {
+				self._padRestoreTimer = null;
+				if (!self._map) return;
+				// Only restore while fully idle; otherwise try again later.
+				if (self._padBusy()) { self._scheduleRestorePad(); return; }
+				self._setPad(self._fullPad);
+				self._transformGL(self._glMap);
+				self._rememberDrawn();
+			}, 1200);
+		},
 		_pinchZoom: function() {
 			if (!this._glMap || !this._map || this._map._animatingZoom) return;
 			this._applyZoomTransform(this._map.getCenter(), this._map.getZoom());
 		},
 		_animateZoom: function(e) {
 			if (!e) return;
+			// Programmatic zoom-out (fitBounds, flyTo) soon after a zoom-in: restore
+			// full padding before this zoom's first scaling.
+			if (this._fullPad != null && this.options.padding !== this._fullPad && this._drawnZoom != null && e.zoom < this._drawnZoom - 1e-6) {
+				this._setPad(this._fullPad);
+				this._rememberDrawn();
+			}
 			this._applyZoomTransform(e.center, e.zoom);
 		},
 		_zoomStart: function() {
@@ -274,6 +331,21 @@
 			}
 			if (this._drawnZoom == null) this._rememberDrawn();
 			this._zooming = true;
+			// Any new zoom cancels a pending padding restore.
+			this._cancelPadRestore();
+			// If the padding is reduced and this zoom was not just announced as a
+			// zoom-in, put the full padding back now, before any scaling, so a
+			// zoom-out (wheel, button, fitBounds, flyTo) stays covered.
+			var inHint = this._padZoomInHint && Date.now() - this._padZoomInHint < 400;
+			this._padZoomInHint = false;
+			if (inHint && this._fullPad != null && this.options.padding !== this._zoomInPad && !(this._map._animatingZoom)) {
+				this._setPad(this._zoomInPad);
+				this._rememberDrawn();
+			}
+			if (this._fullPad != null && this.options.padding !== this._fullPad && !inHint) {
+				this._setPad(this._fullPad);
+				this._rememberDrawn();
+			}
 		},
 		_zoomEnd: function() {
 			if (!this._map || !this._glMap) return;
@@ -293,6 +365,7 @@
 			if (self._settling && self._glMap && typeof self._glMap.redraw === "function") {
 				try { self._glMap.redraw(); } catch (err) {}
 			}
+			self._scheduleRestorePad();
 		},
 		_settleZoom: function() {
 			if (!this._map || !this._glMap || this._zooming || this._settling) return;
@@ -327,8 +400,14 @@
 			this._transformGL(this._glMap);
 		},
 		_transitionEnd: function(e) {
+			// Remember which zoom this transition end belongs to. Its deferred
+			// callback can run after the next zoom has already started (for example when
+			// a padding resize delays the frame); settling then would reset the basemap
+			// transform mid-animation while the route lines keep animating.
+			var serial = this._zoomSerial;
 			L.Util.requestAnimFrame(function() {
 				if (!this._map || !this._glMap) return;
+				if (serial !== this._zoomSerial || this._zooming || this._map._animatingZoom) return;
 				this._resizeContainer();
 				this._zoomEnd();
 			}, this);
