@@ -3179,12 +3179,28 @@ async function warmLiveCaches(env) {
 }
 __name(warmLiveCaches, "warmLiveCaches");
 
-var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-v1";
-var ROSTER_KV_WRITE_EVERY_S = 15 * 60;
-var ROSTER_HISTORY_DAYS = 90;
-// Not called from the live */2 trigger. Roster history rewrites a growing JSON
-// document and can exceed the 10ms CPU limit; cache warming copies several feeds.
-// /api/roster keeps serving the last KV snapshot. Live routes fill their own caches.
+var ROSTER_CACHE_URL = "https://railroadradar.internal/public-roster-work-v2";
+var ROSTER_WORK_KV = "public-roster:work:v2";
+var ROSTER_PUBLIC_KV = "public-roster:pub:v2";
+var ROSTER_DELTA_URL = "https://railroadradar.internal/public-roster-delta-v2";
+var ROSTER_PENDING_URL = "https://railroadradar.internal/public-roster-pending-v2";
+var rosterPublicPending = false;
+var rosterPendingChecked = false;
+var rosterPendingAt = 0;
+var ROSTER_KV_WRITE_EVERY_S = 30 * 60;
+var ROSTER_HISTORY_DAYS = 30;
+var ROSTER_MAX_VEHICLES = 400;
+var ROSTER_MAX_TRIPS_PER_DAY = 40;
+// Working-state text separators. JSON.stringify escapes control characters, so these
+// never occur inside the stored JSON fragments.
+var ROSTER_RS = "\u001e";
+var ROSTER_US = "\u001f";
+var ROSTER_FS = "\u001d";
+var ROSTER_KS = "\u001c"; // separates the working state from the prebuilt public JSON in the KV value
+// The roster history is kept as pre-serialized JSON fragments per vehicle: today's trip
+// list, plus one fragment per earlier day. A collector run only parses and rewrites
+// today's small lists, and the public JSON is assembled by joining strings, so no run
+// parses or re-stringifies the whole 90-day history (that grew past the 10ms CPU limit).
 async function scheduledTaskDue(name, intervalSeconds) {
   const key = new Request("https://railroadradar.internal/scheduled-task/" + name, { method: "GET" });
   try {
@@ -3198,101 +3214,296 @@ async function scheduledTaskDue(name, intervalSeconds) {
     return true;
   }
 }
+function rosterDays(today) {
+  const days = [];
+  for (let i = 0; i < ROSTER_HISTORY_DAYS; i++) {
+    const d = new Date(today + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() - i);
+    days.push(d.toISOString().slice(0, 10));
+  }
+  return days;
+}
+function rosterClean(s) {
+  s = String(s == null ? "" : s);
+  return /[\u001c-\u001f]/.test(s) ? s.replace(/[\u001c-\u001f]/g, "") : s;
+}
+function rosterPack(state) {
+  const parts = ["v2" + ROSTER_US + state.day + ROSTER_US + state.savedAt + ROSTER_US + state.generatedAt];
+  const w = state.vehicles;
+  for (const id in w) {
+    const v = w[id];
+    parts.push(id + ROSTER_US + v.label + ROSTER_US + v.lastSeen + ROSTER_US + v.todayText + ROSTER_US + v.pastText);
+  }
+  return parts.join(ROSTER_RS);
+}
+function rosterUnpack(text) {
+  const parts = String(text || "").split(ROSTER_RS);
+  const h = parts[0].split(ROSTER_US);
+  if (h[0] !== "v2") return null;
+  const vehicles = {};
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i].split(ROSTER_US);
+    if (!p[0]) continue;
+    vehicles[p[0]] = { label: p[1] || p[0], lastSeen: Number(p[2]) || 0, todayText: p[3] || "", pastText: p[4] || "" };
+  }
+  return { day: h[1] || "", savedAt: Number(h[2]) || 0, generatedAt: Number(h[3]) || 0, vehicles };
+}
+// One-time migration from the old public-roster:v1 JSON snapshot, only if it is small
+// enough to parse within the CPU limit.
+function rosterFromLegacy(text) {
+  if (!text || text.length > 250000) return null;
+  let data;
+  try { data = JSON.parse(text); } catch (_) { return null; }
+  if (!data || !data.vehicles || typeof data.vehicles !== "object") return null;
+  const today = Array.isArray(data.days) && data.days[0] || etDayString(Date.now());
+  const vehicles = {};
+  for (const id in data.vehicles) {
+    const v = data.vehicles[id] || {};
+    const past = [];
+    const vd = v.days || {};
+    Object.keys(vd).sort().reverse().forEach((d) => {
+      if (d !== today && Array.isArray(vd[d]) && vd[d].length) past.push(d + ROSTER_FS + JSON.stringify(vd[d]));
+    });
+    vehicles[rosterClean(id)] = {
+      label: rosterClean(v.label || id),
+      lastSeen: Number(v.lastSeen) || 0,
+      todayText: Array.isArray(vd[today]) && vd[today].length ? JSON.stringify(vd[today]) : "",
+      pastText: past.join(ROSTER_FS)
+    };
+  }
+  return { day: today, savedAt: 0, generatedAt: Number(data.generatedAt) || 0, vehicles };
+}
+// Memory holds the working state between runs of the same isolate. The Cache API holds
+// only a small delta: the vehicles changed since the last KV save (today's trip list,
+// label and lastSeen). The full working state is packed only when KV is saved, so a
+// normal run never joins or stores the multi-MB history.
+var rosterWork2 = null;
+var rosterDelta = {};
+var rosterDeltaLoaded = false;
+function rosterDeltaPack(delta) {
+  const parts = [];
+  for (const id in delta) {
+    const d = delta[id];
+    parts.push(id + ROSTER_US + d.label + ROSTER_US + d.lastSeen + ROSTER_US + d.todayText + ROSTER_US + d.day);
+  }
+  return parts.join(ROSTER_RS);
+}
+function rosterDeltaApply(state, text) {
+  if (!text) return;
+  const parts = text.split(ROSTER_RS);
+  for (const p of parts) {
+    const f = p.split(ROSTER_US);
+    if (!f[0] || f[4] !== state.day) continue;
+    const v = state.vehicles[f[0]] || (state.vehicles[f[0]] = { label: f[1] || f[0], lastSeen: 0, todayText: "", pastText: "" });
+    if (f[1]) v.label = f[1];
+    v.lastSeen = Math.max(v.lastSeen || 0, Number(f[2]) || 0);
+    v.todayText = f[3] || "";
+    rosterDelta[f[0]] = { label: v.label, lastSeen: v.lastSeen, todayText: v.todayText, day: f[4] };
+  }
+}
+async function loadRosterWork2(env) {
+  if (rosterWork2) return rosterWork2;
+  let text = "";
+  try { text = await env.PUSH_SUBS.get(ROSTER_WORK_KV) || ""; } catch (_) { text = ""; }
+  const cut = text.indexOf(ROSTER_KS);
+  if (cut >= 0) text = text.slice(0, cut);
+  let state = text ? rosterUnpack(text) : null;
+  if (!state) {
+    let legacy = "";
+    try { legacy = await env.PUSH_SUBS.get("public-roster:v1") || ""; } catch (_) {}
+    state = rosterFromLegacy(legacy);
+  }
+  state = state || { day: "", savedAt: 0, generatedAt: 0, vehicles: {} };
+  try {
+    const hit = await caches.default.match(ROSTER_DELTA_URL);
+    if (hit) rosterDeltaApply(state, await hit.text());
+  } catch (_) {}
+  rosterDeltaLoaded = true;
+  rosterWork2 = state;
+  return rosterWork2;
+}
+// Drop stored days that are older than oldest, or not before today, from the end of a
+// newest-first past list. Works on string offsets only, so nothing large is split.
+function rosterTrimPast(past, oldest, today) {
+  for (let guard = 0; past && guard < 400; guard++) {
+    const lastTripsSep = past.lastIndexOf(ROSTER_FS);
+    if (lastTripsSep < 0) return "";
+    const lastDaySep = past.lastIndexOf(ROSTER_FS, lastTripsSep - 1);
+    const lastDay = past.slice(lastDaySep + 1, lastTripsSep);
+    if (lastDay >= oldest && lastDay < today) return past;
+    past = lastDaySep < 0 ? "" : past.slice(0, lastDaySep);
+  }
+  return past;
+}
+function rosterRollDay(state, today) {
+  if (state.day === today) return;
+  rosterDelta = {};
+  const prev = state.day;
+  const oldest = rosterDays(today)[ROSTER_HISTORY_DAYS - 1];
+  const w = state.vehicles;
+  for (const id in w) {
+    const v = w[id];
+    let past = v.pastText || "";
+    if (prev && prev < today && v.todayText) past = past ? prev + ROSTER_FS + v.todayText + ROSTER_FS + past : prev + ROSTER_FS + v.todayText;
+    past = rosterTrimPast(past, oldest, today);
+    v.pastText = past;
+    v.todayText = "";
+    if (!v.pastText) delete w[id];
+  }
+  state.day = today;
+}
+function rosterAddPast(v, day, entry, tripId, train) {
+  const frags = v.pastText ? v.pastText.split(ROSTER_FS) : [];
+  let idx = -1;
+  for (let i = 0; i + 1 < frags.length; i += 2) if (frags[i] === day) { idx = i + 1; break; }
+  let list = [];
+  if (idx >= 0) { try { list = JSON.parse(frags[idx]) || []; } catch (_) { list = []; } }
+  rosterMergeTrip(list, entry, tripId, train);
+  const txt = JSON.stringify(list);
+  if (idx >= 0) frags[idx] = txt;
+  else {
+    // insert keeping newest first
+    let at = frags.length;
+    for (let i = 0; i + 1 < frags.length; i += 2) if (frags[i] < day) { at = i; break; }
+    frags.splice(at, 0, day, txt);
+  }
+  v.pastText = frags.join(ROSTER_FS);
+}
+function rosterMergeTrip(list, entry, tripId, train) {
+  for (let i = 0; i < list.length; i++) {
+    const old = list[i];
+    if (tripId ? old.tripId === tripId : (!old.tripId && old.train === train)) {
+      if (entry.lastSeen > (old.lastSeen || 0)) old.lastSeen = entry.lastSeen;
+      if (entry.firstSeen < (old.firstSeen || Infinity)) old.firstSeen = entry.firstSeen;
+      if (!old.route && entry.route) old.route = entry.route;
+      if (!old.headsign && entry.headsign) old.headsign = entry.headsign;
+      return;
+    }
+  }
+  if (list.length < ROSTER_MAX_TRIPS_PER_DAY) list.push(entry);
+}
+function rosterVehicleJson(v, day) {
+  let days = "";
+  if (v.todayText) days = JSON.stringify(day) + ":" + v.todayText;
+  if (v.pastText) {
+    const frags = v.pastText.split(ROSTER_FS);
+    let p = "";
+    for (let i = 0; i + 1 < frags.length; i += 2) p += (p ? "," : "") + JSON.stringify(frags[i]) + ":" + frags[i + 1];
+    days = days && p ? days + "," + p : (days || p);
+  }
+  return '{"label":' + JSON.stringify(v.label) + ',"lastSeen":' + (Number(v.lastSeen) || 0) + ',"days":{' + days + "}}";
+}
+function rosterPublicJson(state) {
+  const now = Math.floor(Date.now() / 1000);
+  const today = state.day || etDayString(Date.now());
+  const ids = Object.keys(state.vehicles);
+  let s = '{"generatedAt":' + (state.generatedAt || now) + ',"savedAt":' + (state.savedAt || 0) + ',"days":' + JSON.stringify(rosterDays(today)) + ',"vehicles":{';
+  for (let i = 0; i < ids.length; i++) s += (i ? "," : "") + JSON.stringify(ids[i]) + ":" + rosterVehicleJson(state.vehicles[ids[i]], today);
+  return s + "}}";
+}
 async function collectRosterHistory(env) {
-  if (!env.PUSH_SUBS || !env.MBTA_API_KEY) return;
+  if (!env.PUSH_SUBS) return;
   const url = new URL(MBTA_BASE + "/vehicles");
   url.searchParams.set("filter[route_type]", "2");
   url.searchParams.set("include", "trip,route");
   url.searchParams.set("fields[vehicle]", "label,updated_at");
   url.searchParams.set("fields[trip]", "name,headsign");
   url.searchParams.set("fields[route]", "long_name,short_name");
-  const res = await fetch(url.toString(), { headers: { "x-api-key": env.MBTA_API_KEY } });
+  const headers = env.MBTA_API_KEY ? { "x-api-key": env.MBTA_API_KEY } : {};
+  const res = await fetch(url.toString(), { headers });
   if (!res.ok) throw new Error("MBTA vehicle feed " + res.status);
   const feed = await res.json();
   const included = {};
-  (feed.included || []).forEach(x => { included[x.type + ":" + x.id] = x; });
+  (feed.included || []).forEach((x) => { included[x.type + ":" + x.id] = x; });
   const now = Math.floor(Date.now() / 1000);
   const today = etDayString(Date.now());
-  const days = [];
-  for (let i = 0; i < ROSTER_HISTORY_DAYS; i++) {
-    const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - i);
-    days.push(d.toISOString().slice(0, 10));
-  }
-  const daySet = new Set(days);
-  // Free-plan KV allows 1,000 writes/day. The working copy stays in memory and the Cache API.
-  // KV is still written only every ROSTER_KV_WRITE_EVERY_S. The full JSON is rebuilt only when a
-  // trip is added or removed, or when that KV save is due — not on a lastSeen bump.
-  const state = await loadRosterWork(env);
+  const days = rosterDays(today);
+  const oldest = days[days.length - 1];
+  const state = await loadRosterWork2(env);
+  rosterRollDay(state, today);
   const vehicles = state.vehicles;
-  let structural = false;
-  (feed.data || []).forEach(v => {
-    const id = String(v.id || "").trim();
+  const todayLists = {};
+  (feed.data || []).forEach((veh) => {
+    const id = rosterClean(String(veh.id || "").trim());
     if (!id) return;
-    const a = v.attributes || {};
-    const tripId = v.relationships && v.relationships.trip && v.relationships.trip.data && v.relationships.trip.data.id;
-    const routeId = v.relationships && v.relationships.route && v.relationships.route.data && v.relationships.route.data.id;
+    const a = veh.attributes || {};
+    const tripId = veh.relationships && veh.relationships.trip && veh.relationships.trip.data && veh.relationships.trip.data.id || "";
+    const routeId = veh.relationships && veh.relationships.route && veh.relationships.route.data && veh.relationships.route.data.id || "";
     const trip = tripId && included["trip:" + tripId];
-    const route = routeId && included["route:" + routeId];
-    const ta = trip && trip.attributes || {}, ra = route && route.attributes || {};
-    const train = String(ta.name || "").trim();
+    const ta = trip && trip.attributes || {};
+    const train = rosterClean(String(ta.name || "").trim());
     if (!train) return;
     const updated = a.updated_at ? Math.floor(Date.parse(a.updated_at) / 1000) : now;
     const seen = Number.isFinite(updated) ? Math.min(now, updated) : now;
-    const vehicle = vehicles[id] || { label: a.label || id, lastSeen: seen, days: {} };
-    vehicle.label = a.label || vehicle.label || id;
-    vehicle.lastSeen = Math.max(vehicle.lastSeen || 0, seen);
-    // Attribute the sighting to the vehicle feed's actual update date, not the
-    // collector's current date. Delayed/stale feed records must not be filed as today.
+    // Attribute the sighting to the vehicle feed's actual update date, not the collector's date.
     const seenDate = etDayString(seen * 1000);
-    if (!daySet.has(seenDate)) return;
-    const list = vehicle.days[seenDate] || (vehicle.days[seenDate] = []);
-    const old = list.find(x => tripId ? x.tripId === tripId : (!x.tripId && x.train === train));
-    if (old) {
-      old.lastSeen = Math.max(old.lastSeen || 0, seen);
-      if (!old.route && routeId) { old.route = routeId; structural = true; }
-      if (!old.headsign && ta.headsign) { old.headsign = ta.headsign; structural = true; }
+    if (seenDate < oldest || seenDate > today) return;
+    const v = vehicles[id] || (vehicles[id] = { label: rosterClean(a.label || id), lastSeen: 0, todayText: "", pastText: "" });
+    if (a.label) v.label = rosterClean(a.label);
+    v.lastSeen = Math.max(v.lastSeen || 0, seen);
+    const entry = { tripId: rosterClean(tripId), train, route: rosterClean(routeId), headsign: rosterClean(ta.headsign || ""), firstSeen: seen, lastSeen: seen };
+    if (seenDate === today) {
+      let list = todayLists[id];
+      if (!list) {
+        list = [];
+        if (v.todayText) { try { list = JSON.parse(v.todayText) || []; } catch (_) { list = []; } }
+        todayLists[id] = list;
+      }
+      rosterMergeTrip(list, entry, entry.tripId, train);
     } else {
-      list.push({ tripId: tripId || "", train, route: routeId || "", headsign: ta.headsign || "", firstSeen: seen, lastSeen: seen });
-      structural = true;
+      rosterAddPast(v, seenDate, entry, entry.tripId, train);
     }
-    if (!vehicles[id]) structural = true;
-    vehicles[id] = vehicle;
   });
-  Object.keys(vehicles).forEach(id => {
-    Object.keys(vehicles[id].days || {}).forEach(day => {
-      if (!daySet.has(day)) { delete vehicles[id].days[day]; structural = true; }
-    });
-    if (!Object.keys(vehicles[id].days || {}).length) { delete vehicles[id]; structural = true; }
-  });
-  state.generatedAt = now;
-  const due = !(now - state.savedAt < ROSTER_KV_WRITE_EVERY_S);
-  if (due) state.savedAt = now;
-  if (!structural && !due) return;
-  const body = JSON.stringify({ generatedAt: state.generatedAt, savedAt: state.savedAt, days, vehicles });
-  try {
-    await caches.default.put(ROSTER_CACHE_URL, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" } }));
-  } catch (_) {}
-  if (due) await env.PUSH_SUBS.put("public-roster:v1", body, { expirationTtl: ROSTER_HISTORY_DAYS * 86400 });
-}
-var rosterWork = null;
-async function loadRosterWork(env) {
-  if (rosterWork) return rosterWork;
-  let text = "";
-  try {
-    const hit = await caches.default.match(ROSTER_CACHE_URL);
-    if (hit) text = await hit.text();
-  } catch (_) {}
-  if (!text) {
-    try { text = await env.PUSH_SUBS.get("public-roster:v1") || ""; } catch (_) {}
+  for (const id in todayLists) vehicles[id].todayText = JSON.stringify(todayLists[id]);
+  let ids = Object.keys(vehicles);
+  if (ids.length > ROSTER_MAX_VEHICLES) {
+    ids.sort((a, b) => (vehicles[b].lastSeen || 0) - (vehicles[a].lastSeen || 0));
+    for (let i = ROSTER_MAX_VEHICLES; i < ids.length; i++) delete vehicles[ids[i]];
   }
-  let data = {};
-  if (text) { try { data = JSON.parse(text) || {}; } catch (_) { data = {}; } }
-  rosterWork = {
-    generatedAt: Number(data.generatedAt || 0),
-    savedAt: Number(data.savedAt || data.generatedAt || 0),
-    vehicles: data.vehicles && typeof data.vehicles === "object" ? data.vehicles : {}
-  };
-  return rosterWork;
+  state.generatedAt = now;
+  let due = false;
+  // Remember every vehicle seen today so a cold isolate can rebuild from KV plus this delta.
+  for (const id in vehicles) {
+    const v = vehicles[id];
+    if (v.todayText) rosterDelta[id] = { label: v.label, lastSeen: v.lastSeen, todayText: v.todayText, day: state.day };
+  }
+  let kvBytes = 0;
+  let wrotePublic = false;
+  if (!rosterPublicPending && !rosterPendingChecked) {
+    rosterPendingChecked = true;
+    try {
+      const hit = await caches.default.match(ROSTER_PENDING_URL);
+      if (hit) { rosterPublicPending = true; rosterPendingAt = Number(await hit.text()) || 0; }
+    } catch (_) {}
+  }
+  due = !(now - state.savedAt < ROSTER_KV_WRITE_EVERY_S) && !rosterPublicPending;
+  if (rosterPublicPending) {
+    await env.PUSH_SUBS.put(ROSTER_PUBLIC_KV, rosterPublicJson(state));
+    state.savedAt = now;
+    rosterPublicPending = false;
+    wrotePublic = true;
+    try { await caches.default.delete(ROSTER_PENDING_URL); } catch (_) {}
+  }
+  if (due) {
+    // One KV value holds the working state and the public JSON built from it, so
+    // /api/roster only slices out the public text instead of rebuilding it.
+    if (!rosterPublicPending) {
+      // Save phase 1: the working state. The public JSON follows on the next roster run,
+      // so no single run packs, builds and writes both on a large history.
+      const value = rosterPack(state);
+      kvBytes = value.length;
+      await env.PUSH_SUBS.put(ROSTER_WORK_KV, value);
+      rosterPublicPending = true;
+      rosterPendingAt = now;
+      try { await caches.default.put(ROSTER_PENDING_URL, new Response(String(now)), { headers: { "Cache-Control": "max-age=7200" } }); } catch (_) {}
+    }
+    rosterDelta = {};
+  }
+  try {
+    await caches.default.put(ROSTER_DELTA_URL, new Response(rosterDeltaPack(rosterDelta), { headers: { "Content-Type": "text/plain", "Cache-Control": "max-age=86400" } }));
+  } catch (_) {}
+  state.kvBytes = kvBytes;
+  console.log("rr-cron roster vehicles=" + Object.keys(vehicles).length + " kv=" + ((kvBytes || wrotePublic) ? 1 : 0) + (rosterPublicPending ? " pending=1" : "") + (wrotePublic ? " pub=1" : "") + (due ? " kvBytes=" + state.kvBytes : ""));
 }
 // OSM railway ways for the Fitchburg pilot. Successes stay in the Cache API for a day.
 // Empty and failed Overpass replies are cached for 10 minutes so one bad cell cannot
@@ -3355,9 +3566,15 @@ async function osmRailways(url, cors) {
 }
 async function readRoster(env, cors) {
   if (!env.PUSH_SUBS) return jsonResponse({ error: "Roster storage is not configured" }, 503, cors);
-  const raw = await env.PUSH_SUBS.get("public-roster:v1");
-  if (!raw) return jsonResponse({ generatedAt: Math.floor(Date.now() / 1000), days: [], vehicles: {} }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
-  return new Response(raw, { status: 200, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" } });
+  const hdr = { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60" };
+  const pub = await env.PUSH_SUBS.get(ROSTER_PUBLIC_KV);
+  if (pub) return new Response(pub, { status: 200, headers: hdr });
+  const raw = await env.PUSH_SUBS.get(ROSTER_WORK_KV) || "";
+  const state = raw ? rosterUnpack(raw) : null;
+  if (state && Object.keys(state.vehicles).length) return new Response(rosterPublicJson(state), { status: 200, headers: hdr });
+  const legacy = await env.PUSH_SUBS.get("public-roster:v1");
+  if (legacy) return new Response(legacy, { status: 200, headers: hdr });
+  return jsonResponse({ generatedAt: Math.floor(Date.now() / 1000), days: [], vehicles: {} }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
 }
 
 var worker_default = {
@@ -3605,9 +3822,16 @@ var worker_default = {
           job = "summary";
           await refreshAmtrakSummary();
         } else if (minute % 8 === 4) {
-          job = "fill";
-          await refreshAmtrakSecondStep();
-          await publishAmtrakPatchIfDue(env);
+          // The :04/:12/:20... slot alternates: fill/patch at minute mod 16 === 4,
+          // roster collection at minute mod 16 === 12 (every 16 minutes).
+          if (minute % 16 === 12) {
+            job = "roster";
+            await collectRosterHistory(env);
+          } else {
+            job = "fill";
+            await refreshAmtrakSecondStep();
+            await publishAmtrakPatchIfDue(env);
+          }
         }
       } catch (_) {
         console.log("rr-cron " + job + " error");
