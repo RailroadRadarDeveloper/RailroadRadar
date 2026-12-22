@@ -574,7 +574,7 @@ describe('roster editors and edit requests', () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('rosterEditors/alice').set({ uid: 'alice', displayName: 'Alice', username: 'alice' });
     });
-    await no(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', displayName: 'Bob' })));
+    await ok(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', displayName: 'Bob' })));
     const ref = await as('alice').collection('rosterEditRequests').add(request());
     await ok(as('alice').doc(ref.path).get());
     await no(as('bob').doc(ref.path).get());
@@ -594,14 +594,14 @@ describe('rosterEditRequests new icon flag', () => {
     iconUrl: null, notes: 'Paint name', reason: 'Needs a new icon',
     current: { name: 'Old', type: 'F40PH' }, uid: 'alice', displayName: 'Alice', status: 'pending', createdAt: now(), ...extra
   });
-  it('a trusted editor can flag a new icon request, and nobody else can', async () => {
+  it('a trusted editor or any signed-in user can flag a new icon request', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('rosterEditors/alice').set({ uid: 'alice', displayName: 'Alice', username: 'alice' });
     });
     await ok(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true })));
     await ok(as('alice').collection('rosterEditRequests').add(request({ iconRequest: false, iconUrl: '/assets/mbta-1030.png' })));
     await ok(as('alice').collection('rosterEditRequests').add(request({ iconUrl: '/assets/mbta-1030.png' })));
-    await no(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', iconRequest: true })));
+    await ok(as('bob').collection('rosterEditRequests').add(request({ uid: 'bob', iconRequest: true })));
     await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: 'yes' })));
     await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true, iconUrl: '/assets/mbta-1030.png' })));
     await no(as('alice').collection('rosterEditRequests').add(request({ iconRequest: true, iconRequestNote: 'Blue paint' })));
@@ -1059,5 +1059,47 @@ describe('facilities', () => {
   it('rejects a bad color or coordinate', async () => {
     await no(as('viewer').doc('facilities/bad-color').set({ ...facilityDoc, color: 'purple' }));
     await no(as('viewer').doc('facilities/bad-lat').set({ ...facilityDoc, lat: 120 }));
+  });
+});
+
+describe('rosterEditRequests open to any signed-in user', () => {
+  const request = (extra = {}) => ({
+    agency: 'mbta', unitId: '1030', action: 'update', name: 'Minuteman', type: 'F40PH-3C',
+    iconUrl: '/assets/mbta-1030.png', notes: 'Paint name', reason: 'The printed name is wrong',
+    current: { name: 'Old', type: 'F40PH' }, uid: 'bob', displayName: 'Bob', status: 'pending', createdAt: now(), ...extra
+  });
+  it('a regular signed-in user who is not an editor can create', async () => {
+    await ok(as('bob').collection('rosterEditRequests').add(request()));
+    await ok(as('bob').collection('rosterEditRequests').add(request({ action: 'add', iconRequest: true, iconUrl: null })));
+  });
+  it('a signed-in user without a verified email can create', async () => {
+    await ok(as('unverified').collection('rosterEditRequests').add(request({ uid: 'unverified' })));
+  });
+  it('an admin can still create', async () => {
+    await ok(as('viewer').collection('rosterEditRequests').add(request({ uid: 'viewer' })));
+  });
+  it('signed-out visitors cannot create', async () => {
+    await no(anon().collection('rosterEditRequests').add(request()));
+  });
+  it('banned users cannot create, by uid or by email', async () => {
+    await no(as('banned').collection('rosterEditRequests').add(request({ uid: 'banned' })));
+    await no(as('bannedMail').collection('rosterEditRequests').add(request({ uid: 'bannedMail' })));
+  });
+  it('a uid that does not match the signed-in user is rejected', async () => {
+    await no(as('bob').collection('rosterEditRequests').add(request({ uid: 'alice' })));
+    await no(as('alice').collection('rosterEditRequests').add(request({ uid: 'bob' })));
+  });
+  it('keeps the existing field validation for regular users', async () => {
+    await no(as('bob').collection('rosterEditRequests').add(request({ status: 'approved' })));
+    await no(as('bob').collection('rosterEditRequests').add(request({ reason: '' })));
+    await no(as('bob').collection('rosterEditRequests').add(request({ extraField: 1 })));
+    await no(as('bob').collection('rosterEditRequests').add(request({ iconUrl: 'https://example.com/x.png' })));
+    await no(as('bob').collection('rosterEditRequests').add(request({ createdAt: Timestamp.fromMillis(0) })));
+  });
+  it('regular users still cannot review requests or read other users\' requests', async () => {
+    const ref = await as('bob').collection('rosterEditRequests').add(request());
+    await no(as('bob').doc(ref.path).update({ status: 'approved' }));
+    await no(as('alice').doc(ref.path).get());
+    await ok(as('bob').doc(ref.path).get());
   });
 });

@@ -648,7 +648,9 @@ service cloud.firestore {
                       || !('iconUrl' in request.resource.data)
                       || request.resource.data.iconUrl == null)));
       }
-      allow create: if isRosterEditor() && rosterRequestOk();
+      // Any signed-in user who is not banned may suggest a roster edit; admins still approve or reject.
+      // The trusted-editor path stays so editors and admins keep working as before.
+      allow create: if (isRosterEditor() || (signedIn() && !isBanned())) && rosterRequestOk();
       allow get: if isAdmin() || (activeUser() && resource.data.uid == request.auth.uid);
       allow list: if isAdmin() || (activeUser() && resource.data.uid == request.auth.uid);
       allow update, delete: if isBootstrapAdmin() || isAdmin();
