@@ -418,7 +418,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=96b4b6de67"></script>
+<script src="/assets/js/unit-page.js?v=249a104f33"></script>
 <script src="/assets/js/mbta-locomotives.js?v=c0d0a13860"></script>
 <script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
@@ -763,26 +763,23 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
       watchRosterEditor.wired = true;
       firebase.auth().onAuthStateChanged(function (user) {
         document.querySelectorAll(".unit-trip-signin").forEach(function (el) { el.hidden = !!user; });
+        window.__rrAuthKnown = true;
         if (!user) {
-          document.documentElement.classList.remove('rr-can-suggest');
+          // Signed-out visitors see Suggest Edit too; clicking it asks them to sign in.
+          document.documentElement.classList.add('rr-can-suggest');
           window.__rrEditorProfile = null;
           return;
         }
-        var email = String(user.email || '').toLowerCase();
-        var store = firebase.firestore();
-        Promise.all([
-          store.collection('rosterEditors').doc(user.uid).get().catch(function () { return null; }),
-          email ? store.collection('admins').doc(email).get().catch(function () { return null; }) : Promise.resolve(null)
-        ]).then(function (snaps) {
-          var trusted = !!(snaps[0] && snaps[0].exists);
-          var adminDoc = snaps[1] && snaps[1].exists ? (snaps[1].data() || {}) : null;
-          var perms = adminDoc && adminDoc.perms;
-          var admin = !!(adminDoc && (email === 'turokerr@gmail.com' || email === 'railroadradar@gmail.com' || (perms && (perms.viewReports || perms.banUsers || perms.manageAdmins || perms.deleteReports))));
-          var ok = trusted || admin;
-          document.documentElement.classList.toggle('rr-can-suggest', ok);
-          var editor = snaps[0] && snaps[0].exists ? (snaps[0].data() || {}) : {};
-          window.__rrEditorProfile = ok ? { uid: user.uid, name: String(editor.displayName || user.displayName || editor.username || 'Editor').slice(0, 80) } : null;
-          if (ok && unitParams && window.rrShowOwnRosterRequests) window.rrShowOwnRosterRequests(unitParams.agency, unitParams.id);
+        // Any signed-in user may suggest an edit. Show the button right away (no extra reads);
+        // banned accounts are refused by the Firestore rules when they submit.
+        document.documentElement.classList.add('rr-can-suggest');
+        window.__rrEditorProfile = { uid: user.uid, name: String(user.displayName || 'Rider').slice(0, 80) };
+        if (unitParams && window.rrShowOwnRosterRequests) window.rrShowOwnRosterRequests(unitParams.agency, unitParams.id);
+        // Only the editor's own rosterEditors doc is read, to keep an editor's saved name as before.
+        firebase.firestore().collection('rosterEditors').doc(user.uid).get().catch(function () { return null; }).then(function (snap) {
+          if (firebase.auth().currentUser !== user) return;
+          var editor = snap && snap.exists ? (snap.data() || {}) : {};
+          if (editor.displayName || editor.username) window.__rrEditorProfile = { uid: user.uid, name: String(editor.displayName || editor.username).slice(0, 80) };
         });
       });
     } catch (_) {}

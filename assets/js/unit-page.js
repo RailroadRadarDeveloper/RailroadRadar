@@ -556,29 +556,125 @@
     return out;
   }
 
-  function fillRosterIconSelect(sel, curIcon) {
-    sel.innerHTML = '';
-    var first = document.createElement('option');
-    first.value = '';
-    first.textContent = 'Keep Current';
-    sel.appendChild(first);
-    var choices = rosterIconChoices(curIcon), counts = {};
-    choices.forEach(function (p) { counts[p[1]] = (counts[p[1]] || 0) + 1; });
-    var nth = {};
-    choices.forEach(function (p) {
-      var opt = document.createElement('option');
-      opt.value = p[0];
-      var label = p[1];
-      if (counts[label] > 1) { nth[label] = (nth[label] || 0) + 1; label += ' ' + nth[label]; }
-      opt.textContent = label;
-      sel.appendChild(opt);
+  var ICON_GRID_CSS =
+    '.rr-icon-field{display:flex;flex-direction:column;gap:4px;font:700 13px/1.3 var(--font,inherit)}' +
+    '.rr-icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:220px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px;border:1px solid #c9ccd8;border-radius:4px;background:#fff}' +
+    '.rr-icon-tile{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-height:56px;padding:4px;border:2px solid #e1e3ec;border-radius:4px;background:#f6f7fb;color:#07093e;cursor:pointer}' +
+    '.rr-icon-tile img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}' +
+    '.rr-icon-tile:hover{border-color:#9aa0b8}' +
+    '.rr-icon-tile:focus-visible{outline:3px solid #07093e;outline-offset:1px}' +
+    '.rr-icon-tile[aria-checked="true"]{border-color:#0ac700;box-shadow:0 0 0 2px #0ac700 inset;background:#eaffea}' +
+    '.rr-icon-tile[aria-checked="true"]::after{content:"";position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:#0ac700}' +
+    '.rr-icon-keep{flex-direction:column;font:700 11px/1.1 var(--font,inherit);text-align:center}' +
+    '.rr-icon-keep img{max-height:68%}' +
+    '.rr-icon-keep span{display:block;margin-top:2px}' +
+    '.rr-icon-new{font:700 30px/1 var(--font,inherit);color:#07093e}' +
+    '@media(max-width:600px){.rr-icon-grid{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));max-height:180px}}';
+
+  function ensureIconGridCss(doc) {
+    doc = doc || document;
+    if (doc.getElementById('rr-icon-grid-css')) return;
+    var st = doc.createElement('style');
+    st.id = 'rr-icon-grid-css';
+    st.textContent = ICON_GRID_CSS;
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+
+  function iconGridTiles(grid) {
+    return Array.prototype.slice.call(grid.querySelectorAll('.rr-icon-tile'));
+  }
+
+  function selectIconTile(grid, tile, focus) {
+    iconGridTiles(grid).forEach(function (t) {
+      var on = t === tile;
+      t.setAttribute('aria-checked', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
     });
-    var req = document.createElement('option');
-    req.value = REQUEST_NEW_ICON;
-    req.textContent = 'Request New Icon';
-    sel.appendChild(req);
-    var has = Array.prototype.some.call(sel.options, function (o) { return o.value === curIcon; });
-    sel.value = curIcon && has ? curIcon : '';
+    grid.setAttribute('data-value', tile ? (tile.getAttribute('data-value') || '') : '');
+    if (focus && tile) tile.focus();
+  }
+
+  function makeIconTile(value, label, imgSrc, kind) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rr-icon-tile' + (kind ? ' rr-icon-' + kind : '');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', 'false');
+    b.setAttribute('aria-label', label);
+    b.setAttribute('data-value', value);
+    b.tabIndex = -1;
+    if (kind === 'new') {
+      b.textContent = '+';
+    } else if (imgSrc) {
+      var img = document.createElement('img');
+      img.src = imgSrc;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      b.appendChild(img);
+      if (kind === 'keep') {
+        var cap = document.createElement('span');
+        cap.textContent = 'Keep Current';
+        cap.setAttribute('aria-hidden', 'true');
+        b.appendChild(cap);
+      }
+    } else if (kind === 'keep') {
+      b.textContent = 'Keep Current';
+    }
+    return b;
+  }
+
+  function wireIconGrid(grid) {
+    if (grid.__rrWired) return;
+    grid.__rrWired = true;
+    grid.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('.rr-icon-tile') : null;
+      if (t && grid.contains(t)) selectIconTile(grid, t, true);
+    });
+    grid.addEventListener('keydown', function (e) {
+      var tiles = iconGridTiles(grid);
+      var i = tiles.indexOf(document.activeElement);
+      if (i < 0 || !tiles.length) return;
+      var cols = 1;
+      try {
+        var tpl = root.getComputedStyle(grid).gridTemplateColumns || '';
+        cols = Math.max(1, tpl.split(' ').filter(Boolean).length);
+      } catch (_) {}
+      var next = null;
+      if (e.key === 'ArrowRight') next = Math.min(tiles.length - 1, i + 1);
+      else if (e.key === 'ArrowLeft') next = Math.max(0, i - 1);
+      else if (e.key === 'ArrowDown') next = Math.min(tiles.length - 1, i + cols);
+      else if (e.key === 'ArrowUp') next = Math.max(0, i - cols);
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tiles.length - 1;
+      else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); selectIconTile(grid, tiles[i], true); return; }
+      if (next === null) return;
+      e.preventDefault();
+      selectIconTile(grid, tiles[next], true);
+      try { tiles[next].scrollIntoView({ block: 'nearest' }); } catch (_) {}
+    });
+  }
+
+  // Icon grid: Keep Current first, existing icons, Request New Icon last (optional).
+  // The chosen value is kept on the grid's data-value: '' = keep current, an /assets/ path, or REQUEST_NEW_ICON.
+  function fillRosterIconGrid(grid, curIcon, choices, withRequestNew) {
+    ensureIconGridCss(grid.ownerDocument);
+    wireIconGrid(grid);
+    grid.innerHTML = '';
+    grid.classList.add('rr-icon-grid');
+    grid.setAttribute('role', 'radiogroup');
+    var cur = String(curIcon || '').trim();
+    var curOk = /^\/assets\/.+[.]png$/.test(cur);
+    grid.appendChild(makeIconTile('', 'Keep Current', curOk ? cur : '', 'keep'));
+    var selected = null;
+    choices.forEach(function (p) {
+      var tile = makeIconTile(p[0], p[1] || 'Icon', p[0], '');
+      grid.appendChild(tile);
+      if (curOk && p[0] === cur) selected = tile;
+    });
+    if (withRequestNew) grid.appendChild(makeIconTile(REQUEST_NEW_ICON, 'Request New Icon', '', 'new'));
+    selectIconTile(grid, selected || grid.firstChild, false);
+    grid.scrollTop = 0;
   }
 
   function currentRosterSnapshot(agency, unitId) {
@@ -603,7 +699,7 @@
       '<label>Change<select id="rr-edit-action"><option value="update">Update Details</option><option value="add">Add Unit</option><option value="remove">Remove Unit</option></select></label>' +
       '<label>Name / Paint<input id="rr-edit-name" maxlength="120" autocomplete="off"></label>' +
       '<label>Type / Series<input id="rr-edit-type" maxlength="80" autocomplete="off"></label>' +
-      '<label>Icon<select id="rr-edit-icon"></select></label>' +
+      '<div class="rr-icon-field"><span id="rr-edit-icon-label">Icon</span><div id="rr-edit-icon" role="radiogroup" aria-labelledby="rr-edit-icon-label"></div></div>' +
       '<label>Notes<textarea id="rr-edit-notes" maxlength="500"></textarea></label>' +
       '<label>Reason<textarea id="rr-edit-reason" maxlength="500" required></textarea></label>' +
       '<p id="rr-edit-error" class="unit-quiet"></p>' +
@@ -618,7 +714,13 @@
   function openRosterEdit(opts) {
     opts = opts || {};
     var profile = root.__rrEditorProfile;
-    if (!profile) return;
+    if (!profile) {
+      var auth = root.firebase && root.firebase.auth && root.firebase.apps && root.firebase.apps.length ? root.firebase.auth() : null;
+      if (root.__rrAuthKnown && auth && !auth.currentUser && root.confirm('Sign in to suggest an edit. Go to the sign-in page?')) {
+        root.location.href = '/mytrips/';
+      }
+      return;
+    }
     ensureRosterEditForm();
     var wrap = document.getElementById('rr-roster-edit');
     wrap.hidden = false;
@@ -629,7 +731,8 @@
     document.getElementById('rr-edit-unit').textContent = agencyName(wrap.dataset.agency) + ' ' + wrap.dataset.unit;
     document.getElementById('rr-edit-name').value = cur.name || '';
     document.getElementById('rr-edit-type').value = cur.type || '';
-    fillRosterIconSelect(document.getElementById('rr-edit-icon'), String(cur.iconUrl || ''));
+    var curIcon = String(cur.iconUrl || '');
+    fillRosterIconGrid(document.getElementById('rr-edit-icon'), curIcon, rosterIconChoices(curIcon), true);
     document.getElementById('rr-edit-notes').value = '';
     document.getElementById('rr-edit-reason').value = '';
     document.getElementById('rr-edit-error').textContent = '';
@@ -644,7 +747,7 @@
     if (!reason) { err.textContent = 'Add a reason for this change.'; return; }
     var current = {};
     try { current = JSON.parse(wrap.dataset.current || '{}'); } catch (_) {}
-    var iconChoice = document.getElementById('rr-edit-icon').value || '';
+    var iconChoice = document.getElementById('rr-edit-icon').getAttribute('data-value') || '';
     var wantsNewIcon = iconChoice === REQUEST_NEW_ICON;
     var icon = wantsNewIcon ? null : (iconChoice || null);
     var data = {
@@ -662,7 +765,7 @@
         iconUrl: String(current.iconUrl || '')
       },
       uid: profile.uid,
-      displayName: String(profile.name || 'Editor').slice(0, 80),
+      displayName: String(profile.name || 'Rider').slice(0, 80),
       status: 'pending',
       createdAt: root.firebase.firestore.FieldValue.serverTimestamp()
     };
