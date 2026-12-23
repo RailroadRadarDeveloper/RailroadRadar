@@ -381,7 +381,16 @@ service cloud.firestore {
             && request.resource.data.ownerUid == get(/databases/$(database)/documents/acelaEquipment/$(request.resource.data.reportId)).data.get('uid', ''))
         )
         && request.resource.data.createdAt == request.time;
-      allow update: if false;
+      // Older hearts were saved without a label. The hearting rider may add only their own public
+      // display label (never an email), and only while the heart has none. Nothing else may change.
+      allow update: if signedIn() && verifiedEmail() && !isBanned()
+        && resource.data.uid == request.auth.uid
+        && !('label' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['label'])
+        && request.resource.data.label is string
+        && request.resource.data.label.size() > 0
+        && request.resource.data.label.size() <= 60
+        && !request.resource.data.label.matches('.*@.*');
       allow delete: if (signedIn() && resource.data.uid == request.auth.uid) || adminHasPerm('deleteReports');
     }
 
