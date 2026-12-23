@@ -8380,3 +8380,14 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   opacity: 0.92;
   pointer-events: none;
 }
+
+/* "Who Appreciated" list shown after a 2-second hover or long-press on a report heart. */
+.rr-heart-list{position:fixed;z-index:12000;min-width:120px;max-width:220px;max-height:240px;overflow:auto;background:#fff;color:#07093e;border:1px solid #d9dce7;border-radius:10px;box-shadow:0 6px 18px rgba(7,9,62,.18);padding:7px 10px;font-size:12px;line-height:1.35;pointer-events:none;}
+.rr-heart-list[hidden]{display:none;}
+.rr-heart-list-title{font-weight:700;color:#07093e;border-bottom:2px solid #0ac700;padding-bottom:3px;margin-bottom:4px;}
+.rr-heart-list ul{list-style:none;margin:0;padding:0;}
+.rr-heart-list li{padding:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rr-heart-list-note{color:#5b6275;}
+.rr-report-heart-row{-webkit-touch-callout:none;}
+.rr-report-heart:disabled{pointer-events:none;}
+.rr-report-heart-row{width:max-content;}
