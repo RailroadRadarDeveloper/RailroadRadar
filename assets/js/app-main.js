@@ -10747,7 +10747,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
 
       // Report appreciation: one heart per eligible account; points belong to the original reporter.
       const rrReportHeartCache = Object.create(null);
-      function rrHeartOwnerUid(rep) { return String((rep && (rep.firstReportedByUid || rep.reportedByUid)) || '').trim(); }
+      // Credit goes to whoever reported the equipment most recently (the name the popup shows).
+      // firstReportedByUid stays the original reporter after someone else reports the same equipment again,
+      // which used to grey out the button for the original reporter and credit the wrong person.
+      function rrHeartOwnerUid(rep) { return String((rep && (rep.reportedByUid || rep.firstReportedByUid)) || '').trim(); }
       function rrRenderHeartAction(rep) {
         if (!rep || !rep.id || !db) return '';
         const reportId = String(rep.id), ownerUid = rrHeartOwnerUid(rep);
@@ -10832,7 +10835,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const ref = db.collection('reportHearts').doc(reportId + '_' + user.uid);
           const existing = await ref.get();
           if (existing.exists) await ref.delete();
-          else await ref.set({ reportId: reportId, uid: user.uid, ownerUid: ownerUid, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+          else await ref.set({ reportId: reportId, uid: user.uid, ownerUid: ownerUid, createdAt: firebase.firestore.FieldValue.serverTimestamp(), label: rrHeartMyLabel(user) });
+          delete rrHeartListCache[reportId];
           await rrLoadReportHeartState(reportId, true);
         } catch (e) {
           console.error('[report-hearts] update failed', e);
@@ -10842,6 +10846,139 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
       }
       window.rrToggleReportHeart = rrToggleReportHeart;
+
+      // Public display name of the signed-in rider, following their report display setting. Never an email,
+      // email prefix or user ID: the email is not passed, so a rider with no display name shows as "Someone".
+      function rrHeartMyLabel(user) {
+        let label = '';
+        const s = currentUserSettings || {};
+        const mode = s.reportDisplayMode || 'first_initial';
+        const name = String((user && user.displayName) || '').trim();
+        const custom = String(s.reportCustomLabel || '').trim();
+        // Without a display name (and no custom label), computeReporterLabel would fall back to the email prefix.
+        if (mode === 'anonymous' || name || (mode === 'custom' && custom)) {
+          try { label = String(computeReporterLabel(s, name, '') || '').trim(); } catch (_) {}
+        }
+        if (!label || label === 'Anonymous' && mode !== 'anonymous' || label.indexOf('@') >= 0) label = 'Someone';
+        if (user && user.uid && label === String(user.uid)) label = 'Someone';
+        return label.slice(0, 60);
+      }
+      // "Who Appreciated" list: shown after MORE THAN 2 seconds of hover, or a long-press on touch.
+      // Names are read only once the list is about to open, and kept for a minute, to save Firestore reads.
+      const RR_HEART_LIST_DELAY_MS = 2100;
+      const rrHeartListCache = Object.create(null);
+      let rrHeartListTimer = null, rrHeartListFor = null, rrHeartListEl = null, rrHeartListSeq = 0, rrHeartTouch = null, rrHeartSuppressClickUntil = 0;
+      function rrHeartListHide() {
+        if (rrHeartListTimer) { clearTimeout(rrHeartListTimer); rrHeartListTimer = null; }
+        rrHeartListFor = null; rrHeartListSeq++;
+        if (rrHeartListEl) rrHeartListEl.hidden = true;
+      }
+      function rrHeartRowFrom(target) {
+        if (!target || !target.closest) return null;
+        const row = target.closest('.rr-report-heart-row');
+        return row && row.querySelector('[data-rr-heart]') ? row : null;
+      }
+      function rrHeartListRender(row, names, note) {
+        if (!rrHeartListEl) {
+          rrHeartListEl = document.createElement('div');
+          rrHeartListEl.className = 'rr-heart-list';
+          rrHeartListEl.setAttribute('role', 'tooltip');
+          document.body.appendChild(rrHeartListEl);
+        }
+        const el = rrHeartListEl;
+        el.textContent = '';
+        const title = document.createElement('div');
+        title.className = 'rr-heart-list-title';
+        title.textContent = 'Appreciated By';
+        el.appendChild(title);
+        if (note) {
+          const n = document.createElement('div'); n.className = 'rr-heart-list-note'; n.textContent = note; el.appendChild(n);
+        } else if (!names.length) {
+          const n = document.createElement('div'); n.className = 'rr-heart-list-note'; n.textContent = 'No Appreciations Yet'; el.appendChild(n);
+        } else {
+          const ul = document.createElement('ul');
+          names.slice(0, 50).forEach(function(name) { const li = document.createElement('li'); li.textContent = name; ul.appendChild(li); });
+          if (names.length > 50) { const li = document.createElement('li'); li.textContent = 'And ' + (names.length - 50) + ' More'; ul.appendChild(li); }
+          el.appendChild(ul);
+        }
+        el.hidden = false;
+        const anchor = row.querySelector('[data-rr-heart]') || row;
+        const r = anchor.getBoundingClientRect();
+        const w = el.offsetWidth, h = el.offsetHeight;
+        let left = Math.max(6, Math.min(r.left, (window.innerWidth || 0) - w - 6));
+        let top = r.top - h - 6;
+        if (top < 6) top = r.bottom + 6;
+        el.style.left = Math.round(left) + 'px';
+        el.style.top = Math.round(top) + 'px';
+      }
+      async function rrHeartListShow(row) {
+        const btn = row.querySelector('[data-rr-heart]');
+        const reportId = btn && btn.getAttribute('data-rr-heart');
+        if (!reportId || !db) return;
+        const seq = ++rrHeartListSeq;
+        rrHeartListRender(row, [], 'Loading\u2026');
+        try {
+          let entry = rrHeartListCache[reportId];
+          if (!entry || Date.now() - entry.at > 60000) {
+            const snap = await db.collection('reportHearts').where('reportId', '==', reportId).get();
+            const names = snap.docs.map(function(d) {
+              const l = String(((d.data() || {}).label) || '').trim();
+              return (!l || l.indexOf('@') >= 0) ? 'Someone' : l.slice(0, 60);
+            }).sort(function(a, b) { return a.localeCompare(b); });
+            entry = rrHeartListCache[reportId] = { names: names, at: Date.now() };
+          }
+          if (seq !== rrHeartListSeq || rrHeartListFor !== row || !row.isConnected) return;
+          rrHeartListRender(row, entry.names);
+        } catch (e) {
+          if (seq !== rrHeartListSeq || rrHeartListFor !== row) return;
+          rrHeartListRender(row, [], 'Could Not Load Names');
+        }
+      }
+      function rrHeartListArm(row) {
+        if (rrHeartListFor === row) return;
+        rrHeartListHide();
+        rrHeartListFor = row;
+        rrHeartListTimer = setTimeout(function() {
+          rrHeartListTimer = null;
+          if (rrHeartListFor === row) rrHeartListShow(row);
+        }, RR_HEART_LIST_DELAY_MS);
+      }
+      document.addEventListener('mouseover', function(e) {
+        if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
+        const row = rrHeartRowFrom(e.target);
+        if (!row) return;
+        if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+        rrHeartListArm(row);
+      });
+      document.addEventListener('mouseout', function(e) {
+        const row = rrHeartRowFrom(e.target);
+        if (!row) return;
+        if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+        if (rrHeartListFor === row) rrHeartListHide();
+      });
+      document.addEventListener('touchstart', function(e) {
+        const row = rrHeartRowFrom(e.target);
+        if (!row) { if (rrHeartListFor) rrHeartListHide(); return; }
+        rrHeartTouch = { row: row };
+        rrHeartListArm(row);
+      }, { passive: true, capture: true });
+      function rrHeartTouchEnd() {
+        if (!rrHeartTouch) return;
+        const opened = rrHeartListFor === rrHeartTouch.row && !rrHeartListTimer;
+        if (opened) rrHeartSuppressClickUntil = Date.now() + 700;
+        rrHeartTouch = null;
+        rrHeartListHide();
+      }
+      document.addEventListener('touchend', rrHeartTouchEnd, { passive: true, capture: true });
+      document.addEventListener('touchcancel', rrHeartTouchEnd, { passive: true, capture: true });
+      document.addEventListener('touchmove', function() { if (rrHeartTouch) { rrHeartTouch = null; rrHeartListHide(); } }, { passive: true, capture: true });
+      document.addEventListener('contextmenu', function(e) { if (rrHeartRowFrom(e.target) && rrHeartListFor) e.preventDefault(); });
+      // A long-press that opened the list must not also toggle the heart.
+      document.addEventListener('click', function(e) {
+        if (Date.now() < rrHeartSuppressClickUntil && rrHeartRowFrom(e.target)) { e.preventDefault(); e.stopPropagation(); }
+        if (rrHeartListFor) rrHeartListHide();
+      }, true);
+      document.addEventListener('scroll', function() { if (rrHeartListFor) rrHeartListHide(); }, true);
 
       function buildLocoReportPairingBlockHtml(agency, opts) {
         opts = opts || {};

@@ -353,13 +353,17 @@ service cloud.firestore {
     }
 
 
-    // One appreciation heart per eligible account. Credit always belongs to the original reporter.
+    // One appreciation heart per eligible account. Credit belongs to the report's current (latest) reporter.
     // Top-level collection keeps count queries simple and lets report deletion clean up all related hearts.
     match /reportHearts/{heartId} {
       allow read: if true;
       allow create: if signedIn() && verifiedEmail() && !isBanned() && !isReportHeld()
-        && request.resource.data.keys().hasOnly(['reportId', 'uid', 'ownerUid', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['reportId', 'uid', 'ownerUid', 'createdAt', 'label'])
         && request.resource.data.keys().hasAll(['reportId', 'uid', 'ownerUid', 'createdAt'])
+        // Optional public display label of the hearting rider (never an email), shown in the "who appreciated" list.
+        && (!('label' in request.resource.data)
+            || (request.resource.data.label is string && request.resource.data.label.size() <= 60
+                && !request.resource.data.label.matches('.*@.*')))
         && request.resource.data.reportId is string
         && heartId == request.resource.data.reportId + '_' + request.auth.uid
         && request.resource.data.uid == request.auth.uid
@@ -368,9 +372,9 @@ service cloud.firestore {
         && (
           (exists(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId))
             && request.resource.data.ownerUid == (
-              get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('firstReportedByUid', '') != ''
-                ? get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('firstReportedByUid', '')
-                : get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '')
+              get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '') != ''
+                ? get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '')
+                : get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('firstReportedByUid', '')
             ))
           || (!exists(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId))
             && exists(/databases/$(database)/documents/acelaEquipment/$(request.resource.data.reportId))

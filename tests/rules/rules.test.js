@@ -333,7 +333,7 @@ describe('train report appreciation hearts', () => {
       await ctx.firestore().doc('trainReports/heartable').set(report('alice'));
     });
   });
-  it('lets an eligible user add one heart credited to the original reporter', async () => {
+  it('lets an eligible user add one heart credited to the current reporter', async () => {
     const ref = as('bob').doc('reportHearts/heartable_bob');
     await ok(ref.set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: now() }));
     await no(ref.set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: now() }));
@@ -365,6 +365,26 @@ describe('train report appreciation hearts', () => {
     await no(as('bob').doc('reportHearts/heartable_bob').update({ ownerUid: 'bob' }));
     await no(as('alice').doc('reportHearts/heartable_bob').delete());
     await ok(as('bob').doc('reportHearts/heartable_bob').delete());
+  });
+  it('credits the latest reporter after someone else reports the same equipment again', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('trainReports/rereported').set({
+        ...report('bob'), firstReportedByUid: 'ver', reportedByUid: 'bob'
+      });
+    });
+    // Credited to the current reporter (bob), not the original one (ver).
+    await ok(as('viewer').doc('reportHearts/rereported_viewer').set({ reportId: 'rereported', uid: 'viewer', ownerUid: 'bob', createdAt: now() }));
+    await no(as('noperms').doc('reportHearts/rereported_noperms').set({ reportId: 'rereported', uid: 'noperms', ownerUid: 'ver', createdAt: now() }));
+    // The original reporter may appreciate the new reporter's report; the current reporter may not.
+    await ok(as('ver').doc('reportHearts/rereported_ver').set({ reportId: 'rereported', uid: 'ver', ownerUid: 'bob', createdAt: now() }));
+    await no(as('bob').doc('reportHearts/rereported_bob').set({ reportId: 'rereported', uid: 'bob', ownerUid: 'bob', createdAt: now() }));
+  });
+  it('accepts an optional public display label but never an email', async () => {
+    await ok(as('bob').doc('reportHearts/heartable_bob').set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: now(), label: 'Bob B.' }));
+    await ok(as('viewer').doc('reportHearts/heartable_viewer').set({ reportId: 'heartable', uid: 'viewer', ownerUid: 'alice', createdAt: now(), label: 'Vic V.' }));
+    await no(as('viewer').doc('reportHearts/heartable_viewer').set({ reportId: 'heartable', uid: 'viewer', ownerUid: 'alice', createdAt: now(), label: 'viewer@example.com' }));
+    await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), label: 'x'.repeat(61) }));
+    await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), email: 'ver@example.com' }));
   });
   it('allows a deleteReports admin to clean up hearts when deleting a report', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
