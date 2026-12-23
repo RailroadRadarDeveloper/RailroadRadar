@@ -9369,10 +9369,25 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!b || !b.isValid()) return false;
         return !rrKeepArea.intersects(b);
       }
+      // A skipped marker keeps the pixel position it had at the previous view (or none at
+      // all, if it was added while off screen, so it sits at the layer origin). After a pan
+      // or zoom that spot can be on screen, so a skipped marker is hidden until it is placed
+      // again. Otherwise far-away trains show up in random spots and can be clicked.
+      if (!document.getElementById('rr-stale-marker-style')) {
+        const st = document.createElement('style');
+        st.id = 'rr-stale-marker-style';
+        st.textContent = '.leaflet-marker-icon.rr-stale-marker,.leaflet-marker-shadow.rr-stale-marker{visibility:hidden!important;pointer-events:none!important}';
+        document.head.appendChild(st);
+      }
+      function rrHideStaleMarker(m, hide) {
+        if (m._icon) m._icon.classList.toggle('rr-stale-marker', hide);
+        if (m._shadow) m._shadow.classList.toggle('rr-stale-marker', hide);
+      }
       const rrMarkerSetPos = L.Marker.prototype._setPos;
       L.Marker.include({
         _setPos: function(pos) {
-          if (rrMarkerOffscreen(this)) { this._rrStale = true; rrStaleMarkers.add(this); return; }
+          if (rrMarkerOffscreen(this)) { this._rrStale = true; rrStaleMarkers.add(this); rrHideStaleMarker(this, true); return; }
+          if (this._rrStale) rrHideStaleMarker(this, false);
           this._rrStale = false;
           return rrMarkerSetPos.call(this, pos);
         }
@@ -9393,10 +9408,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!force && rrViewBusy) return;
         if (rrStaleMarkers.size) {
           rrStaleMarkers.forEach(function(m) {
-            if (!m._map) { m._rrStale = false; rrStaleMarkers.delete(m); return; }
+            if (!m._map) { m._rrStale = false; rrStaleMarkers.delete(m); rrHideStaleMarker(m, false); return; }
             if (!force && rrMarkerOffscreen(m)) return;
             m._rrStale = false; rrStaleMarkers.delete(m);
             m.update();
+            rrHideStaleMarker(m, false);
           });
         }
         if (rrStalePaths.size) {
