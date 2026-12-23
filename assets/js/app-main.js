@@ -10847,6 +10847,47 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       window.rrToggleReportHeart = rrToggleReportHeart;
 
+      // Older hearts have no label. Their rider's public report label (the "Reported By" name already shown on
+      // reports, which follows that rider's display setting) fills in, without writing anything.
+      // Cached per uid for the page session; at most RR_HEART_PUBLIC_LOOKUPS riders are looked up per list,
+      // and each lookup reads at most one report per query.
+      const rrHeartPublicNameCache = Object.create(null);
+      const RR_HEART_PUBLIC_LOOKUPS = 10;
+      function rrHeartCleanPublicLabel(l) {
+        l = String(l || '').trim();
+        return (!l || l.indexOf('@') >= 0) ? '' : l.slice(0, 60);
+      }
+      async function rrHeartPublicLabelForUid(uid) {
+        if (uid in rrHeartPublicNameCache) return rrHeartPublicNameCache[uid];
+        let label = '';
+        const tries = [
+          ['trainReports', 'reportedByUid', 'reportedByLabel'],
+          ['trainReports', 'firstReportedByUid', 'firstReportedByLabel'],
+          ['acelaEquipment', 'uid', 'reportedByLabel']
+        ];
+        for (const t of tries) {
+          try {
+            const q = await db.collection(t[0]).where(t[1], '==', uid).limit(1).get();
+            if (!q.empty) { label = rrHeartCleanPublicLabel((q.docs[0].data() || {})[t[2]]); if (label) break; }
+          } catch (_) { break; }
+        }
+        if (label === uid) label = '';
+        rrHeartPublicNameCache[uid] = label;
+        return label;
+      }
+      async function rrHeartPublicLabels(uids) {
+        const out = {};
+        const todo = [];
+        uids.forEach(function(uid) {
+          if (!uid || uid in out) return;
+          if (uid in rrHeartPublicNameCache) out[uid] = rrHeartPublicNameCache[uid];
+          else if (todo.indexOf(uid) < 0) todo.push(uid);
+        });
+        await Promise.all(todo.slice(0, RR_HEART_PUBLIC_LOOKUPS).map(async function(uid) {
+          out[uid] = await rrHeartPublicLabelForUid(uid);
+        }));
+        return out;
+      }
       // Public display name of the signed-in rider, following their report display setting. Never an email,
       // email prefix or user ID: the email is not passed, so a rider with no display name shows as "Someone".
       function rrHeartMyLabel(user) {
@@ -10921,10 +10962,18 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let entry = rrHeartListCache[reportId];
           if (!entry || Date.now() - entry.at > 60000) {
             const snap = await db.collection('reportHearts').where('reportId', '==', reportId).get();
-            const names = snap.docs.map(function(d) {
-              const l = String(((d.data() || {}).label) || '').trim();
-              return (!l || l.indexOf('@') >= 0) ? 'Someone' : l.slice(0, 60);
-            }).sort(function(a, b) { return a.localeCompare(b); });
+            const names = [];
+            const unlabeled = [];
+            snap.docs.forEach(function(d) {
+              const h = d.data() || {};
+              const l = String(h.label || '').trim();
+              if (l && l.indexOf('@') < 0) names.push(l.slice(0, 60));
+              else unlabeled.push(String(h.uid || ''));
+            });
+            // Hearts saved before labels existed: show the name that rider already shows publicly on their reports.
+            const found = await rrHeartPublicLabels(unlabeled);
+            unlabeled.forEach(function(uid) { names.push(found[uid] || 'Someone'); });
+            names.sort(function(a, b) { return a.localeCompare(b); });
             entry = rrHeartListCache[reportId] = { names: names, at: Date.now() };
           }
           if (seq !== rrHeartListSeq || rrHeartListFor !== row || !row.isConnected) return;
@@ -10979,6 +11028,40 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (rrHeartListFor) rrHeartListHide();
       }, true);
       document.addEventListener('scroll', function() { if (rrHeartListFor) rrHeartListHide(); }, true);
+
+      // Backfill: once per device, a signed-in rider adds their own public display label to their older hearts
+      // that have none. One small query of their own hearts (at most 200), then label-only updates.
+      const rrHeartBackfillDone = {};
+      async function rrHeartBackfillMyLabels(user) {
+        if (!db || !user || !user.uid || user.isAnonymous || user.emailVerified === false) return;
+        const uid = user.uid;
+        if (rrHeartBackfillDone[uid]) return;
+        rrHeartBackfillDone[uid] = true;
+        const key = 'rrHeartLabelBackfill1:' + uid;
+        try { if (localStorage.getItem(key)) return; } catch (_) {}
+        try {
+          await loadUserSettings(uid);
+          if (currentUserSettings && currentUserSettings.loadFailed) { rrHeartBackfillDone[uid] = false; return; }
+          const label = rrHeartMyLabel(user);
+          const snap = await db.collection('reportHearts').where('uid', '==', uid).limit(200).get();
+          const todo = snap.docs.filter(function(d) { return !('label' in (d.data() || {})); });
+          for (let i = 0; i < todo.length; i += 100) {
+            const batch = db.batch();
+            todo.slice(i, i + 100).forEach(function(d) { batch.update(d.ref, { label: label }); });
+            await batch.commit();
+          }
+          // A full page may hide more hearts; try again next visit.
+          if (snap.size < 200) { try { localStorage.setItem(key, String(Date.now())); } catch (_) {} }
+        } catch (e) {
+          rrHeartBackfillDone[uid] = false;
+          console.warn('[report-hearts] label backfill skipped', e && e.code);
+        }
+      }
+      if (auth && typeof auth.onAuthStateChanged === 'function') {
+        auth.onAuthStateChanged(function(user) {
+          if (user) setTimeout(function() { rrHeartBackfillMyLabels(user); }, 4000);
+        });
+      }
 
       function buildLocoReportPairingBlockHtml(agency, opts) {
         opts = opts || {};

@@ -386,6 +386,31 @@ describe('train report appreciation hearts', () => {
     await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), label: 'x'.repeat(61) }));
     await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), email: 'ver@example.com' }));
   });
+  it('lets a rider add only a label to their own older heart that has none', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('reportHearts/heartable_bob').set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: Timestamp.now() });
+      await ctx.firestore().doc('reportHearts/heartable_viewer').set({ reportId: 'heartable', uid: 'viewer', ownerUid: 'alice', createdAt: Timestamp.now(), label: 'Vic V.' });
+    });
+    const bob = as('bob').doc('reportHearts/heartable_bob');
+    // Not someone else's heart, not signed out, not unverified, not banned.
+    await no(as('viewer').doc('reportHearts/heartable_bob').update({ label: 'Vic V.' }));
+    await no(anon().doc('reportHearts/heartable_bob').update({ label: 'Bob B.' }));
+    await no(as('unverified').doc('reportHearts/heartable_bob').update({ label: 'Bob B.' }));
+    await no(as('banned').doc('reportHearts/heartable_bob').update({ label: 'Bob B.' }));
+    // Label rules: string, 1-60 chars, no email.
+    await no(bob.update({ label: 'bob@example.com' }));
+    await no(bob.update({ label: 'x'.repeat(61) }));
+    await no(bob.update({ label: '' }));
+    await no(bob.update({ label: 5 }));
+    // Nothing else may change, and nothing may be removed.
+    await no(bob.update({ label: 'Bob B.', ownerUid: 'bob' }));
+    await no(bob.update({ ownerUid: 'bob' }));
+    await no(bob.update({ label: firebase.firestore.FieldValue.delete() }));
+    await ok(bob.update({ label: 'Bob B.' }));
+    // A heart that already has a label cannot be relabeled.
+    await no(bob.update({ label: 'Other Name' }));
+    await no(as('viewer').doc('reportHearts/heartable_viewer').update({ label: 'New Name' }));
+  });
   it('allows a deleteReports admin to clean up hearts when deleting a report', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('reportHearts/heartable_bob').set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: Timestamp.now() });
