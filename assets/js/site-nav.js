@@ -1,6 +1,8 @@
 /* Seasonal brand mark: show the supplied holiday logo during the winter holiday window. */
 (function () {
   var now = new Date(), month = now.getMonth(), day = now.getDate();
+  /* Keep the admin dashboard on the standard brand mark, even during holiday season. */
+  if ((location.pathname || '').replace(/\/+$/, '') === '/admin.html') return;
   var holiday = (month === 10 && day >= 20) || month === 11 || (month === 0 && day <= 2);
   if (!holiday) return;
   var src = 'https://i.postimg.cc/Zn0pW0CS/Railroad-Radar-Holiday-Logo.png';
