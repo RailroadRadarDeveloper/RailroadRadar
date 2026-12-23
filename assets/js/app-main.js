@@ -15902,7 +15902,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }
         } catch (_) {}
         // Acela keeps white text on Acela blue by request, an exception to the 3:1 rule.
-        const headerAttrs = rrPopupHeaderAttrs(isViaPopup ? VIA_COLOR : (onHartfordLine ? CTRAIL_LINE_COLOR : (acelaHeader ? ACELA_LINE_COLOR : AMTRAK_LINE_COLOR)), acelaHeader ? 'dark' : '');
+        const headerAttrs = rrPopupHeaderAttrs(isViaPopup ? VIA_COLOR : (acelaHeader ? ACELA_LINE_COLOR : AMTRAK_LINE_COLOR), acelaHeader ? 'dark' : '');
         return `
           <div class="train-popup">
             <div class="train-popup-header"${headerAttrs}>
