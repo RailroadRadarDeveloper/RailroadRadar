@@ -248,13 +248,13 @@
           mark.className = 'rr-global-verified-badge';
           mark.src = '/assets/admin-badge.png';
           mark.width = 13; mark.height = 13;
-          mark.style.cssText = 'display:none;vertical-align:middle;margin-left:5px;width:13px;height:13px;';
+          mark.style.cssText = 'display:none;vertical-align:middle;margin-left:0;width:13px;height:13px;';
           host.appendChild(mark);
         }
         mark.alt = 'Verified reporter';
         mark.title = 'Verified reporter';
         mark.classList.add('verified-badge-icon', 'is-visible');
-        mark.style.cssText = 'display:inline-block;vertical-align:middle;margin-left:5px;width:13px;height:13px;flex:none;';
+        mark.style.cssText = 'display:inline-block;vertical-align:middle;margin-left:0;width:13px;height:13px;flex:none;';
         if (target.nextElementSibling !== mark) target.insertAdjacentElement('afterend', mark);
       });
       var homeMark = document.querySelector('.home-user-badge');
