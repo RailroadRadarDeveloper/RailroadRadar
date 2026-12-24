@@ -7809,9 +7809,9 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner {
   border-radius: 14px !important;
 }
 .rr-tracked-banner-icon {
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7851,7 +7851,7 @@ html.rr-theme-dark .rr-tracked-banner-cta,
 html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !important; }
 @media (max-width: 420px) {
   .rr-tracked-banner { padding: 12px; gap: 10px; }
-  .rr-tracked-banner-icon { flex-basis: 40px; width: 40px; height: 40px; }
+  .rr-tracked-banner-icon { flex-basis: 60px; width: 60px; height: 60px; }
   .rr-tracked-banner-icon svg { width: 18px; height: 18px; }
 }
 
