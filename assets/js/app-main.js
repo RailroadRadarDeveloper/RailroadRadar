@@ -9758,7 +9758,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         try { if (typeof safeStorage !== 'undefined') safeStorage.set('rr_mapTheme', currentTheme); } catch (_) {}
       });
-      map.on('zoomend moveend', () => {
+      map.on('move zoom zoomend moveend', () => {
         if (typeof updateTrainLabelsVisibility === 'function') {
           updateTrainLabelsVisibility();
         }
@@ -19480,11 +19480,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         });
         applyTrainLabelCollision(soloLabelItems, shouldShowLabels);
       }
-      // Debounced public entry: coalesce zoom/fetch/toggle storms via rAF + 300ms
+      // Keep label decluttering in step with map gestures. Coalesce repeated move/zoom
+      // events into a short frame-aligned update instead of waiting 300ms after motion stops.
       let _trainLabelVisRaf = null;
       let _trainLabelVisTimer = null;
       function updateTrainLabelsVisibility() {
-        if (_trainLabelVisTimer) clearTimeout(_trainLabelVisTimer);
+        if (_trainLabelVisTimer) return;
         _trainLabelVisTimer = setTimeout(function() {
           _trainLabelVisTimer = null;
           if (_trainLabelVisRaf) cancelAnimationFrame(_trainLabelVisRaf);
@@ -19492,7 +19493,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             _trainLabelVisRaf = null;
             updateTrainLabelsVisibilityNow();
           });
-        }, 300);
+        }, 60);
       }
       function resetAllMarkerHighlights() {
         if (highlightedMarker && map.hasLayer(highlightedMarker)) { highlightedMarker.getElement().classList.remove('highlighted-train'); highlightedMarker = null; }
