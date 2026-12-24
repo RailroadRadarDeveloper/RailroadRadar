@@ -157,7 +157,7 @@
     return 'short';
   }
 
-  var KICKER = '';
+  var KICKER = 'RAILROADRADAR TRACKED 2026';
 
   function milesBetween(lat1, lon1, lat2, lon2) {
     var R = 3958.8;
@@ -851,7 +851,7 @@
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
       notches +
-      '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/brand/mytrips-logo-wide.png" alt="MyTrips by RailroadRadar"></div>' +
+      '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/logo.png" alt="RailroadRadar"></div>' +
       '<div class="rr-wrapped-story">' +
         (card.kicker ? '<p class="rr-wrapped-kicker">' + esc(card.kicker) + '</p>' : '') +
         '<h2>' + esc(card.title || '') + '</h2>' +
@@ -948,7 +948,7 @@
     el.hidden = true;
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<div class="rr-wrapped-shell" role="dialog" aria-modal="true" aria-labelledby="rr-wrapped-title">' +
-      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">Tracked</h2><span id="rr-wrapped-count"></span>' +
+      '<div class="rr-wrapped-top"><h2 id="rr-wrapped-title">RailroadRadar Tracked 2026</h2><span id="rr-wrapped-count"></span>' +
       '<button type="button" class="rr-wrapped-close" id="rr-wrapped-close">Close</button></div>' +
       '<div id="rr-wrapped-stage"></div>' +
       '<p class="rr-wrapped-note" id="rr-wrapped-note"></p>' +
@@ -1042,7 +1042,7 @@
         await document.fonts.ready;
       }
     } catch (_) {}
-    var lockup = await loadImage('/assets/brand/mytrips-logo-wide.png');
+    var lockup = await loadImage('/assets/logo.png');
     var mark = await loadImage('/assets/logo.png');
     paintCanvas(ctx, card, look, w, h, !!square, at, total, lockup, mark);
     return await new Promise(function (resolve, reject) {
