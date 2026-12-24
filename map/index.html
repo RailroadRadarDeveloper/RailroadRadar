@@ -13,6 +13,11 @@
   </script>
   <style>
     html.rr-board-embed .rr-clean-exit { display: none !important; }
+    /* The settings gear is hidden in the compact header, so expose its action in the mobile Menu. */
+    .rr-mobile-map-settings { display: none !important; }
+    @media (max-width: 859px) {
+      .rr-mobile-map-settings { display: flex !important; }
+    }
   </style>
   <script id="rr-boot-failsafe">
   /* Critical-error failsafe: only sends visitors to /unavailable.html when the app never
@@ -301,6 +306,7 @@
             <a class="header-auth-btn" href="/press/">Press</a>
             <a class="header-auth-btn" href="/survey/">Survey</a>
           </div>
+          <button type="button" class="header-auth-btn rr-mobile-map-settings" id="btn-map-settings-menu" onclick="var m=document.getElementById(\'btn-header-tools\');if(m)m.click();var b=document.getElementById(\'menu-button\');if(b)b.click();">Map Settings</button>
           <button type="button" class="header-auth-btn" id="btn-report-train-menu">Report a train</button>
           <a class="header-auth-btn" id="btn-specials-header" href="/reports/">Recent Reports</a>
           <button type="button" class="header-auth-btn header-leaderboard-btn" id="btn-leaderboard-header" title="Weekly Leaderboard" aria-label="Weekly Leaderboard">
