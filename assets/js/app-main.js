@@ -11234,7 +11234,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             vehicleId: reportVid,
             locomotiveId: first.locomotiveId || rep.locomotiveId || reportVid,
             unitName: first.unitName || rep.unitName,
-            serviceDate: rep.serviceDate || nyServiceDateToday(),
+            // A stale confirmation is a fresh assertion, not a replay of the old service date.
+            // MBTA live pairings are intentionally undated; dated agencies get today's service date.
+            serviceDate: a === 'mbta' ? null : nyServiceDateToday(),
             locoType: first.locoType || rep.locoType,
             locoIconUrl: first.locoIconUrl || rep.locoIconUrl,
             specialOverride: !!(first.specialOverride || rep.specialOverride),
