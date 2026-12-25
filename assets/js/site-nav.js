@@ -134,6 +134,9 @@
       '#btn-admin-header{display:none;align-items:center;justify-content:center;flex:none;margin-left:6px;padding:5px;border:0;border-radius:8px;background:transparent;color:#fff;text-decoration:none;cursor:pointer}',
       '#btn-admin-header.is-visible{display:inline-flex!important}',
       '#btn-admin-header img{display:block;max-width:28px;max-height:31px}',
+      '.rr-admin-button-label{display:none}',
+      '@media(max-width:980px){.header-account-menu #btn-admin-header.is-visible{display:flex!important;align-items:center;justify-content:flex-start;gap:10px;width:100%;box-sizing:border-box;min-height:40px;margin:4px 0 0;padding:10px 12px;border:0;border-top:1px solid rgba(255,255,255,.16);border-radius:8px;background:transparent;color:#fff;text-decoration:none;font:600 13px/1.25 "Google Sans",Roboto,Arial,sans-serif}.header-account-menu #btn-admin-header img{width:20px;height:22px;object-fit:contain}.header-account-menu #btn-admin-header .rr-admin-button-label{display:inline}.header-admin-btn.is-visible{display:inline-flex!important}}',
+      '@media(max-width:980px){#header-admin-badge,.admin-badge-icon,.rr-global-verified-badge{display:none!important}}',
       '.header-tools-panel{position:absolute;top:calc(100% + 8px);right:0;min-width:210px;background:#07093e;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:6px;z-index:10020;display:flex;flex-direction:column;gap:4px}',
       '.header-tools-panel[hidden]{display:none}',
       '.header-tools-panel .header-auth-btn{width:100%;box-sizing:border-box;margin:0;justify-content:flex-start;text-align:left}',
@@ -265,19 +268,46 @@
       var homeMark = document.querySelector('.home-user-badge');
       if (homeMark) homeMark.hidden = true;
     }
+    var adminButtonHome = null;
+    var adminButtonHomeNext = null;
+    function syncAdminButtonPlacement() {
+      var b = document.getElementById('btn-admin-header');
+      var menu = document.getElementById('header-account-menu');
+      if (!b || !adminButtonHome) return;
+      var mobile = window.matchMedia && window.matchMedia('(max-width:980px)').matches;
+      if (mobile && menu && b.parentNode !== menu) menu.appendChild(b);
+      else if (!mobile && b.parentNode !== adminButtonHome) {
+        if (adminButtonHomeNext && adminButtonHomeNext.parentNode === adminButtonHome) adminButtonHome.insertBefore(b, adminButtonHomeNext);
+        else adminButtonHome.appendChild(b);
+      }
+    }
     function ensureAdminButton() {
       var header = document.querySelector('.header') || document.querySelector('header');
-      if (!header || document.getElementById('btn-admin-header')) return;
-      var right = header.querySelector('.header-right') || header;
-      var b = document.createElement('a');
-      b.id = 'btn-admin-header';
-      b.className = 'header-admin-btn';
-      b.href = '/admin.html';
-      b.title = 'Admin dashboard';
-      b.setAttribute('aria-label', 'Admin dashboard');
-      b.style.display = 'none';
-      b.innerHTML = '<img src="/assets/icons/admin-dashboard.png" alt="" width="28" height="31">';
-      right.appendChild(b);
+      if (!header) return;
+      var b = document.getElementById('btn-admin-header');
+      if (!b) {
+        var right = header.querySelector('.header-right') || header;
+        b = document.createElement('a');
+        b.id = 'btn-admin-header';
+        b.className = 'header-admin-btn';
+        b.href = '/admin.html';
+        b.title = 'Admin dashboard';
+        b.setAttribute('aria-label', 'Admin dashboard');
+        b.style.display = 'none';
+        b.innerHTML = '<img src="/assets/icons/admin-dashboard.png" alt="" width="28" height="31"><span class="rr-admin-button-label">Admin Dashboard</span>';
+        right.appendChild(b);
+      } else if (!b.querySelector('.rr-admin-button-label')) {
+        b.insertAdjacentHTML('beforeend', '<span class="rr-admin-button-label">Admin Dashboard</span>');
+      }
+      if (!adminButtonHome) {
+        adminButtonHome = b.parentNode;
+        adminButtonHomeNext = b.nextSibling;
+      }
+      syncAdminButtonPlacement();
+      if (!window.rrAdminButtonPlacementBound) {
+        window.rrAdminButtonPlacementBound = true;
+        window.addEventListener('resize', syncAdminButtonPlacement, { passive: true });
+      }
     }
     ensureAdminButton();
     loadFirebase().then(function() {
@@ -304,26 +334,7 @@
           else adminButton.classList.remove('is-visible');
         }
         if (isAdmin) {
-          var adminMarkTargets = [document.getElementById('header-account-name-text')].filter(Boolean);
-          adminMarkTargets.forEach(function(target) {
-            var host = target.parentNode || target;
-            // Reuse the page's built-in admin/verified badge when present.
-            var mark = document.getElementById('header-admin-badge') || host.querySelector('.rr-global-verified-badge');
-            if (!mark) {
-              mark = document.createElement('img');
-              mark.className = 'rr-global-verified-badge';
-              mark.src = '/assets/admin-badge.png';
-              mark.width = 15; mark.height = 15;
-              mark.style.cssText = 'display:inline-block;vertical-align:middle;margin-left:5px;width:15px;height:15px;';
-              host.appendChild(mark);
-            }
-            mark.alt = 'Admin';
-            mark.title = 'Admin';
-            mark.classList.remove('verified-badge-icon');
-            mark.classList.add('is-visible');
-            mark.style.cssText = 'display:inline-block;vertical-align:middle;margin-left:5px;width:15px;height:15px;flex:none;';
-            if (target.nextElementSibling !== mark) target.insertAdjacentElement('afterend', mark);
-          });
+          syncAdminButtonPlacement();
           var homeBadge = document.querySelector('.home-user-badge');
           if (homeBadge) homeBadge.hidden = true;
           return;
