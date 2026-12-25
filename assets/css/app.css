@@ -7082,7 +7082,9 @@ html.rr-mytrips-page.rr-theme-dark .trip-detail-overlay .trip-detail-special-tit
 
 @media (max-width: 859px) {
   #menu-button { display: none !important; }
-  #header-report-points { display: none !important; }
+  /* Hide the points pill in the compact header; it takes up valuable space. */
+  #header-report-points,
+  #header-report-points:not([hidden]) { display: none !important; }
 }
 
 
