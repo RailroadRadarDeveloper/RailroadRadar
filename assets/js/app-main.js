@@ -9758,7 +9758,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         try { if (typeof safeStorage !== 'undefined') safeStorage.set('rr_mapTheme', currentTheme); } catch (_) {}
       });
-      map.on('move zoom zoomend moveend', () => {
+      map.on('zoomend moveend', () => {
         if (typeof updateTrainLabelsVisibility === 'function') {
           updateTrainLabelsVisibility();
         }
@@ -19489,20 +19489,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         });
         applyTrainLabelCollision(soloLabelItems, shouldShowLabels);
       }
-      // Keep label decluttering in step with map gestures. Coalesce repeated move/zoom
-      // events into a short frame-aligned update instead of waiting 300ms after motion stops.
+      // Leaflet moves marker icons and their permanent tooltips with the map pane.
+      // Re-run expensive viewport filtering/collision work only after a gesture finishes:
+      // panning translates every label equally, so recalculating during every move frame
+      // adds main-thread work without improving label placement.
       let _trainLabelVisRaf = null;
-      let _trainLabelVisTimer = null;
       function updateTrainLabelsVisibility() {
-        if (_trainLabelVisTimer) return;
-        _trainLabelVisTimer = setTimeout(function() {
-          _trainLabelVisTimer = null;
-          if (_trainLabelVisRaf) cancelAnimationFrame(_trainLabelVisRaf);
-          _trainLabelVisRaf = requestAnimationFrame(function() {
-            _trainLabelVisRaf = null;
-            updateTrainLabelsVisibilityNow();
-          });
-        }, 60);
+        if (_trainLabelVisRaf) return;
+        _trainLabelVisRaf = requestAnimationFrame(function() {
+          _trainLabelVisRaf = null;
+          updateTrainLabelsVisibilityNow();
+        });
       }
       function resetAllMarkerHighlights() {
         if (highlightedMarker && map.hasLayer(highlightedMarker)) { highlightedMarker.getElement().classList.remove('highlighted-train'); highlightedMarker = null; }
