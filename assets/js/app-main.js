@@ -24256,14 +24256,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (showLirr) firstPaint.push(withTimeout(fetchLirrTrains(), 10000, 'fetchLirrTrains'));
             if (showNjt) firstPaint.push(withTimeout(fetchNjtTrains(), 10000, 'fetchNjtTrains'));
             if (showMarc) firstPaint.push(withTimeout(fetchMarcTrains(), 10000, 'fetchMarcTrains'));
-            // Wait at most 3 s: one slow feed used to hold the splash for up to 12 s.
-            // Feeds that answer later still add their trains to the map.
-            if (firstPaint.length) {
-              await Promise.race([
-                Promise.allSettled(firstPaint),
-                new Promise(function(resolve) { setTimeout(resolve, 3000); })
-              ]);
-            }
+            // Wait for each enabled railroad's initial feed request to finish or reach its
+            // own timeout before dismissing the loading screen. Late live updates still continue
+            // through the normal polling cycle after the first paint.
+            if (firstPaint.length) await Promise.allSettled(firstPaint);
             setLoadingProgress(85, 'Map ready — loading route lines...');
             setupSearch();
           }
