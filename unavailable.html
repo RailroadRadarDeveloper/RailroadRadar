@@ -772,5 +772,31 @@
 
 </script>
 <script src="/assets/js/site-nav.js?v=79d01a5530" defer></script>
+<script>
+(function () {
+  var title = document.getElementById('rr-unavail-title');
+  var sub = document.getElementById('rr-unavail-sub');
+  if (!title || !sub) return;
+  var serverTitle = 'RailroadRadar is currently unavailable.';
+  var serverSub = 'We are working to resolve this and apologize for the inconvenience.';
+  function updateConnectionMessage() {
+    var offline = navigator.onLine === false;
+    if (offline) {
+      title.textContent = 'No network connection';
+      sub.textContent = 'Check your internet connection and try again.';
+      var status = document.getElementById('rr-status-line');
+      var incident = document.getElementById('rr-incident');
+      if (status) status.hidden = true;
+      if (incident) incident.hidden = true;
+    } else {
+      title.textContent = serverTitle;
+      sub.textContent = serverSub;
+    }
+  }
+  updateConnectionMessage();
+  window.addEventListener('offline', updateConnectionMessage);
+  window.addEventListener('online', updateConnectionMessage);
+})();
+</script>
 </body>
 </html>
