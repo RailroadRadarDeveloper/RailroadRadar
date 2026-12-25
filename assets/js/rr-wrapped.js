@@ -3,7 +3,8 @@
 (function (root) {
   'use strict';
 
-  var DISPLAY = '"Zing", "Google Sans", Roboto, Arial, sans-serif';
+  var DISPLAY = '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif';
+  var TITLE_DISPLAY = '"Zing", "Google Sans", Roboto, Arial, sans-serif';
   var STAGE = '#07093e';
   /* Approximate statute miles. A line is shown only when the logged total reaches it, and multiples round down. */
   var MILE_HOPS = [
@@ -1021,9 +1022,10 @@
     ctx.arcTo(x, y, x + w, y, radius);
     ctx.closePath();
   }
-  function fontPx(size) {
-    return '700 ' + Math.max(8, Math.round(size)) + 'px ' + DISPLAY;
+  function fontPx(size, family) {
+    return '700 ' + Math.max(8, Math.round(size)) + 'px ' + (family || DISPLAY);
   }
+  function titleFontPx(size) { return fontPx(size, TITLE_DISPLAY); }
   async function drawCard(card, square, opts) {
     opts = opts || {};
     var w = 1080;
@@ -1121,7 +1123,7 @@
     ctx.font = fontPx(kickerSize);
     var kicker = wrapLines(ctx, card.kicker || '', contentW).slice(0, 1);
     hgt += kicker.length * kickerSize * 1.25 + gap * 0.45;
-    ctx.font = fontPx(titleSize);
+    ctx.font = titleFontPx(titleSize);
     var title = wrapLines(ctx, card.title || '', contentW).slice(0, 3);
     hgt += title.length * titleSize * 1.02 + gap * 0.35;
     var big = [];
@@ -1213,7 +1215,7 @@
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     y += measured.gap * 0.35;
     ctx.fillStyle = look.ink;
-    ctx.font = fontPx(measured.titleSize);
+    ctx.font = titleFontPx(measured.titleSize);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.03em';
     measured.title.forEach(function (line) {
       ctx.fillText(line, x, y);
