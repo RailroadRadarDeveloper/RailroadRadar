@@ -3986,12 +3986,12 @@ async function getIconUploaderDisplayName(token, claims) {
         const displayName = String(fields.displayName && fields.displayName.stringValue || '').trim();
         const username = String(fields.username && fields.username.stringValue || '').trim();
         const name = displayName || username;
-        if (name && !name.includes('@')) return name.replace(/[\\r\\n\\t]+/g, ' ').slice(0, 80);
+        if (name && !name.includes('@')) return name.replace(/[\r\n\t]+/g, ' ').slice(0, 80);
       }
     } catch (_) {}
   }
   const tokenName = String(claims && (claims.name || claims.displayName) || '').trim();
-  if (tokenName && !tokenName.includes('@')) return tokenName.replace(/[\\r\\n\\t]+/g, ' ').slice(0, 80);
+  if (tokenName && !tokenName.includes('@')) return tokenName.replace(/[\r\n\t]+/g, ' ').slice(0, 80);
   return 'RailroadRadar admin';
 }
 
@@ -4106,7 +4106,7 @@ async function handleSpecialIconUpload(request, env) {
         title: 'Add special locomotive icon ' + filename,
         head: branch,
         base: 'main',
-        body: 'Adds an icon uploaded through RailroadRadar Admin Settings.\\n\\n**Added by:** ' + uploaderDisplayName + '\\n\\nThe image will be published at /' + path + ' after this pull request is merged.'
+        body: 'Adds an icon uploaded through RailroadRadar Admin Settings.\n\n**Added by:** ' + uploaderDisplayName + '\n\nThe image will be published at /' + path + ' after this pull request is merged.'
       })
     });
     if (!prResponse.ok) return await githubFailure(prResponse, 'The image is on a GitHub branch, but GitHub could not open its pull request');
