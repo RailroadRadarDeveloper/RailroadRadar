@@ -11901,7 +11901,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             const number = String(row.number || customId).trim();
             const paint = (re && re._fromFirestore && re.name) ? String(re.name) : String(row.paint || (re && re.name) || '');
             const label = type ? (type + ' #' + number) : number;
-            const icon = (re && re._fromFirestore && re.iconUrl) || row.iconUrl || (re && re.iconUrl) || null;
+            const isAlc42 = /ALC-42/i.test(type);
+            const icon = (isAlc42 && row.iconUrl) || (re && re._fromFirestore && re.iconUrl) || row.iconUrl || (re && re.iconUrl) || null;
             return {
               locomotiveId: number,
               locoType: type.slice(0, 32) || null,
@@ -12443,7 +12444,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           SPECIAL_UNITS_ROSTER.forEach(function(unit) {
             const number = String(unit.id || '').trim();
             const key = number.toUpperCase().replace(/[\s_-]+/g, '');
-            if (unit.agency !== 'amtrak' || !number || seen.has(number) || key.indexOf(q) === -1) return;
+            if (unit.agency !== 'amtrak' || !number || /^\\d+\\s*-\\s*\\d+$/.test(number) || seen.has(number) || key.indexOf(q) === -1) return;
             rows.push({ number: number, type: unit.locoType || '', paint: unit.name || '', iconUrl: unit.iconUrl || '' });
             seen.add(number);
           });
