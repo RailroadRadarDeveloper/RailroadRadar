@@ -34,7 +34,7 @@
       });
       nums.forEach(function(number){
         var sp=specials[number];
-        add({number:number,type:series.model,paint:sp?sp.paint:'',iconUrl:sp?(sp.iconUrl||''):(series.iconUrl||''),special:!!sp});
+        add({number:number,type:series.model,paint:sp?sp.paint:'',iconUrl:(sp&&sp.iconUrl)||(series.iconUrl||''),special:!!sp});
       });
     });
     Object.keys(specials).forEach(function(number){
