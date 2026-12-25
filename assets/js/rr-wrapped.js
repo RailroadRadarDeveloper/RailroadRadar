@@ -851,7 +851,6 @@
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
       notches +
-      '<div class="rr-wrapped-plate"><img class="rr-wrapped-lockup" src="/assets/logo.png" alt="RailroadRadar"></div>' +
       '<div class="rr-wrapped-story">' +
         (card.kicker ? '<p class="rr-wrapped-kicker">' + esc(card.kicker) + '</p>' : '') +
         '<h2>' + esc(card.title || '') + '</h2>' +
@@ -860,7 +859,7 @@
         route +
       '</div>' +
       '<div class="rr-wrapped-plate is-mark"><img class="rr-wrapped-mark" src="/assets/logo.png" alt="RailroadRadar"></div>' +
-      '<p class="rr-wrapped-url">railroadradar.com</p>' +
+      '<p class="rr-wrapped-url">railroadradar.com/MyTrips</p>' +
       hits +
       '</article>';
   }
@@ -1042,7 +1041,7 @@
         await document.fonts.ready;
       }
     } catch (_) {}
-    var lockup = await loadImage('/assets/logo.png');
+    var lockup = null;
     var mark = await loadImage('/assets/logo.png');
     paintCanvas(ctx, card, look, w, h, !!square, at, total, lockup, mark);
     return await new Promise(function (resolve, reject) {
@@ -1100,7 +1099,7 @@
     ctx.font = '700 ' + Math.round(w * 0.028) + 'px ' + DISPLAY;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('railroadradar.com', pad, bottom);
+    ctx.fillText('railroadradar.com/MyTrips', pad, bottom);
     ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
