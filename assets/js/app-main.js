@@ -14602,9 +14602,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           setLoadingTip(RR_LOADING_TIPS[loadingTipIdx]);
         }, 6000);
       }
+      let rrLoadingProgressValue = 0;
       function setLoadingProgress(percent, message) {
         const bar = document.getElementById('loading-bar');
-        const p = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)));
+        const requested = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)));
+        // Background route-shape loading can report its milestone after the
+        // live-feed startup milestones. Never let an older milestone move
+        // the visible progress backwards.
+        const p = Math.max(rrLoadingProgressValue, requested);
+        rrLoadingProgressValue = p;
         if (bar) bar.style.width = p + '%';
         const progress = document.getElementById('loading-progress');
         if (progress) progress.setAttribute('aria-valuenow', String(p));
@@ -18696,7 +18702,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           // Prefer one CDN fetch of /assets/shapes/mbta.json (~50KB) over N× proxy→MBTA
           // shapes calls (each can be ~1–2s TTFB on Cache MISS). Still non-blocking for splash.
           try {
-            setLoadingProgress(32, 'Loading route lines...');
+            // Route shapes load in the background; don't let this background
+            // task reset the main startup progress after live feeds are ready.
             await loadStaticGtfsShapes();
           } catch (gtfsShapeErr) {
             console.warn('[Shapes] static GTFS load error', gtfsShapeErr);
