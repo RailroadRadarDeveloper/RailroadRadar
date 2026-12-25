@@ -9243,7 +9243,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     document.addEventListener('DOMContentLoaded', async function() {
       // Hard failsafe: never leave the splash up forever if a fetch hangs
       let loadingScreenHidden = false;
-      const LOADING_FAILSAFE_MS = 12000;
+      const LOADING_FAILSAFE_MS = 60000;
       const loadingFailsafeTimer = setTimeout(function() {
         try { hideLoadingScreen(); } catch (_) {}
       }, LOADING_FAILSAFE_MS);
