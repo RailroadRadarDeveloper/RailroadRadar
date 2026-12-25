@@ -12444,7 +12444,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           SPECIAL_UNITS_ROSTER.forEach(function(unit) {
             const number = String(unit.id || '').trim();
             const key = number.toUpperCase().replace(/[\s_-]+/g, '');
-            if (unit.agency !== 'amtrak' || !number || /^\\d+\\s*-\\s*\\d+$/.test(number) || seen.has(number) || key.indexOf(q) === -1) return;
+            if (unit.agency !== 'amtrak' || !number || /^\d+\s*-\s*\d+$/.test(number) || seen.has(number) || key.indexOf(q) === -1) return;
             rows.push({ number: number, type: unit.locoType || '', paint: unit.name || '', iconUrl: unit.iconUrl || '' });
             seen.add(number);
           });
