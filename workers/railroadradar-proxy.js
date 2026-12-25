@@ -3973,6 +3973,28 @@ function iconUploadCors(request) {
   };
 }
 
+async function getIconUploaderDisplayName(token, claims) {
+  const uid = String(claims && claims.sub || '').trim();
+  if (uid) {
+    try {
+      const response = await fetch(`${FIRESTORE}/publicProfiles/${encodeURIComponent(uid)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (response.ok) {
+        const doc = await response.json();
+        const fields = doc && doc.fields || {};
+        const displayName = String(fields.displayName && fields.displayName.stringValue || '').trim();
+        const username = String(fields.username && fields.username.stringValue || '').trim();
+        const name = displayName || username;
+        if (name && !name.includes('@')) return name.replace(/[\r\n\t]+/g, ' ').slice(0, 80);
+      }
+    } catch (_) {}
+  }
+  const tokenName = String(claims && (claims.name || claims.displayName) || '').trim();
+  if (tokenName && !tokenName.includes('@')) return tokenName.replace(/[\r\n\t]+/g, ' ').slice(0, 80);
+  return 'RailroadRadar admin';
+}
+
 async function handleSpecialIconUpload(request, env) {
   const cors = iconUploadCors(request);
   const reply = (status, payload) => new Response(JSON.stringify(payload), {
@@ -3989,6 +4011,7 @@ async function handleSpecialIconUpload(request, env) {
   const claims = await verifyFirebaseIdToken(idToken).catch(() => null);
   if (!claims) return reply(401, { ok: false, error: 'Sign in again.' });
   const adminCheck = await checkIconUploadAdmin(idToken, claims);
+  const uploaderDisplayName = await getIconUploaderDisplayName(idToken, claims);
   if (!adminCheck.allowed) {
     return reply(403, {
       ok: false,
@@ -4083,7 +4106,7 @@ async function handleSpecialIconUpload(request, env) {
         title: 'Add special locomotive icon ' + filename,
         head: branch,
         base: 'main',
-        body: 'Adds an icon uploaded through RailroadRadar Admin Settings. The image will be published at /' + path + ' after this pull request is merged.'
+        body: 'Adds an icon uploaded through RailroadRadar Admin Settings.\n\n**Added by:** ' + uploaderDisplayName + '\n\nThe image will be published at /' + path + ' after this pull request is merged.'
       })
     });
     if (!prResponse.ok) return await githubFailure(prResponse, 'The image is on a GitHub branch, but GitHub could not open its pull request');
