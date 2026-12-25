@@ -6086,17 +6086,41 @@
        with a thick bar in that train's line color (--rr-sp-line), a status chip and a Live Times footer. */
     .leaflet-popup .station-popup { padding: 0 !important; border-radius: 6px !important; color: #07093e; font-family: 'Segoe UI', system-ui, sans-serif; }
     .leaflet-popup:has(.station-popup) .leaflet-popup-content-wrapper { border-radius: 6px !important; }
-    /* Station schedules should expand with their rows; never create an inner popup scroll area. */
-    .leaflet-popup:has(.station-popup) .leaflet-popup-content { max-height: none !important; height: auto !important; overflow: visible !important; }
-    .leaflet-popup:has(.station-popup) .leaflet-popup-content-wrapper { max-height: none !important; overflow: visible !important; }
+    /* Keep long station departure boards inside the viewport and scroll the rows. */
+    .leaflet-popup:has(.station-popup) .leaflet-popup-content {
+      max-height: min(70vh, 560px) !important;
+      height: auto !important;
+      overflow: hidden !important;
+    }
+    .leaflet-popup:has(.station-popup) .leaflet-popup-content-wrapper {
+      max-height: min(70vh, 560px) !important;
+      overflow: hidden !important;
+    }
     .leaflet-popup:has(.station-popup) a.leaflet-popup-close-button { top: 7px !important; }
+    .station-popup.rr-sp {
+      display: flex;
+      flex-direction: column;
+      max-height: min(70vh, 560px);
+      min-height: 0;
+    }
     .station-popup .rr-sp-head { position: relative; background: #07093e; color: #fff; padding: 11px 74px 10px 14px; border-radius: 6px 6px 0 0; flex-shrink: 0; margin-bottom: 3px; }
     .station-popup .rr-sp-title { font-size: 16px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .station-popup .rr-sp-sub { font-size: 11.5px; font-weight: 600; margin-top: 1px; }
     .leaflet-popup .station-popup button.rr-sp-refresh { position: absolute; top: 50%; right: 40px; transform: translateY(-50%); width: 28px; height: 28px; padding: 0; border: none; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .leaflet-popup .station-popup button.rr-sp-refresh:hover { background: #1c2170; }
     .station-popup .rr-sp-empty { padding: 18px 14px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    .station-popup ul.rr-sp-list { list-style: none; margin: 0; padding: 0; overflow: visible; flex: 0 0 auto; min-height: 0; scrollbar-width: auto; }
+    .station-popup ul.rr-sp-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      flex: 1 1 auto;
+      min-height: 0;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: auto;
+    }
     .station-popup li.rr-sp-row { cursor: pointer; display: grid; grid-template-columns: 64px 1fr auto; align-items: center; column-gap: 10px; margin: 0; padding: 8px 12px 8px 10px; border-left: 8px solid var(--rr-sp-line, #07093e); border-bottom: 1px solid #e6e9ef; }
     .station-popup li.rr-sp-row:hover { background: #f3f5fa; }
     .station-popup .rr-sp-time { font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
