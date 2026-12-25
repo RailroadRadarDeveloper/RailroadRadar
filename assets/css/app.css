@@ -5893,7 +5893,7 @@
     #loading-screen { z-index: 100000; position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; background: #07093e; color: #fff; font-family: inherit; transition: opacity 0.4s ease; }
     .rr-loading-card { display: flex; flex-direction: column; align-items: center; width: min(360px, 100%); text-align: center; }
     .rr-loading-logo { width: min(220px, 62vw); height: auto; margin-bottom: 28px; }
-    .rr-loading-bar { width: 100%; height: 8px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; overflow: hidden; }
+    .rr-loading-bar { width: min(250px, 72vw); margin: 0 auto; height: 8px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 4px; overflow: hidden; }
     .rr-loading-bar-fill { width: 0%; height: 100%; background: #0ac700; transition: width 0.35s ease; }
     .rr-loading-status { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 42px; margin: 12px 0 0; font-size: 15px; line-height: 1.35; color: #fff; }
     .rr-loading-status #loading-text { text-align: left; }
