@@ -195,6 +195,7 @@
   </div>
 
   <div class="main">
+    <img id="rr-offline-icon" src="https://i.postimg.cc/K8LLwvKG/My-Trips.png" alt="No Wi-Fi connection" hidden style="width:104px;height:104px;object-fit:contain;margin:0 0 24px;">
     <p class="error-message" id="rr-unavail-title">
       RailroadRadar is currently unavailable.
     </p>
@@ -776,12 +777,14 @@
 (function () {
   var title = document.getElementById('rr-unavail-title');
   var sub = document.getElementById('rr-unavail-sub');
+  var offlineIcon = document.getElementById('rr-offline-icon');
   if (!title || !sub) return;
   var serverTitle = 'RailroadRadar is currently unavailable.';
   var serverSub = 'We are working to resolve this and apologize for the inconvenience.';
   function updateConnectionMessage() {
     var offline = navigator.onLine === false;
     if (offline) {
+      if (offlineIcon) offlineIcon.hidden = false;
       title.textContent = 'No network connection';
       sub.textContent = 'Check your internet connection and try again.';
       var status = document.getElementById('rr-status-line');
@@ -789,6 +792,7 @@
       if (status) status.hidden = true;
       if (incident) incident.hidden = true;
     } else {
+      if (offlineIcon) offlineIcon.hidden = true;
       title.textContent = serverTitle;
       sub.textContent = serverSub;
     }
