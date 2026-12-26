@@ -412,7 +412,7 @@
       if (!raw && seg === t) raw = t.trainNumber;
       var line = String((seg && (seg.lineName || seg.line || seg.routeName || seg.route)) ||
         t.lineName || t.line || t.routeName || t.route || '').trim();
-      String(raw || '').split(/\\s*\\/\\s*|\\s*,\\s*/).forEach(function (part) {
+      String(raw || '').split(/\s*\/\s*|\s*,\s*/).forEach(function (part) {
         var n = String(part || '').trim();
         if (!n || /^extra$/i.test(n) || n === '-' || n === '—') return;
         var rr = String((seg && seg.railroad) || t.railroad || '').toLowerCase();
@@ -420,7 +420,7 @@
       });
     });
     if (!out.length && t.trainNumber) {
-      String(t.trainNumber).split(/\\s*\\/\\s*/).forEach(function (part) {
+      String(t.trainNumber).split(/\s*\/\s*/).forEach(function (part) {
         var n = String(part || '').trim();
         if (n && !/^extra$/i.test(n)) out.push({
           n: n, rr: String(t.railroad || '').toLowerCase(),
