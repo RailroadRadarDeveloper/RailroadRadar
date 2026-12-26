@@ -2756,26 +2756,48 @@ function tripCardStationDotIcon() {
       // and therefore no sliced line. Use the cached route geometry as a detail-map
       // fallback instead of leaving the map without any railroad line.
       function rrTripDetailFallbackLine(g) {
-        if (!g || !g.railroad || !g.lineId) return null;
-        const polys = rrGetCachedTripPolylines(g.railroad, g.lineId) || [];
+        if (!g || !g.railroad) return null;
+        const pack = window.RR_TRIP_SHAPES && window.RR_TRIP_SHAPES[String(g.railroad).toLowerCase()];
+        if (!pack) return null;
+        // Prefer the saved line, but if its line ID is missing/stale, search the
+        // already-loaded shapes for this railroad using both saved station points.
+        const polys = (g.lineId && rrGetCachedTripPolylines(g.railroad, g.lineId)) || [];
+        const candidates = [];
+        polys.forEach(function(pl) { candidates.push({ lineId: g.lineId, poly: pl }); });
+        if ((!candidates.length || !g.lineId) && g.origin && g.dest) {
+          Object.keys(pack).forEach(function(lid) {
+            if (String(lid) === String(g.lineId || '')) return;
+            (pack[lid] || []).forEach(function(pl) { candidates.push({ lineId: lid, poly: pl }); });
+          });
+        }
         let best = null, bestScore = Infinity, bestLength = -Infinity;
-        polys.forEach(function(pl) {
+        candidates.forEach(function(item) {
+          const pl = item.poly;
           if (!pl || pl.length < 2) return;
           let score = 0, checks = 0, valid = true;
+          let originSnap = null, destSnap = null;
           if (g.origin) {
-            const o = rrSnapToPolyline(g.origin[0], g.origin[1], pl);
-            if (!o || !isFinite(o.dist) || o.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
-            else { score += o.dist; checks++; }
+            originSnap = rrSnapToPolyline(g.origin[0], g.origin[1], pl);
+            if (!originSnap || !isFinite(originSnap.dist) || originSnap.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
+            else { score += originSnap.dist; checks++; }
           }
           if (g.dest) {
-            const d = rrSnapToPolyline(g.dest[0], g.dest[1], pl);
-            if (!d || !isFinite(d.dist) || d.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
-            else { score += d.dist; checks++; }
+            destSnap = rrSnapToPolyline(g.dest[0], g.dest[1], pl);
+            if (!destSnap || !isFinite(destSnap.dist) || destSnap.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
+            else { score += destSnap.dist; checks++; }
           }
           if (!valid) return;
-          if (checks) {
-            if (score < bestScore) { bestScore = score; best = pl; }
-          } else {
+          if (checks === 2) {
+            const sliced = rrSlicePolylineBetween(pl, g.origin[0], g.origin[1], g.dest[0], g.dest[1]);
+            if (!sliced || sliced.length < 2) return;
+            const direct = haversineMiles(g.origin[0], g.origin[1], g.dest[0], g.dest[1]);
+            let length = 0;
+            for (let i = 1; i < sliced.length; i++) {
+              length += haversineMiles(sliced[i - 1][0], sliced[i - 1][1], sliced[i][0], sliced[i][1]);
+            }
+            if (direct > 0.5 && length > Math.max(direct * 2.8, direct + 25)) return;
+            if (score < bestScore) { bestScore = score; best = sliced; }
+          } else if (!checks) {
             let length = 0;
             for (let i = 1; i < pl.length; i++) {
               length += haversineMiles(pl[i - 1][0], pl[i - 1][1], pl[i][0], pl[i][1]);
