@@ -8145,6 +8145,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .rr-wrapped-big.is-mid { font-size: 36px; font-size: 8.4cqw; line-height: 0.98; letter-spacing: -0.03em; }
 .rr-wrapped-big.is-long { font-size: 30px; font-size: 6.8cqw; line-height: 1; letter-spacing: -0.03em; }
 .rr-wrapped-lines { max-width: 100%; }
+.rr-wrapped-source { margin: 0.65em 0 0; max-width: 100%; font-size: 10px; font-size: 2.2cqw; line-height: 1.15; font-weight: 400; opacity: 0.72; }
 .rr-tracked-map {
   display: block;
   align-self: stretch;

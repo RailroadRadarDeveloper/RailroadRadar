@@ -642,7 +642,7 @@
       add({
         id: 'carbon', tone: 'carbon', kicker: KICKER, title: 'CO2 Saved',
         big: saved < 1 ? 'Under 1 kg' : (Math.round(saved).toLocaleString() + ' kg'),
-        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.', 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.']
+        lines: ['About ' + kgText(saved) + ' less than driving those same miles alone.'], source: 'Source: U.S. EPA, GHG Emission Factors Hub (January 2025), Table 10.'
       });
     }
     var topTrain = mostRiddenTrain(trips, railOf);
@@ -1154,6 +1154,16 @@
     var roomBottom = bottom - mapH - h * 0.015;
     var yText = top + Math.max(0, (roomBottom - top - measured.h) * 0.32);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
+    if (card.source) {
+      ctx.save();
+      ctx.fillStyle = look.ink || '#ffffff';
+      ctx.globalAlpha = 0.72;
+      ctx.font = '400 ' + Math.max(9, Math.round(w * 0.014)) + 'px ' + DISPLAY;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(card.source, w / 2, bottom - h * 0.006, contentW * 0.96);
+      ctx.restore();
+    }
     if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
     if (mark) {
       drawLogoRibbon(ctx, mark, 0, ribbonH, w, square);
