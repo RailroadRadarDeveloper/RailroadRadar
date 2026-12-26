@@ -150,6 +150,8 @@
     var cap = limit > 0 ? limit : 12;
     var scored = [];
     list.forEach(function (row) {
+      var equipment = equipIndex['mbta|' + canonEquipId(row.number)];
+      if (rosterRemoved['mbta|' + canonEquipId(row.number)] || (equipment && equipment.reportingSuspended)) return;
       var n = String(row.number).toUpperCase().replace(/[\s_-]+/g, '');
       var bare = /^\d+$/.test(n) ? String(parseInt(n, 10)) : '';
       var idx = n.indexOf(q);
