@@ -366,6 +366,16 @@ describe('train report appreciation hearts', () => {
     await no(as('alice').doc('reportHearts/heartable_bob').delete());
     await ok(as('bob').doc('reportHearts/heartable_bob').delete());
   });
+  it('does not fall back to the historical first reporter when the current author is missing', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('trainReports/legacy-no-current-author').set({
+        ...report('alice'), reportedByUid: null, firstReportedByUid: 'alice'
+      });
+    });
+    await no(as('viewer').doc('reportHearts/legacy-no-current-author_viewer').set({
+      reportId: 'legacy-no-current-author', uid: 'viewer', ownerUid: 'alice', createdAt: now()
+    }));
+  });
   it('credits the latest reporter after someone else reports the same equipment again', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('trainReports/rereported').set({
