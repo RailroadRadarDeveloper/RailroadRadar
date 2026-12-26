@@ -7,8 +7,14 @@
   <title>Notifications | RailroadRadar</title>
   <link rel="icon" href="/assets/icons/favicon-32.png?v=3">
   <link rel="stylesheet" href="/assets/css/app.css">
+  <script>if (new URLSearchParams(location.search).get("popup") === "1") document.documentElement.classList.add("rr-notifications-popup");</script>
   <style>
     body.rr-notifications-page{margin:0;min-height:100vh;background:#f3f5fa;color:#101735;font-family:"Google Sans",Roboto,Arial,sans-serif}
+    html.rr-notifications-popup,html.rr-notifications-popup body{height:auto!important;min-height:100%!important;overflow:auto!important}
+    html.rr-notifications-popup .header{display:none!important}
+    html.rr-notifications-popup .rr-notifications-main{width:calc(100% - 28px);margin:0 auto;padding:24px 0 32px;box-sizing:border-box}
+    html.rr-notifications-popup .rr-notifications-heading h1{padding-right:38px}
+    html.rr-notifications-popup #rr-notifications-load-more{margin-top:12px}
     .rr-notifications-main{width:min(860px,calc(100% - 28px));margin:28px auto 60px}
     .rr-notifications-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
     .rr-notifications-heading h1{margin:0;color:#07093e;font-size:clamp(25px,5vw,34px);font-weight:750}
@@ -46,7 +52,7 @@
     <div id="rr-notifications-list" class="rr-notifications-list" aria-live="polite"><div class="rr-notifications-message">Loading notifications…</div></div>
     <button class="rr-notifications-mark-all" id="rr-notifications-load-more" type="button" hidden>Load older notifications</button>
   </main>
-  <script src="/assets/js/site-nav.js?v=notifications1" defer></script>
-  <script src="/assets/js/notifications.js?v=1" defer></script>
+  <script src="/assets/js/site-nav.js?v=notifications-popup1" defer></script>
+  <script src="/assets/js/notifications.js?v=2" defer></script>
 </body>
 </html>
