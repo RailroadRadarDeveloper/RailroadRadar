@@ -845,7 +845,7 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&amp;quot;');
+        .replace(/"/g, '&quot;');
     }
     // Small public collections (verified reporters, special unit roster) are read on every page load and
     // every 7 minutes. Keep the last copy in localStorage for the same 7 minutes so opening another page
@@ -3509,7 +3509,7 @@ function tripCardStationDotIcon() {
       }
       const esc = function(s) {
         return String(s).replace(/[&<>"]/g, function(c) {
-          return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;quot;';
+          return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;';
         });
       };
       let html = '';
@@ -4453,7 +4453,7 @@ function closeTripDetailView(opts) {
     function escapeTripOpt(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;')
-        .replace(/"/g, '&amp;quot;')
+        .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;');
     }
 
@@ -4973,7 +4973,7 @@ function closeTripDetailView(opts) {
           const num = String(r.trainNumber).trim();
           const dest = String(r.dest || '').trim();
           const label = dest ? (num + ' · to ' + dest) : num;
-          html += '<option value="' + num.replace(/"/g, '&amp;quot;') + '">' + label.replace(/</g, '&lt;').replace(/"/g, '&amp;quot;') + '</option>';
+          html += '<option value="' + num.replace(/"/g, '&quot;') + '">' + label.replace(/</g, '&lt;').replace(/"/g, '&quot;') + '</option>';
         });
         if (!rows.length) html = '<option value="">No scheduled trains on this line</option>';
         sel.innerHTML = html;
@@ -11974,10 +11974,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               '<label for="report-custom-vehicle-' + i + '">' + customLabel + '</label>' +
               (isRosterSearch
                 ? ('<div class="rr-report-combo">' +
-                    '<input type="text" id="report-custom-vehicle-' + i + '" placeholder="' + customPh + '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="report-loco-suggest-' + i + '" aria-haspopup="listbox" value="' + String(slot.customId || '').replace(/"/g, '&amp;quot;') + '">' +
+                    '<input type="text" id="report-custom-vehicle-' + i + '" placeholder="' + customPh + '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="report-loco-suggest-' + i + '" aria-haspopup="listbox" value="' + String(slot.customId || '').replace(/"/g, '&quot;') + '">' +
                     '<ul class="rr-report-suggest" id="report-loco-suggest-' + i + '" role="listbox" hidden></ul>' +
                   '</div>')
-                : ('<input type="text" id="report-custom-vehicle-' + i + '" placeholder="' + customPh + '" autocomplete="off" value="' + String(slot.customId || '').replace(/"/g, '&amp;quot;') + '">' +
+                : ('<input type="text" id="report-custom-vehicle-' + i + '" placeholder="' + customPh + '" autocomplete="off" value="' + String(slot.customId || '').replace(/"/g, '&quot;') + '">' +
                   '<div id="report-loco-type-wrap-' + i + '" style="display:none;">' +
                     '<label for="report-loco-type-' + i + '">Locomotive Type</label>' +
                     '<select id="report-loco-type-' + i + '">' + reportLocoTypeOptionsHtml(slot.locoType || '') + '</select>' +
@@ -12327,7 +12327,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }).filter(function(r) { return r.number; });
           let options = '';
           reportTrainSuggestRows.forEach(function(r) {
-            options += '<option value="' + r.number.replace(/&/g, '&amp;').replace(/"/g, '&amp;quot;').replace(/</g, '&lt;') + '">' + r.label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</option>';
+            options += '<option value="' + r.number.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">' + r.label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</option>';
           });
           sel.innerHTML = options || '<option value="">No scheduled trains for this date</option>';
           if (prefer) {
@@ -24209,7 +24209,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
-          .replace(/"/g, '&amp;quot;');
+          .replace(/"/g, '&quot;');
       }
       function renderAlerts() {
         const el = document.getElementById('alerts-list');
