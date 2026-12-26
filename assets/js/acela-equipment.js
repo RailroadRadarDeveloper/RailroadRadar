@@ -289,7 +289,7 @@
       groups.push({ label: 'NextGen Acela (Avelia Liberty)', sets: api.listSets('acela-nextgen') });
       groups.push({ label: 'Acela Legacy (1st Gen)', sets: api.listSets('acela-legacy') });
     }
-    var html = '<option value="">' + (acelaMode ? 'Pick an Acela Trainset (Optional)' : 'Pick a Combined Trainset (Airo / Acela, Optional)') + '</option>';
+    var html = '<option value="">' + (acelaMode ? 'Pick an Acela Set' : 'Pick a Combined Trainset (Airo / Acela, Optional)') + '</option>';
     groups.forEach(function (g) {
       var usable = g.sets.filter(function (s) { return s.endA || s.endB; });
       if (!usable.length) return;
@@ -384,7 +384,7 @@
     }
     var agency = String((el('report-agency') || {}).value || '').toLowerCase();
     if (agency === 'amtrak') {
-      populateTrainsetSelect(isAcelaNumber(reportTrainNumber()));
+      populateTrainsetSelect(reportTrainIsAcela());
       renderHeadEndPicker();
     }
   }
@@ -407,16 +407,46 @@
     if (box) box.innerHTML = currentSummaryHtml(reportTrainNumber());
   }
   function reportTrainNumber() {
-    var extra = el('report-train-extra-btn');
-    if (extra && extra.getAttribute('aria-pressed') === 'true') return String((el('report-train-number') || {}).value || '').trim();
-    var selVal = String((el('report-train-select') || {}).value || '').trim();
-    if (selVal) return selVal;
-    return String((el('report-train-number') || {}).value || '').trim();
+    // The visible search box holds the chosen or typed train number.
+    var typed = String((el('report-train-number') || {}).value || '').trim();
+    if (typed) return typed;
+    return String((el('report-train-select') || {}).value || '').trim();
+  }
+  // Acela the same way the site detects it: the schedule label says Acela, or the number is 2100-2299.
+  function reportTrainIsAcela() {
+    var num = reportTrainNumber();
+    if (!num) return false;
+    if (isAcelaNumber(num)) return true;
+    var sel = el('report-train-select');
+    if (sel && sel.options) {
+      for (var i = 0; i < sel.options.length; i++) {
+        var o = sel.options[i];
+        if (String(o.value || '').trim() === num && /acela/i.test(String(o.textContent || ''))) return true;
+      }
+    }
+    return false;
+  }
+  // For Acela trains the individual equipment section (locomotive slots, "+ Add another
+  // locomotive", and its hint) is hidden; only the Acela set + head end choice remains.
+  function setOtherEquipmentHidden(hide) {
+    ['report-locos-list', 'report-add-loco-btn', 'report-train-hint'].forEach(function (id) {
+      var node = el(id);
+      if (!node) return;
+      if (hide) {
+        if (!node.hasAttribute('data-rr-acela-prev-display')) node.setAttribute('data-rr-acela-prev-display', node.style.display || '');
+        node.style.display = 'none';
+        node.setAttribute('data-rr-acela-hidden', '1');
+      } else if (node.getAttribute('data-rr-acela-hidden') === '1') {
+        node.style.display = node.getAttribute('data-rr-acela-prev-display') || '';
+        node.removeAttribute('data-rr-acela-prev-display');
+        node.removeAttribute('data-rr-acela-hidden');
+      }
+    });
   }
   function refreshEquipmentFields() {
     var wrap = el('rr-acela-equipment-fields');
     var agency = String((el('report-agency') || {}).value || '').toLowerCase();
-    var acelaActive = agency === 'amtrak' && isAcelaNumber(reportTrainNumber());
+    var acelaActive = agency === 'amtrak' && reportTrainIsAcela();
     if (wrap) {
       wrap.hidden = !acelaActive;
       if (!acelaActive) { setType('', true); }
@@ -443,6 +473,11 @@
         chosenSetId = '';
         chosenLeadingEnd = '';
       }
+    }
+    setOtherEquipmentHidden(acelaActive);
+    var ph = el('rr-trainset-select');
+    if (ph && acelaActive && ph.options && ph.options.length && ph.options[0].value === '') {
+      ph.options[0].textContent = 'Pick an Acela Set';
     }
   }
   function resetEquipmentForm() {
@@ -556,7 +591,194 @@
     }
   }
 
+  // ---- MyTrips trip logging: Acela trips pick an Acela set instead of typing rolling stock ----
+  var tripSetId = '';
+  var tripLeadEnd = '';
+  var tripSyncing = false;
+
+  function tripSegmentIsAcela(card) {
+    var rr = String(((card.querySelector('[data-seg-field="railroad"]') || {}).value) || '').toLowerCase();
+    if (rr !== 'amtrak') return false;
+    var line = card.querySelector('[data-seg-field="line"]');
+    if (line) {
+      if (String(line.value || '') === '40751') return true;
+      var opt = line.options && line.selectedIndex >= 0 ? line.options[line.selectedIndex] : null;
+      if (opt && /acela/i.test(String(opt.textContent || ''))) return true;
+    }
+    var train = String(((card.querySelector('[data-seg-field="train"]') || {}).value) || '').trim();
+    return !!train && isAcelaNumber(train);
+  }
+  function tripIsAcela() {
+    var cards = document.querySelectorAll('#trip-log-segments .trip-segment');
+    for (var i = 0; i < cards.length; i++) if (tripSegmentIsAcela(cards[i])) return true;
+    return false;
+  }
+  function tripStockLabel(set, leadKey) {
+    var base = set.familyLabel + ' Set ' + set.setNumber;
+    if (leadKey === 'endA' && set.endA) base += ' · Leading ' + set.endA;
+    else if (leadKey === 'endB' && set.endB) base += ' · Leading ' + set.endB;
+    return base.slice(0, 64);
+  }
+  function parseTripStock(text) {
+    var m = String(text || '').trim().match(/^(NextGen Acela|Acela Legacy)\s+Set\s+(\d+)(?:\s+·\s+Leading\s+(\d+))?$/i);
+    var api = tsApi();
+    if (!m || !api) return null;
+    var fam = /legacy/i.test(m[1]) ? 'acela-legacy' : 'acela-nextgen';
+    var set = api.bySetNumber(m[2], fam);
+    if (!set) return null;
+    var lead = '';
+    if (m[3]) {
+      if (set.endA && String(set.endA) === String(parseInt(m[3], 10))) lead = 'endA';
+      else if (set.endB && String(set.endB) === String(parseInt(m[3], 10))) lead = 'endB';
+    }
+    return { setId: set.id, lead: lead };
+  }
+  function ensureTripPickerDom() {
+    var stock = el('trip-log-rolling-stock');
+    if (!stock || !stock.parentNode) return null;
+    var wrap = el('rr-trip-acela-set');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'rr-trip-acela-set';
+      wrap.hidden = true;
+      wrap.innerHTML =
+        '<div class="rr-trainset-box">' +
+          '<p class="rr-trainset-box-title">Acela Set &amp; Head End</p>' +
+          '<label for="rr-trip-acela-set-select">Select Acela Set</label>' +
+          '<select id="rr-trip-acela-set-select" class="rr-trainset-select"></select>' +
+          '<div id="rr-trip-acela-headend-wrap" class="rr-headend-wrap" hidden>' +
+            '<span class="rr-headend-label" id="rr-trip-acela-headend-label">Which End Is Leading? (Direction of Travel)</span>' +
+            '<div class="rr-headend-choices" id="rr-trip-acela-headend" role="group" aria-labelledby="rr-trip-acela-headend-label"></div>' +
+          '</div>' +
+        '</div>';
+      var label = stock.parentNode.querySelector('label[for="trip-log-rolling-stock"]');
+      stock.parentNode.insertBefore(wrap, label || stock);
+      el('rr-trip-acela-set-select').addEventListener('change', function () {
+        tripSetId = String(this.value || '').trim();
+        tripLeadEnd = '';
+        var api = tsApi();
+        var set = api && tripSetId ? api.byId(tripSetId) : null;
+        if (set && set.endA && !set.endB) tripLeadEnd = 'endA';
+        else if (set && set.endB && !set.endA) tripLeadEnd = 'endB';
+        renderTripPicker();
+        writeTripStock();
+      });
+    }
+    return wrap;
+  }
+  function renderTripPicker() {
+    var api = tsApi();
+    var sel = el('rr-trip-acela-set-select');
+    if (!api || !sel) return;
+    var html = '<option value="">Pick an Acela Set</option>';
+    [['acela-nextgen', 'NextGen Acela (Avelia Liberty)'], ['acela-legacy', 'Acela Legacy (1st Gen)']].forEach(function (g) {
+      var sets = api.listSets(g[0]).filter(function (s) { return s.endA || s.endB; });
+      if (!sets.length) return;
+      html += '<optgroup label="' + esc(g[1]) + '">';
+      sets.forEach(function (s) {
+        var ends = [s.endA, s.endB].filter(Boolean).join(' / ');
+        html += '<option value="' + esc(s.id) + '">Set ' + esc(s.setNumber) + (ends ? (' (' + esc(ends) + ')') : '') + '</option>';
+      });
+      html += '</optgroup>';
+    });
+    sel.innerHTML = html;
+    sel.value = tripSetId;
+    if (sel.value !== tripSetId) { tripSetId = ''; tripLeadEnd = ''; }
+    var set = tripSetId ? api.byId(tripSetId) : null;
+    var hw = el('rr-trip-acela-headend-wrap');
+    var box = el('rr-trip-acela-headend');
+    if (!hw || !box) return;
+    hw.hidden = !set;
+    if (!set) { box.innerHTML = ''; return; }
+    var ends = [];
+    if (set.endA) ends.push({ key: 'endA', num: set.endA, role: set.endARole, label: set.endALabel, partner: set.endB });
+    if (set.endB) ends.push({ key: 'endB', num: set.endB, role: set.endBRole, label: set.endBLabel, partner: set.endA });
+    box.innerHTML = ends.map(function (e) {
+      var on = tripLeadEnd === e.key;
+      return '<button type="button" class="rr-headend-btn' + (on ? ' is-on' : '') + '" data-end="' + e.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="rr-headend-btn-main">' + esc(e.role + ' ' + e.num + ' Leading') + '</span>' +
+        '<span class="rr-headend-btn-sub">' + esc(e.label + (e.partner ? (' · Trailing: ' + e.partner) : '')) + '</span></button>';
+    }).join('');
+    box.querySelectorAll('.rr-headend-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        tripLeadEnd = btn.getAttribute('data-end') || '';
+        renderTripPicker();
+        writeTripStock();
+      });
+    });
+  }
+  function writeTripStock() {
+    var stock = el('trip-log-rolling-stock');
+    var api = tsApi();
+    if (!stock || !api) return;
+    var set = tripSetId ? api.byId(tripSetId) : null;
+    tripSyncing = true;
+    stock.value = set ? tripStockLabel(set, tripLeadEnd) : '';
+    tripSyncing = false;
+  }
+  function refreshTripAcelaSet() {
+    var stock = el('trip-log-rolling-stock');
+    if (!stock) return;
+    var wrap = ensureTripPickerDom();
+    if (!wrap) return;
+    var label = stock.parentNode.querySelector('label[for="trip-log-rolling-stock"]');
+    var active = !!tsApi() && tripIsAcela();
+    if (active) {
+      if (wrap.hidden) {
+        // Entering Acela mode: restore a saved set label when editing, otherwise start empty.
+        var parsed = parseTripStock(stock.value);
+        tripSetId = parsed ? parsed.setId : '';
+        tripLeadEnd = parsed ? parsed.lead : '';
+        if (!parsed) {
+          stock.setAttribute('data-rr-prev-stock', stock.value || '');
+          tripSyncing = true; stock.value = ''; tripSyncing = false;
+        }
+      }
+      wrap.hidden = false;
+      stock.hidden = true;
+      if (label) label.hidden = true;
+      renderTripPicker();
+    } else {
+      if (!wrap.hidden) {
+        wrap.hidden = true;
+        if (stock.hasAttribute('data-rr-prev-stock')) {
+          tripSyncing = true; stock.value = stock.getAttribute('data-rr-prev-stock') || ''; tripSyncing = false;
+          stock.removeAttribute('data-rr-prev-stock');
+        }
+        tripSetId = ''; tripLeadEnd = '';
+      }
+      stock.hidden = false;
+      if (label) label.hidden = false;
+    }
+  }
+  function wireTripAcelaSet() {
+    var root = el('trip-log-segments');
+    if (!root || root.__rrTripAcelaWired) return;
+    root.__rrTripAcelaWired = true;
+    var later = function () { setTimeout(refreshTripAcelaSet, 0); };
+    root.addEventListener('change', later);
+    root.addEventListener('input', later);
+    root.addEventListener('click', later);
+    new MutationObserver(later).observe(root, { childList: true, subtree: true });
+    var stock = el('trip-log-rolling-stock');
+    if (stock) stock.addEventListener('input', function () {
+      // Editing an existing trip fills rolling stock programmatically or by typing.
+      if (tripSyncing) return;
+      var wrap = el('rr-trip-acela-set');
+      if (wrap && !wrap.hidden) {
+        var parsed = parseTripStock(stock.value);
+        tripSetId = parsed ? parsed.setId : '';
+        tripLeadEnd = parsed ? parsed.lead : '';
+        renderTripPicker();
+      }
+    });
+    if (tsApi() && typeof tsApi().onReady === 'function') tsApi().onReady(refreshTripAcelaSet);
+    refreshTripAcelaSet();
+  }
+
   window.rrAcelaEquipRefreshForm = refreshEquipmentFields;
+  window.rrAcelaEquipReportTrainIsAcela = reportTrainIsAcela;
+  window.rrAcelaEquipTrainsetChosen = function () { return !!chosenSetId; };
   window.rrAcelaEquipResetForm = resetEquipmentForm;
   window.rrAcelaEquipPrefillTrainset = prefillTrainset;
   window.rrTrainsetGetFormLocomotives = getTrainsetFormLocomotives;
@@ -569,7 +791,8 @@
   window.rrAcelaEquipSampleMode = sampleMode;
   window.rrAcelaEquipLoad = load;
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireEmbeddedForm);
-  else wireEmbeddedForm();
+  function wireAllForms() { wireEmbeddedForm(); wireTripAcelaSet(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireAllForms);
+  else wireAllForms();
   load().then(refreshPopups);
 })();
