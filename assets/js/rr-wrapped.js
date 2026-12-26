@@ -1252,7 +1252,7 @@
     var tileW = canvasW * 0.125;
     var logoH = tileW * (img.naturalHeight / img.naturalWidth);
     var gap = canvasW * 0.035;
-    var count = Math.max(1, Math.floor((canvasW + gap) / (tileW + gap)));
+    var count = Math.max(1, Math.ceil((canvasW + gap) / (tileW + gap)));
     var totalW = count * tileW + (count - 1) * gap;
     var x = (canvasW - totalW) / 2;
     var logoY = y + (bandH - logoH) / 2;
