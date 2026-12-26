@@ -8062,14 +8062,14 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .rr-wrapped-ribbon-bottom { bottom: 0; }
 .rr-wrapped-ribbon img {
   display: block;
-  flex: 0 0 21%;
-  width: 21%;
+  flex: 0 0 37.8%;
+  width: 37.8%;
   height: auto;
   max-height: 82%;
   object-fit: contain;
 }
 .rr-wrapped-card.is-square .rr-wrapped-ribbon { height: 12%; }
-.rr-wrapped-card.is-square .rr-wrapped-ribbon img { flex-basis: 18.5%; width: 18.5%; }
+.rr-wrapped-card.is-square .rr-wrapped-ribbon img { flex-basis: 33.3%; width: 33.3%; }
 
 .rr-wrapped-plate.is-mark {
   width: 46%;
