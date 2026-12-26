@@ -8055,6 +8055,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 .rr-wrapped-ribbon-top { top: 0; }
 .rr-wrapped-ribbon-bottom { bottom: 0; }
+.rr-wrapped-ribbon-top .rr-wrapped-ribbon-track img { position: relative; top: 3px; }
 .rr-wrapped-ribbon-track {
   display: flex;
   align-items: center;
