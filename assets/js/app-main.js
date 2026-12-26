@@ -2751,6 +2751,46 @@ function tripCardStationDotIcon() {
       el.innerHTML = '';
 
       const segs = rrTripSegmentsForMap(data).map(function(s) { return rrResolveTripSegmentGeom(s, data); });
+
+      // If station lookup fails for a saved trip, the segment can have no endpoints
+      // and therefore no sliced line. Use the cached route geometry as a detail-map
+      // fallback instead of leaving the map without any railroad line.
+      function rrTripDetailFallbackLine(g) {
+        if (!g || !g.railroad || !g.lineId) return null;
+        const polys = rrGetCachedTripPolylines(g.railroad, g.lineId) || [];
+        let best = null, bestScore = Infinity, bestLength = -Infinity;
+        polys.forEach(function(pl) {
+          if (!pl || pl.length < 2) return;
+          let score = 0, checks = 0, valid = true;
+          if (g.origin) {
+            const o = rrSnapToPolyline(g.origin[0], g.origin[1], pl);
+            if (!o || !isFinite(o.dist) || o.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
+            else { score += o.dist; checks++; }
+          }
+          if (g.dest) {
+            const d = rrSnapToPolyline(g.dest[0], g.dest[1], pl);
+            if (!d || !isFinite(d.dist) || d.dist > RR_TRIP_SNAP_MAX_MI) valid = false;
+            else { score += d.dist; checks++; }
+          }
+          if (!valid) return;
+          if (checks) {
+            if (score < bestScore) { bestScore = score; best = pl; }
+          } else {
+            let length = 0;
+            for (let i = 1; i < pl.length; i++) {
+              length += haversineMiles(pl[i - 1][0], pl[i - 1][1], pl[i][0], pl[i][1]);
+            }
+            if (length > bestLength) { bestLength = length; best = pl; }
+          }
+        });
+        return best;
+      }
+      segs.forEach(function(g) {
+        if ((!g.line || g.line.length < 2) && !g.specialMove) {
+          const fallback = rrTripDetailFallbackLine(g);
+          if (fallback) g.line = fallback;
+        }
+      });
       const hasAny = segs.some(function(g) { return g.origin || g.dest || (g.line && g.line.length >= 2); });
       if (!hasAny) {
         el.classList.remove('is-loading');
