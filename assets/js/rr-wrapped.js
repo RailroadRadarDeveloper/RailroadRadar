@@ -552,8 +552,6 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      var milesAt = cards.map(function (c) { return c.id; }).indexOf('miles');
-      cards.splice(milesAt >= 0 ? milesAt + 1 : cards.length, 0, lookingAheadCard(nextScheduledTrip(trips, stats), false));
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -570,7 +568,6 @@
         lines: ['That is ' + formatNum(stats.miles) + ' miles on the rails.', rankNote('miles', stats.miles, 'miles')]
       });
     }
-    add(lookingAheadCard(nextScheduledTrip(trips, stats), true));
     var topRail = topCount(stats.railCounts);
     var railLabel = topRail.key ? (publicName(railOf(topRail.key)) || publicName(topRail.key)) : '';
     if (railLabel && topRail.count > 0) {
@@ -673,7 +670,9 @@
       if (cards.some(function (card) { return card.id === item[0]; })) return;
       cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
     });
-    var cardOrder = ['cover', 'miles', 'looking-ahead', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon'];
+    var upcomingTrip = nextScheduledTrip(trips, stats);
+    if (upcomingTrip) add(lookingAheadCard(upcomingTrip, true));
+    var cardOrder = ['cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
