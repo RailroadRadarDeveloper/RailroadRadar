@@ -538,21 +538,6 @@
     };
   }
 
-  function equipmentReportCard(reportStats) {
-    if (!reportStats) return null;
-    var lines = [];
-    if (reportStats.topUnit) lines.push('Most reported: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
-    if (reportStats.topAgency) lines.push('Most reports for ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + ').');
-    if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
-    lines.push('You earned ' + formatNum(reportStats.reportingPoints || 0) + ' reporting points (5 points per credited report).');
-    if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
-    return {
-      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
-      big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
-      lines: lines
-    };
-  }
-
   function buildWrapped(trips, api, stats, reportStats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
@@ -574,8 +559,6 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      var emptyReportCard = equipmentReportCard(reportStats);
-      if (emptyReportCard) cards.push(emptyReportCard);
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -670,8 +653,6 @@
         lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.'].concat(topTrain.line ? ['Train ' + topTrain.number + ' is a ' + topTrain.line + ' service.'] : [])
       });
     }
-    var reportCard = equipmentReportCard(reportStats);
-    if (reportCard) add(reportCard);
     var persona = travelerType(trips, stats);
     if (persona) {
       add({
