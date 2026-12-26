@@ -771,7 +771,14 @@
     trackedDebug('set-entry', { requested: !!on, admin: admin, show: show, state: trackedSnapshot() });
     setOne(document.getElementById('rr-wrapped-open'), show);
     setOne(document.getElementById('rr-tracked-banner'), show);
-    if (!show) closeViewer();
+    if (!show) {
+      closeViewer();
+    } else if (isTrackedRoute() && !trackedDirectAutoOpened) {
+      // A direct visit has no click or popstate event to open the viewer.
+      // Wait until the shared admin check has positively resolved, then open once.
+      trackedDirectAutoOpened = true;
+      openViewer();
+    }
   }
   root.rrWrappedOnAdmin = setEntry;
 
@@ -906,6 +913,7 @@
 
   var trackedPushed = false;
   var trackedReturn = '';
+  var trackedDirectAutoOpened = false;
   function trackedHref() {
     var search = (root.location && root.location.search) || '';
     var hash = (root.location && root.location.hash) || '';
