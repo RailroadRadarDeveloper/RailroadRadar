@@ -534,7 +534,7 @@
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
-    var cards = [];
+    var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar', lines: ["Let’s take a look back at your year on the rails…"] }];
     var hasTrips = !!(stats && stats.trips > 0);
     if (!hasTrips) {
       cards.push({ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '0', lines: ['Log a ride in MyTrips to start filling in your stats.'] });
@@ -672,7 +672,7 @@
     });
     var upcomingTrip = nextScheduledTrip(trips, stats);
     if (upcomingTrip) add(lookingAheadCard(upcomingTrip, true));
-    var cardOrder = ['cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead'];
+    var cardOrder = ['welcome', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
@@ -855,6 +855,14 @@
       (square ? ' is-square' : '') +
       (card.ticket ? ' is-ticket' : '') +
       (look.light ? ' is-light' : ' is-dark');
+    if (card.welcome) {
+      return '<article class="' + klass + ' is-welcome" data-card="welcome" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
+        '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8%;gap:5%;">' +
+        '<h2 style="margin:0;">' + esc(card.title) + '</h2>' +
+        '<img src="/assets/logo.png" alt="RailroadRadar" style="display:block;width:68%;max-width:68%;height:auto;object-fit:contain;" />' +
+        '<div class="rr-wrapped-lines"><p>Let’s take a look back at your year on the rails…</p></div>' +
+        '</div></article>';
+    }
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
       notches +
@@ -1066,6 +1074,24 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
+    if (card.welcome) {
+      if (mark) {
+        var welcomeLogoW = contentW * (square ? 0.42 : 0.5);
+        var welcomeLogoH = welcomeLogoW * (mark.naturalHeight / mark.naturalWidth);
+        var centerY = h / 2;
+        ctx.drawImage(mark, (w - welcomeLogoW) / 2, centerY - welcomeLogoH * 0.55, welcomeLogoW, welcomeLogoH);
+        ctx.save();
+        ctx.fillStyle = look.ink;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = titleFontPx(w * (square ? 0.058 : 0.065));
+        ctx.fillText('Welcome to RailroadRadar', w / 2, centerY - welcomeLogoH * 1.35, contentW);
+        ctx.font = fontPx(w * (square ? 0.034 : 0.038));
+        ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 0.85, contentW * 0.92);
+        ctx.restore();
+      }
+      return;
+    }
     var ribbonH = h * (square ? 0.12 : 0.105);
     var top = ribbonH + h * 0.025;
     var bottom = h - ribbonH - h * 0.035;
