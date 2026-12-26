@@ -139,6 +139,7 @@
       '.rr-notifications-overlay[hidden]{display:none}',
       '.rr-notifications-dialog{position:relative;width:min(560px,calc(100vw - 24px));height:min(680px,calc(100dvh - 40px));overflow:hidden;border:1px solid rgba(255,255,255,.3);border-radius:16px;background:#f3f5fa;box-shadow:0 24px 70px rgba(0,0,0,.38)}',
       '.rr-notifications-dialog iframe{display:block;width:100%;height:100%;border:0;background:#f3f5fa}',
+      '.rr-notifications-dialog.is-empty{height:min(340px,calc(100dvh - 32px))}',
       '.rr-notifications-close{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border:0;border-radius:50%;background:#07093e;color:#fff;font:700 22px/1 Arial,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}',
       '@media(max-width:560px){.rr-notifications-overlay{padding:8px}.rr-notifications-dialog{width:100%;height:calc(100dvh - 16px);border-radius:13px}}',
       '.rr-notifications-btn img{display:block;width:100%;height:100%;max-width:46px;max-height:38px;object-fit:contain}',
@@ -219,6 +220,7 @@
       overlay.innerHTML = '<section class="rr-notifications-dialog" role="dialog" aria-modal="true" aria-label="Notifications"><button type="button" class="rr-notifications-close" aria-label="Close notifications">×</button><iframe title="Notifications inbox" loading="lazy"></iframe></section>';
       document.body.appendChild(overlay);
       var frame = overlay.querySelector('iframe');
+      window.addEventListener('message', function (ev) { if (ev.source !== frame.contentWindow || !ev.data || ev.data.type !== 'rr-notifications-size') return; overlay.querySelector('.rr-notifications-dialog').classList.toggle('is-empty', !!ev.data.empty); });
       var close = function () { overlay.hidden = true; document.body.style.overflow = ''; b.setAttribute('aria-expanded', 'false'); };
       b.addEventListener('click', function () {
         overlay.hidden = false;
