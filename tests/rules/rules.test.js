@@ -386,6 +386,33 @@ describe('train report appreciation hearts', () => {
     await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), label: 'x'.repeat(61) }));
     await no(as('ver').doc('reportHearts/heartable_ver').set({ reportId: 'heartable', uid: 'ver', ownerUid: 'alice', createdAt: now(), email: 'ver@example.com' }));
   });
+  it('creates a private appreciation notification only with its matching heart and lets its owner mark it read', async () => {
+    const bob = as('bob');
+    const heart = bob.doc('reportHearts/heartable_bob');
+    const notice = bob.doc('userNotifications/alice/items/heartable_bob');
+    const batch = bob.batch();
+    batch.set(heart, {
+      reportId: 'heartable', uid: 'bob', ownerUid: 'alice',
+      createdAt: now(), label: 'Bob B.'
+    });
+    batch.set(notice, {
+      type: 'report_appreciation', reportId: 'heartable',
+      reportLabel: 'Train 371 · ACS-64', actorUid: 'bob',
+      actorLabel: 'Bob B.', createdAt: now(), readAt: null
+    });
+    await ok(batch.commit());
+    await ok(as('alice').doc('userNotifications/alice/items/heartable_bob').get());
+    await no(as('bob').doc('userNotifications/alice/items/heartable_bob').get());
+    await ok(as('alice').doc('userNotifications/alice/items/heartable_bob').update({ readAt: now() }));
+    await no(as('bob').doc('userNotifications/alice/items/heartable_bob').update({ readAt: now() }));
+  });
+  it('rejects forged appreciation notifications without a matching report heart', async () => {
+    await no(as('bob').doc('userNotifications/alice/items/heartable_bob').set({
+      type: 'report_appreciation', reportId: 'heartable',
+      reportLabel: 'Train 371', actorUid: 'bob',
+      actorLabel: 'Bob B.', createdAt: now(), readAt: null
+    }));
+  });
   it('lets a rider add only a label to their own older heart that has none', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().doc('reportHearts/heartable_bob').set({ reportId: 'heartable', uid: 'bob', ownerUid: 'alice', createdAt: Timestamp.now() });
