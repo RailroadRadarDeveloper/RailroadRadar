@@ -338,23 +338,17 @@
     loadFirebase().then(function() {
       var auth = firebase.auth();
       var db = firebase.firestore();
-      var rrNotificationUnsubscribe = null;
+      // Deliberately do not query Firestore for unread status on every page load.
+      // The inbox fetches notifications only when the rider opens it.
       function rrWatchUnreadNotifications(uid) {
-        if (rrNotificationUnsubscribe) { rrNotificationUnsubscribe(); rrNotificationUnsubscribe = null; }
         var button = document.getElementById('rr-notifications-button');
         if (!button) return;
         button.hidden = !uid;
         var img = button.querySelector('img');
         if (img) img.src = 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
-        if (!uid) return;
-        rrNotificationUnsubscribe = db.collection('userNotifications').doc(String(uid)).collection('items')
-          .where('readAt', '==', null).limit(1).onSnapshot(function(snap) {
-            var unread = !!(snap && !snap.empty);
-            if (img) img.src = unread ? 'https://i.postimg.cc/90C21zHb/My-Trips.png' : 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
-            button.title = unread ? 'Notifications — unread' : 'Notifications';
-            button.setAttribute('aria-label', unread ? 'Notifications, unread' : 'Notifications');
-            button.setAttribute('data-unread', unread ? 'true' : 'false');
-          }, function(err) { console.warn('[site-nav] notification status unavailable', err); });
+        button.title = 'Notifications';
+        button.setAttribute('aria-label', 'Notifications');
+        button.setAttribute('data-unread', 'unknown');
       }
       auth.onAuthStateChanged(async function(user) {
         var adminButton = document.getElementById('btn-admin-header');
