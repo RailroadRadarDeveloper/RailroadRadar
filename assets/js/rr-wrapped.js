@@ -1058,52 +1058,42 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
-    var lockW = contentW * (square ? 0.78 : 0.88);
-    var lockH = lockup ? lockW * (lockup.naturalHeight / lockup.naturalWidth) : 0;
-    var lockBlock = lockH;
-    var markW = contentW * (square ? 0.42 : 0.5);
-    var markH = mark ? markW * (mark.naturalHeight / mark.naturalWidth) : 0;
-    var markBlock = markH;
-    var top = h * (square ? 0.09 : 0.085);
-    var bottom = h - h * (square ? 0.045 : 0.04);
+    var ribbonH = h * (square ? 0.12 : 0.105);
+    var top = ribbonH + h * 0.025;
+    var bottom = h - ribbonH - h * 0.035;
     var numeric = card.countUp != null && isFinite(Number(card.countUp));
     var kind = bigKind(card.big, numeric);
-    var mapScale = card.map ? 0.78 : 1;
+    var mapScale = card.map ? 0.9 : 1;
     var base = {
-      kicker: w * (square ? 0.03 : 0.034),
-      title: w * (square ? 0.062 : 0.078) * mapScale,
-      big: w * (kind === 'num' ? (square ? 0.16 : 0.205) : kind === 'short' ? (square ? 0.085 : 0.10) : kind === 'mid' ? (square ? 0.06 : 0.072) : (square ? 0.048 : 0.058)) * mapScale,
-      line: w * (square ? 0.034 : 0.04)
+      kicker: w * (square ? 0.036 : 0.04),
+      title: w * (square ? 0.072 : 0.09) * mapScale,
+      big: w * (kind === 'num' ? (square ? 0.18 : 0.225) : kind === 'short' ? (square ? 0.10 : 0.118) : kind === 'mid' ? (square ? 0.072 : 0.084) : (square ? 0.058 : 0.068)) * mapScale,
+      line: w * (square ? 0.04 : 0.047)
     };
     var measured = null;
     var scale = 1;
-    for (var attempt = 0; attempt < 5; attempt++) {
+    for (var attempt = 0; attempt < 6; attempt++) {
       measured = measureStory(ctx, card, contentW, base, scale, !!card.ticket);
-      var room = bottom - top - lockBlock - markBlock - h * 0.03;
-      if (measured.h <= room || attempt === 4) break;
-      scale *= 0.86;
+      var room = bottom - top - h * 0.025;
+      if (measured.h <= room || attempt === 5) break;
+      scale *= 0.88;
     }
-    var y = top;
-    if (lockup) {
-      drawLogo(ctx, lockup, pad, y, lockW);
-      y += lockBlock + h * (card.map ? 0.035 : 0.025);
-    }
-    var roomTop = y;
-    var mapH = card.map ? h * (square ? 0.4 : 0.38) : 0;
-    var roomBottom = bottom - markBlock - mapH - h * 0.015;
-    var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) * 0.38);
+    var mapH = card.map ? h * (square ? 0.34 : 0.32) : 0;
+    var roomBottom = bottom - mapH - h * 0.015;
+    var yText = top + Math.max(0, (roomBottom - top - measured.h) * 0.32);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
     if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
-    if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
+    if (mark) {
+      drawLogoRibbon(ctx, mark, 0, ribbonH, w, square);
+      drawLogoRibbon(ctx, mark, h - ribbonH, ribbonH, w, square);
+    }
     ctx.save();
     ctx.fillStyle = '#0ac700';
-    var footerFontSize = Math.round(w * 0.028);
+    var footerFontSize = Math.round(w * 0.022);
     ctx.font = '700 ' + footerFontSize + 'px ' + DISPLAY;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    var footerGap = w * 0.045;
-    var footerTextMaxWidth = Math.max(footerFontSize * 5, w - pad * 2 - markW - footerGap);
-    ctx.fillText('railroadradar.com/MyTrips', pad, bottom - (markBlock ? markBlock / 2 : footerFontSize / 2), footerTextMaxWidth);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('railroadradar.com/MyTrips', w / 2, h - 8, w * 0.7);
     ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
@@ -1257,6 +1247,16 @@
       });
       y += measured.gap * 0.42;
     });
+  }
+  function drawLogoRibbon(ctx, img, y, bandH, canvasW, square) {
+    var tileW = canvasW * (square ? 0.145 : 0.135);
+    var logoH = tileW * (img.naturalHeight / img.naturalWidth);
+    var gap = canvasW * 0.035;
+    var count = Math.ceil((canvasW + gap) / (tileW + gap));
+    var totalW = count * tileW + (count - 1) * gap;
+    var x = (canvasW - totalW) / 2;
+    var logoY = y + (bandH - logoH) / 2;
+    for (var i = 0; i < count; i++) drawLogo(ctx, img, x + i * (tileW + gap), logoY, tileW);
   }
   function drawLogo(ctx, img, x, y, w) {
     var h = w * (img.naturalHeight / img.naturalWidth);
