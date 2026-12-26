@@ -1102,7 +1102,9 @@
     ctx.font = '700 ' + footerFontSize + 'px ' + DISPLAY;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('railroadradar.com/MyTrips', pad, bottom - (markBlock ? markBlock / 2 : footerFontSize / 2));
+    var footerGap = w * 0.045;
+    var footerTextMaxWidth = Math.max(footerFontSize * 5, w - pad * 2 - markW - footerGap);
+    ctx.fillText('railroadradar.com/MyTrips', pad, bottom - (markBlock ? markBlock / 2 : footerFontSize / 2), footerTextMaxWidth);
     ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
