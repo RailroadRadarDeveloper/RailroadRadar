@@ -448,7 +448,9 @@
     var agency = String((el('report-agency') || {}).value || '').toLowerCase();
     var acelaActive = agency === 'amtrak' && reportTrainIsAcela();
     if (wrap) {
-      wrap.hidden = !acelaActive;
+      // The older "Acela equipment (optional)" date-range / NextGen-Legacy section is retired;
+      // Acela trains pick an Acela set instead. Existing acelaEquipment data is still read for popups and icons.
+      wrap.hidden = true;
       if (!acelaActive) { setType('', true); }
       else {
         var today = easternDate(new Date());
@@ -505,6 +507,8 @@
     renderHeadEndPicker();
   }
   function getEquipmentFormData(agency, trainNumber) {
+    // Retired section: never submit a date-range Acela equipment report from the form.
+    return null;
     if (String(agency || '').toLowerCase() !== 'amtrak' || !isAcelaNumber(trainNumber) || !TYPES[chosenType]) return null;
     var from = String((el('rr-acela-equipment-from') || {}).value || '');
     var until = String((el('rr-acela-equipment-until') || {}).value || '');
