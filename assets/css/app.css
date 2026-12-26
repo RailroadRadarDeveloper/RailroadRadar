@@ -8051,25 +8051,44 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   right: 0;
   height: 10.5%;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  gap: 2%;
-  padding: 0 2%;
   pointer-events: none;
 }
 .rr-wrapped-ribbon-top { top: 0; }
 .rr-wrapped-ribbon-bottom { bottom: 0; }
-.rr-wrapped-ribbon img {
+.rr-wrapped-ribbon-track {
+  display: flex;
+  align-items: center;
+  gap: 0.66%;
+  width: 302%;
+  height: 100%;
+  padding: 0;
+  animation: rr-wrapped-ribbon-left 48s linear infinite;
+  will-change: transform;
+}
+.rr-wrapped-ribbon-bottom .rr-wrapped-ribbon-track {
+  animation-name: rr-wrapped-ribbon-right;
+}
+.rr-wrapped-ribbon-track img {
   display: block;
-  flex: 0 0 37.8%;
-  width: 37.8%;
+  flex: 0 0 12.5%;
+  width: 12.5%;
   height: auto;
   max-height: 82%;
   object-fit: contain;
 }
+@keyframes rr-wrapped-ribbon-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes rr-wrapped-ribbon-right {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
 .rr-wrapped-card.is-square .rr-wrapped-ribbon { height: 12%; }
-.rr-wrapped-card.is-square .rr-wrapped-ribbon img { flex-basis: 33.3%; width: 33.3%; }
+.rr-wrapped-card.is-square .rr-wrapped-ribbon-track img { flex-basis: 11%; width: 11%; }
+@media (prefers-reduced-motion: reduce) {
+  .rr-wrapped-ribbon-track { animation: none; transform: none; }
+}
 
 .rr-wrapped-plate.is-mark {
   width: 46%;
