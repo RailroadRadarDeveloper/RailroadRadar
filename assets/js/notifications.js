@@ -63,10 +63,22 @@
     var card = node('article', 'rr-notification-card' + (unread ? ' is-unread' : ''));
     var dot = node('span', 'rr-notification-dot' + (unread ? '' : ' is-read'));
     dot.setAttribute('aria-hidden', 'true');
+    var avatar = node('div', 'rr-notification-avatar');
+    if (data.actorPhotoURL && /^https:\/\//i.test(data.actorPhotoURL)) {
+      var photo = node('img', '', '');
+      photo.src = data.actorPhotoURL;
+      photo.alt = '';
+      photo.referrerPolicy = 'no-referrer';
+      photo.onerror = function () { avatar.textContent = (data.actorLabel || 'S').charAt(0).toUpperCase(); };
+      avatar.appendChild(photo);
+    } else {
+      avatar.textContent = (data.actorLabel || 'S').charAt(0).toUpperCase();
+    }
     var copy = node('div', 'rr-notification-copy');
     copy.appendChild(node('p', 'rr-notification-title', (data.actorLabel || 'Someone') + ' appreciated your report'));
     copy.appendChild(node('p', 'rr-notification-detail', data.reportLabel || 'Equipment report'));
     copy.appendChild(node('p', 'rr-notification-time', dateText(data.createdAt)));
+    card.appendChild(avatar);
     card.appendChild(dot);
     card.appendChild(copy);
     if (unread) {

@@ -22,8 +22,10 @@
     .rr-notifications-mark-all{border:0;border-radius:9px;padding:10px 13px;background:#07093e;color:#fff;font-weight:650;cursor:pointer}
     .rr-notifications-mark-all[hidden]{display:none}
     .rr-notifications-list{display:flex;flex-direction:column;gap:10px}
-    .rr-notification-card{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #e0e4ed;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(7,9,62,.045)}
+     .rr-notification-card{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #e0e4ed;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(7,9,62,.045)}
     .rr-notification-card.is-unread{border-color:#b8c8ff;background:#f8faff}
+    .rr-notification-avatar{flex:0 0 40px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:50%;background:#dce4fa;color:#24376c;font-size:15px;font-weight:750;text-transform:uppercase}
+    .rr-notification-avatar img{display:block;width:100%;height:100%;object-fit:cover}
     .rr-notification-dot{flex:0 0 9px;width:9px;height:9px;margin-top:6px;border-radius:50%;background:#315eea}
     .rr-notification-dot.is-read{background:transparent}
     .rr-notification-copy{min-width:0;flex:1}
@@ -33,7 +35,7 @@
     .rr-notification-read{flex:0 0 auto;border:1px solid #d9deea;border-radius:8px;background:#fff;color:#27345a;padding:7px 9px;font-size:12px;font-weight:650;cursor:pointer}
     .rr-notifications-empty,.rr-notifications-message{padding:28px 18px;border:1px solid #e0e4ed;border-radius:13px;background:#fff;color:#667087;text-align:center}
     .rr-notifications-signin{display:inline-block;margin-top:12px;color:#153fa8;font-weight:700}
-    @media(max-width:520px){.rr-notifications-main{margin-top:20px}.rr-notifications-heading{align-items:flex-start}.rr-notification-card{padding:13px;gap:9px}.rr-notification-read{padding:7px;font-size:11px}}
+    @media(max-width:520px){.rr-notifications-main{margin-top:20px}.rr-notifications-heading{align-items:flex-start}.rr-notification-card{padding:13px;gap:9px}.rr-notification-avatar{flex-basis:34px;width:34px;height:34px}.rr-notification-read{padding:7px;font-size:11px}}
   </style>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
