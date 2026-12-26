@@ -544,7 +544,6 @@
     if (reportStats.topUnit) lines.push('Most reported: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
     if (reportStats.topAgency) lines.push('Most reports for ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + ').');
     if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
-    lines.push('You earned ' + formatNum(reportStats.reportingPoints || 0) + ' reporting points (5 points per credited report).');
     if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
     return {
       id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
