@@ -12522,13 +12522,21 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }
         }
         const resolved = [];
+        // Acela trains: only an Acela set (plus its head end) can be reported; the hidden
+        // individual equipment slots are ignored.
+        const acelaOnlyReport = agency === 'amtrak' && typeof window.rrAcelaEquipReportTrainIsAcela === 'function'
+          && !!window.rrAcelaEquipReportTrainIsAcela();
         const trainsetPick = (agency === 'amtrak' && typeof window.rrTrainsetGetFormLocomotives === 'function')
           ? window.rrTrainsetGetFormLocomotives() : null;
         if (trainsetPick && trainsetPick.error) { setErr(trainsetPick.error); return; }
         if (trainsetPick && Array.isArray(trainsetPick.locomotives) && trainsetPick.locomotives.length) {
           trainsetPick.locomotives.forEach(function (item) { resolved.push(item); });
         }
-        for (let i = 0; i < reportLocoSlots.length; i++) {
+        if (acelaOnlyReport && !resolved.length && !acelaEquipment) {
+          setErr('Pick an Acela set and which end is leading.');
+          return;
+        }
+        for (let i = 0; !acelaOnlyReport && i < reportLocoSlots.length; i++) {
           const r = resolveSlotToLoco(agency, reportLocoSlots[i]);
           if (!r) continue;
           if (r.error) { setErr(r.error); return; }
