@@ -10,9 +10,12 @@
   };
   var list = document.getElementById('rr-notifications-list');
   var markAll = document.getElementById('rr-notifications-mark-all');
+  var loadMore = document.getElementById('rr-notifications-load-more');
   if (!list || typeof firebase === 'undefined') return;
   if (!firebase.apps.length) firebase.initializeApp(cfg);
-  var auth = firebase.auth(), db = firebase.firestore(), activeUid = null, unsubscribe = null, currentDocs = [];
+  var auth = firebase.auth(), db = firebase.firestore(), activeUid = null;
+  var currentDocs = [], lastDoc = null, loading = false, hasMore = false;
+  var readIds = Object.create(null), PAGE_SIZE = 25, MAX_LOADED = 250;
   function node(tag, cls, value) {
     var el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -37,59 +40,128 @@
     }
     list.appendChild(box);
     markAll.hidden = true;
+    loadMore.hidden = true;
   }
-  function render(snap) {
-    currentDocs = snap.docs || [];
-    list.textContent = '';
-    var unread = currentDocs.filter(function (d) { return (d.data() || {}).readAt == null; });
-    markAll.hidden = unread.length === 0;
-    if (!currentDocs.length) { showMessage('You’re all caught up. New report appreciations will appear here.'); return; }
-    currentDocs.forEach(function (doc) {
-      var data = doc.data() || {}, isUnread = data.readAt == null;
-      var card = node('article', 'rr-notification-card' + (isUnread ? ' is-unread' : ''));
-      var dot = node('span', 'rr-notification-dot' + (isUnread ? '' : ' is-read'));
-      dot.setAttribute('aria-hidden', 'true');
-      var copy = node('div', 'rr-notification-copy');
-      var title = node('p', 'rr-notification-title', (data.actorLabel || 'Someone') + ' appreciated your report');
-      var detail = node('p', 'rr-notification-detail', data.reportLabel || 'Equipment report');
-      var when = node('p', 'rr-notification-time', dateText(data.createdAt));
-      copy.appendChild(title); copy.appendChild(detail); copy.appendChild(when);
-      card.appendChild(dot); card.appendChild(copy);
-      if (isUnread) {
-        var read = node('button', 'rr-notification-read', 'Mark read');
-        read.type = 'button';
-        read.addEventListener('click', async function () {
-          read.disabled = true;
-          try { await doc.ref.update({ readAt: firebase.firestore.FieldValue.serverTimestamp() }); }
-          catch (e) { read.disabled = false; console.warn('[notifications] mark read failed', e); }
+  function isUnread(doc) {
+    var data = doc.data() || {};
+    return !readIds[doc.id] && data.readAt == null;
+  }
+  function syncHeaderUnread() {
+    var unread = currentDocs.some(isUnread);
+    var button = document.getElementById('rr-notifications-button');
+    var img = button && button.querySelector('img');
+    if (img) img.src = unread ? 'https://i.postimg.cc/90C21zHb/My-Trips.png' : 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
+    if (button) {
+      button.title = unread ? 'Notifications — unread' : 'Notifications';
+      button.setAttribute('aria-label', unread ? 'Notifications, unread' : 'Notifications');
+      button.setAttribute('data-unread', unread ? 'true' : 'false');
+    }
+  }
+  function renderDoc(doc) {
+    var data = doc.data() || {}, unread = isUnread(doc);
+    var card = node('article', 'rr-notification-card' + (unread ? ' is-unread' : ''));
+    var dot = node('span', 'rr-notification-dot' + (unread ? '' : ' is-read'));
+    dot.setAttribute('aria-hidden', 'true');
+    var copy = node('div', 'rr-notification-copy');
+    copy.appendChild(node('p', 'rr-notification-title', (data.actorLabel || 'Someone') + ' appreciated your report'));
+    copy.appendChild(node('p', 'rr-notification-detail', data.reportLabel || 'Equipment report'));
+    copy.appendChild(node('p', 'rr-notification-time', dateText(data.createdAt)));
+    card.appendChild(dot);
+    card.appendChild(copy);
+    if (unread) {
+      var read = node('button', 'rr-notification-read', 'Mark read');
+      read.type = 'button';
+      read.addEventListener('click', async function () {
+        read.disabled = true;
+        try {
+          await doc.ref.update({ readAt: firebase.firestore.FieldValue.serverTimestamp() });
+          readIds[doc.id] = true;
+          card.classList.remove('is-unread');
+          dot.classList.add('is-read');
+          read.remove();
+          syncHeaderUnread();
+          markAll.hidden = !currentDocs.some(isUnread);
+        } catch (e) {
+          read.disabled = false;
+          console.warn('[notifications] mark read failed', e);
+        }
+      });
+      card.appendChild(read);
+    }
+    list.appendChild(card);
+  }
+  async function loadPage(reset) {
+    if (!activeUid || loading) return;
+    loading = true;
+    loadMore.disabled = true;
+    if (reset) {
+      currentDocs = [];
+      lastDoc = null;
+      hasMore = false;
+      readIds = Object.create(null);
+      list.textContent = '';
+      markAll.hidden = true;
+      loadMore.hidden = true;
+    }
+    try {
+      var query = db.collection('userNotifications').doc(activeUid).collection('items')
+        .orderBy('createdAt', 'desc').limit(PAGE_SIZE);
+      if (lastDoc) query = query.startAfter(lastDoc);
+      var snap = await query.get();
+      var docs = snap.docs || [];
+      if (reset && !docs.length) {
+        showMessage('You’re all caught up. New report appreciations will appear here.');
+      } else {
+        docs.forEach(function (doc) {
+          currentDocs.push(doc);
+          renderDoc(doc);
         });
-        card.appendChild(read);
       }
-      list.appendChild(card);
-    });
+      if (docs.length) lastDoc = docs[docs.length - 1];
+      hasMore = docs.length === PAGE_SIZE && currentDocs.length < MAX_LOADED;
+      loadMore.hidden = !hasMore;
+      markAll.hidden = !currentDocs.some(isUnread);
+      syncHeaderUnread();
+    } catch (e) {
+      console.error('[notifications] inbox load failed', e);
+      if (reset) showMessage('Notifications could not be loaded. Please try again.');
+    } finally {
+      loading = false;
+      loadMore.disabled = false;
+    }
   }
   auth.onAuthStateChanged(function (user) {
-    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
     activeUid = user ? user.uid : null;
-    if (!user) { showMessage('Sign in to see your notifications.', true); return; }
-    unsubscribe = db.collection('userNotifications').doc(user.uid).collection('items')
-      .orderBy('createdAt', 'desc').limit(100)
-      .onSnapshot(render, function (err) {
-        console.error('[notifications] inbox load failed', err);
-        showMessage('Notifications could not be loaded. Please try again.');
-      });
+    currentDocs = [];
+    lastDoc = null;
+    if (!user) {
+      showMessage('Sign in to see your notifications.', true);
+      return;
+    }
+    loadPage(true);
   });
+  loadMore.addEventListener('click', function () { loadPage(false); });
   markAll.addEventListener('click', async function () {
     if (!activeUid) return;
-    var unread = currentDocs.filter(function (d) { return (d.data() || {}).readAt == null; });
+    var unread = currentDocs.filter(isUnread);
     if (!unread.length) return;
     markAll.disabled = true;
     try {
       var batch = db.batch();
-      unread.forEach(function (d) { batch.update(d.ref, { readAt: firebase.firestore.FieldValue.serverTimestamp() }); });
+      unread.forEach(function (doc) {
+        batch.update(doc.ref, { readAt: firebase.firestore.FieldValue.serverTimestamp() });
+        readIds[doc.id] = true;
+      });
       await batch.commit();
+      list.textContent = '';
+      currentDocs.forEach(renderDoc);
+      syncHeaderUnread();
+      markAll.hidden = true;
     } catch (e) {
+      unread.forEach(function (doc) { delete readIds[doc.id]; });
       console.warn('[notifications] mark all read failed', e);
-    } finally { markAll.disabled = false; }
+    } finally {
+      markAll.disabled = false;
+    }
   });
 })();
