@@ -8046,7 +8046,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 .rr-wrapped-ribbon {
   position: absolute;
-  z-index: 3;
+  z-index: 1;
   left: 0;
   right: 0;
   height: 10.5%;
