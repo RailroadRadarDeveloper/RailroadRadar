@@ -188,6 +188,19 @@ html.rr-theme-dark .lp-pill.late{background:#5a1a26;color:#ffd6dc}html.rr-theme-
 .lp-jump a{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);text-decoration:none;font:500 13px/1.2 var(--font)}
 .lp-jump a:hover{border-color:var(--ink)}
 @media (max-width:760px){.lp-wrap{grid-template-columns:minmax(0,1fr)}.lp-card{padding:14px}}
+
+.acela-ts-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.acela-ts-tab{height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:700 13px/1 var(--font);cursor:pointer}
+.acela-ts-tab.is-on{background:#00B3E3;border-color:#00B3E3;color:#07093e}
+.acela-ts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;list-style:none;margin:0;padding:0}
+.acela-ts-card{background:var(--bg);border:1px solid var(--line);border-left:3px solid #00B3E3;border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.acela-ts-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.acela-ts-title{font:700 14px/1.25 var(--font);color:var(--ink)}
+.acela-ts-badge{font:700 11px/1 var(--font);padding:2px 6px;border-radius:4px;background:rgba(10,199,0,.14);color:#087d00;text-transform:capitalize}
+.acela-ts-badge.is-other{background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+.acela-ts-ends{font-size:13px;color:var(--ink);display:flex;flex-wrap:wrap;gap:4px 8px}
+.acela-ts-ends a{color:#00B3E3;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.acela-ts-meta{font-size:11.5px;color:var(--muted)}
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://railroadradar.com/"},{"@type":"ListItem","position":2,"name":"Lines","item":"https://railroadradar.com/lines/"},{"@type":"ListItem","position":3,"name":"Amtrak Acela","item":"https://railroadradar.com/lines/amtrak-acela/"}]}</script>
 </head>
@@ -252,6 +265,15 @@ html.rr-theme-dark .lp-pill.late{background:#5a1a26;color:#ffd6dc}html.rr-theme-
       <p class="lp-sub" id="lp-history-range"></p>
       <div id="lp-history"></div>
       <p class="lp-note">From RailroadRadar's own samples of live train feeds. On time means 5 minutes late or less. Not official railroad statistics.</p>
+    </section>
+        <section class="lp-card wide" id="trainsets" aria-labelledby="trainsets-title">
+      <h2 id="trainsets-title">Acela Trainset Fleet</h2>
+      <p class="lp-sub">NextGen Acela (Avelia Liberty) and Acela Legacy fixed trainsets with both power cars linked to their unit pages.</p>
+      <div class="acela-ts-tabs" id="acela-ts-tabs" role="tablist" aria-label="Acela Fleet">
+        <button type="button" class="acela-ts-tab is-on" data-fam="acela-nextgen" role="tab" aria-selected="true">NextGen Acela (Sets 1–28)</button>
+        <button type="button" class="acela-ts-tab" data-fam="acela-legacy" role="tab" aria-selected="false">Acela Legacy (Sets 1–20)</button>
+      </div>
+      <ul class="acela-ts-grid" id="acela-ts-grid"><li class="lp-msg">Loading trainsets...</li></ul>
     </section>
     <section class="lp-card wide" id="stations" aria-labelledby="stations-title">
       <h2 id="stations-title">Stations on the Amtrak Acela</h2>
@@ -321,5 +343,47 @@ html.rr-theme-dark .lp-pill.late{background:#5a1a26;color:#ffd6dc}html.rr-theme-
 <script src="/assets/js/site-nav.js?v=79d01a5530" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 <script src="/assets/js/line-pages.js?v=fbd984e694" defer></script>
+<script src="/assets/js/amtrak-trainsets.js?v=831dcacbcd"></script>
+<script>
+(function () {
+  var grid = document.getElementById('acela-ts-grid');
+  var tabs = document.getElementById('acela-ts-tabs');
+  if (!grid || !tabs || !window.rrAmtrakTrainsets) return;
+  var activeFam = 'acela-nextgen';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function endLink(num) {
+    if (!num) return '<span class="acela-ts-meta">Pending</span>';
+    return '<a href="/roster/?agency=amtrak&amp;unit=' + encodeURIComponent(num) + '">Power Car ' + esc(num) + '</a>';
+  }
+  function paint() {
+    var sets = window.rrAmtrakTrainsets.listSets(activeFam);
+    grid.innerHTML = sets.map(function (s) {
+      var st = String(s.status || 'active').replace(/_/g, ' ');
+      return '<li class="acela-ts-card">' +
+        '<div class="acela-ts-top"><span class="acela-ts-title">Set ' + esc(s.setNumber) + '</span>' +
+        '<span class="acela-ts-badge' + (s.status === 'active' ? '' : ' is-other') + '">' + esc(st) + '</span></div>' +
+        '<div class="acela-ts-ends"><span>' + endLink(s.endA) + '</span><span>↔</span><span>' + endLink(s.endB) + '</span></div>' +
+        '<div class="acela-ts-meta">' + esc(s.coaches.length ? (s.coaches.length + ' passenger cars') : (s.note || 'Consist pending')) + '</div>' +
+      '</li>';
+    }).join('');
+  }
+  tabs.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.acela-ts-tab') : null;
+    if (!b) return;
+    activeFam = b.getAttribute('data-fam') || 'acela-nextgen';
+    tabs.querySelectorAll('.acela-ts-tab').forEach(function (t) {
+      var on = t === b;
+      t.classList.toggle('is-on', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    paint();
+  });
+  if (window.rrAmtrakTrainsetsReady && typeof window.rrAmtrakTrainsetsReady.then === 'function') {
+    window.rrAmtrakTrainsetsReady.then(paint);
+  } else {
+    paint();
+  }
+})();
+</script>
 </body>
 </html>
