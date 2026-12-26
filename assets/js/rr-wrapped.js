@@ -538,7 +538,22 @@
     };
   }
 
-  function buildWrapped(trips, api, stats) {
+  function equipmentReportCard(reportStats) {
+    if (!reportStats) return null;
+    var lines = [];
+    if (reportStats.topUnit) lines.push('Most reported: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
+    if (reportStats.topAgency) lines.push('Most reports for ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + ').');
+    if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
+    lines.push('You earned ' + formatNum(reportStats.reportingPoints || 0) + ' reporting points (5 points per credited report).');
+    if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
+    return {
+      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
+      big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
+      lines: lines
+    };
+  }
+
+  function buildWrapped(trips, api, stats, reportStats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
     var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar Tracked', lines: ["Let’s take a look back at your year on the rails…"] }, { id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any of the following slides using the download button at the bottom of each slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' }];
@@ -559,6 +574,8 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
+      var emptyReportCard = equipmentReportCard(reportStats);
+      if (emptyReportCard) cards.push(emptyReportCard);
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -653,6 +670,8 @@
         lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.'].concat(topTrain.line ? ['Train ' + topTrain.number + ' is a ' + topTrain.line + ' service.'] : [])
       });
     }
+    var reportCard = equipmentReportCard(reportStats);
+    if (reportCard) add(reportCard);
     var persona = travelerType(trips, stats);
     if (persona) {
       add({
@@ -679,7 +698,7 @@
     });
     var upcomingTrip = nextScheduledTrip(trips, stats);
     if (upcomingTrip) add(lookingAheadCard(upcomingTrip, true));
-    var cardOrder = ['welcome', 'share-stats', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead', 'share-stats'];
+    var cardOrder = ['welcome', 'share-stats', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'equipment-reports', 'looking-ahead', 'share-stats'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
@@ -1411,6 +1430,97 @@
       if (note) note.textContent = 'Could not create the image.';
     }
   }
+  var trackedReportStatsCache = { uid: '', at: 0, value: null };
+  function reportDate(value) {
+    try {
+      if (value && typeof value.toDate === 'function') return value.toDate();
+      if (value && value.seconds != null) return new Date(Number(value.seconds) * 1000);
+      var d = value ? new Date(value) : null;
+      return d && !isNaN(d.getTime()) ? d : null;
+    } catch (_) { return null; }
+  }
+  async function loadTrackedReportStats() {
+    try {
+      var user = root.firebase && root.firebase.auth && root.firebase.auth().currentUser;
+      var db = root.firebase && root.firebase.firestore && root.firebase.firestore();
+      if (!user || !user.uid || !db) return null;
+      if (trackedReportStatsCache.uid === user.uid && Date.now() - trackedReportStatsCache.at < 300000) return trackedReportStatsCache.value;
+      // These are indexed, user-scoped queries: never scan the public trainReports collection.
+      var results = await Promise.all([
+        db.collection('trainReports').where('reportedByUid', '==', user.uid).get().catch(function () { return null; }),
+        db.collection('reportAudit').where('reportedByUid', '==', user.uid).get().catch(function () { return null; })
+      ]);
+      var rows = Object.create(null);
+      results.forEach(function (snap, index) {
+        if (!snap) return;
+        snap.forEach(function (doc) {
+          var data = doc.data() || {};
+          var existing = rows[doc.id];
+          // Prefer the live report's richer equipment fields over its audit snapshot.
+          if (!existing || index === 0) rows[doc.id] = { data: data, live: index === 0 };
+        });
+      });
+      var units = Object.create(null), agencies = Object.create(null), types = Object.create(null), months = Object.create(null);
+      var total = 0;
+      Object.keys(rows).forEach(function (id) {
+        var d = rows[id].data || {};
+        total++;
+        var agency = String(d.agency || '').trim();
+        if (agency) {
+          var agencyKey = agency.toLowerCase();
+          if (!agencies[agencyKey]) agencies[agencyKey] = { name: ({ amtrak: 'Amtrak', mbta: 'MBTA', mnr: 'Metro-North', njt: 'NJ Transit', lirr: 'Long Island Rail Road', ctrail: 'CTrail', marc: 'MARC' })[agencyKey] || agency, count: 0 };
+          agencies[agencyKey].count++;
+        }
+        var locos = Array.isArray(d.locomotives) ? d.locomotives.slice() : [];
+        if (!locos.length) {
+          [0, 1].forEach(function (i) {
+            var idValue = i === 0 ? (d.vehicleId || d.locomotiveId) : d.locomotiveId2;
+            var nameValue = i === 0 ? (d.unitName || d.vehicleName) : d.unitName2;
+            var typeValue = i === 0 ? d.locoType : d.locoType2;
+            if (idValue || nameValue) locos.push({ locomotiveId: idValue || nameValue, unitName: nameValue || idValue, locoType: typeValue || '' });
+          });
+        }
+        var seenUnits = Object.create(null);
+        locos.forEach(function (unit) {
+          if (typeof unit === 'string') unit = { locomotiveId: unit, unitName: unit };
+          if (!unit) return;
+          var unitId = String(unit.locomotiveId || unit.id || unit.unitName || '').trim();
+          if (!unitId || seenUnits[unitId.toLowerCase()]) return;
+          seenUnits[unitId.toLowerCase()] = true;
+          var unitName = String(unit.unitName || unit.name || unitId).trim();
+          if (!units[unitId.toLowerCase()]) units[unitId.toLowerCase()] = { name: unitName, count: 0 };
+          units[unitId.toLowerCase()].count++;
+          var type = String(unit.locoType || unit.type || '').trim();
+          if (type) {
+            var typeKey = type.toLowerCase();
+            if (!types[typeKey]) types[typeKey] = { name: type, count: 0 };
+            types[typeKey].count++;
+          }
+        });
+        var created = reportDate(d.createdAt) || reportDate(d.updatedAt);
+        if (created) {
+          var monthKey = created.getFullYear() + '-' + String(created.getMonth() + 1).padStart(2, '0');
+          if (!months[monthKey]) months[monthKey] = { name: created.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), count: 0 };
+          months[monthKey].count++;
+        }
+      });
+      function best(map) {
+        var winner = null;
+        Object.keys(map).forEach(function (key) {
+          var item = map[key];
+          if (!winner || item.count > winner.count) winner = item;
+        });
+        return winner;
+      }
+      var value = { total: total, reportingPoints: total * 5, topUnit: best(units), topAgency: best(agencies), topType: best(types) };
+      trackedReportStatsCache = { uid: user.uid, at: Date.now(), value: value };
+      return value;
+    } catch (err) {
+      trackedDebug('report-stats-load-failed', { message: String(err && err.message || err) });
+      return null;
+    }
+  }
+
   async function openViewer() {
     trackedDebug('open-requested', { state: trackedSnapshot() });
     if (!adminNow()) { trackedDebug('open-blocked-not-admin', { state: trackedSnapshot() }); return; }
@@ -1421,16 +1531,18 @@
     el.hidden = false;
     el.setAttribute('aria-hidden', 'false');
     if (note) note.textContent = 'Gathering your trips…';
+    var reportStatsPromise = loadTrackedReportStats();
     var loaded = null;
     if (typeof root.rrWrappedLoadTrips !== 'function') trackedDebug('trip-loader-missing', { state: trackedSnapshot() });
     try { loaded = await root.rrWrappedLoadTrips(); trackedDebug('trip-load-resolved', { valid: !!loaded, tripsIsArray: !!(loaded && Array.isArray(loaded.trips)), tripCount: loaded && Array.isArray(loaded.trips) ? loaded.trips.length : null, complete: loaded && loaded.complete, milesExact: loaded && loaded.milesExact }); }
     catch (err) { trackedDebug('trip-load-rejected', { name: err && err.name, message: String(err && err.message || err), stack: String(err && err.stack || '').slice(0, 1600) }); loaded = null; }
     if (!adminNow()) { closeViewer(); return; }
+    var reportStats = await reportStatsPromise;
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
     if (!loaded || !Array.isArray(loaded.trips)) {
       trackedDebug('trip-load-invalid-result', { loadedType: typeof loaded, keys: loaded && typeof loaded === 'object' ? Object.keys(loaded) : [] });
       if (note) note.textContent = 'We could not load your trips just now. Please try again in a moment.';
-      pack = buildWrapped([], {}, null);
+      pack = buildWrapped([], {}, null, reportStats);
       index = 0;
       paint();
       return;
@@ -1447,7 +1559,7 @@
       rail: root.rrWrappedRailLabel,
       line: root.rrWrappedLineName,
       place: root.rrWrappedPlace
-    }, stats);
+    }, stats, reportStats);
     index = 0;
     if (note) note.textContent = '';
     trackedDebug('story-built', { cardCount: pack && pack.cards ? pack.cards.length : 0, statsAvailable: !!stats, state: trackedSnapshot() });
