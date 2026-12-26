@@ -879,7 +879,7 @@
         '</div></article>';
     }
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
-      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-top" aria-hidden="true"><img src="/assets/logo.png" alt=""></div>' +
+      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-top" aria-hidden="true"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div>' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
       notches +
       '<div class="rr-wrapped-story">' +
@@ -889,7 +889,7 @@
         (lines ? ('<div class="rr-wrapped-lines">' + lines + '</div>') : '') +
         route +
       '</div>' +
-      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-bottom" aria-hidden="true"><img src="/assets/logo.png" alt=""></div>' +
+      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-bottom" aria-hidden="true"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div>' +
       '<p class="rr-wrapped-url">railroadradar.com/MyTrips</p>' +
       hits +
       '</article>';
@@ -1322,7 +1322,7 @@
     });
   }
   function drawLogoRibbon(ctx, img, y, bandH, canvasW, square) {
-    var tileW = canvasW * (square ? 0.3696 : 0.43) * 0.9;
+    var tileW = canvasW * (square ? 0.1848 : 0.215);
     var logoH = tileW * (img.naturalHeight / img.naturalWidth);
     var gap = canvasW * 0.035;
     var count = Math.max(1, Math.ceil((canvasW + gap) / (tileW + gap)));
