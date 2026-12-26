@@ -29,6 +29,10 @@
       return d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     } catch (_) { return ''; }
   }
+  function notifyPopupSize() {
+    if (window.parent === window) return;
+    try { window.parent.postMessage({ type: 'rr-notifications-size', empty: !list.querySelector('.rr-notification-card') }, location.origin); } catch (_) {}
+  }
   function showMessage(message, signIn) {
     list.textContent = '';
     var box = node('div', 'rr-notifications-message', message);
@@ -41,6 +45,7 @@
     list.appendChild(box);
     markAll.hidden = true;
     loadMore.hidden = true;
+    notifyPopupSize();
   }
   function isUnread(doc) {
     var data = doc.data() || {};
@@ -102,6 +107,7 @@
       card.appendChild(read);
     }
     list.appendChild(card);
+    notifyPopupSize();
   }
   async function loadPage(reset) {
     if (!activeUid || loading) return;
@@ -135,6 +141,7 @@
       loadMore.hidden = !hasMore;
       markAll.hidden = !currentDocs.some(isUnread);
       syncHeaderUnread();
+      notifyPopupSize();
     } catch (e) {
       console.error('[notifications] inbox load failed', e);
       if (reset) showMessage('Notifications could not be loaded. Please try again.');
