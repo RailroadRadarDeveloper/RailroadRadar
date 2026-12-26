@@ -1098,10 +1098,13 @@
     if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
     ctx.save();
     ctx.fillStyle = '#0ac700';
-    ctx.font = '700 ' + Math.round(w * 0.028) + 'px ' + DISPLAY;
+    var footerFontSize = Math.round(w * 0.028);
+    ctx.font = '700 ' + footerFontSize + 'px ' + DISPLAY;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText('railroadradar.com/MyTrips', pad, bottom);
+    ctx.textBaseline = 'middle';
+    var footerGap = w * 0.045;
+    var footerTextMaxWidth = Math.max(footerFontSize * 5, w - pad * 2 - markW - footerGap);
+    ctx.fillText('railroadradar.com/MyTrips', pad, bottom - (markBlock ? markBlock / 2 : footerFontSize / 2), footerTextMaxWidth);
     ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
