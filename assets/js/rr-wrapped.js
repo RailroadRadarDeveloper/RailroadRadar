@@ -544,7 +544,7 @@
     if (reportStats.topUnit) lines.push('Most reported: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
     if (reportStats.topAgency) lines.push('Most reports for ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + ').');
     if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
-    if (reportStats.topMonth) lines.push('Busiest reporting month: ' + reportStats.topMonth.name + '.');
+    lines.push('You earned ' + formatNum(reportStats.reportingPoints || 0) + ' reporting points (5 points per credited report).');
     if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
     return {
       id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
@@ -1512,7 +1512,7 @@
         });
         return winner;
       }
-      var value = { total: total, topUnit: best(units), topAgency: best(agencies), topType: best(types), topMonth: best(months) };
+      var value = { total: total, reportingPoints: total * 5, topUnit: best(units), topAgency: best(agencies), topType: best(types) };
       trackedReportStatsCache = { uid: user.uid, at: Date.now(), value: value };
       return value;
     } catch (err) {
