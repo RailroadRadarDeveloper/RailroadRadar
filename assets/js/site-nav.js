@@ -36,6 +36,7 @@
   ];
   function current() {
     var path = location.pathname.replace(/\/index\.html$/, '/');
+    if (path.indexOf('/notifications') === 0) return 'notifications';
     if (path.indexOf('/mytrips') === 0 || document.documentElement.classList.contains('rr-mytrips-page')) return 'mytrips';
     if (path.indexOf('/favorites') === 0) return 'favorites';
     if (path.indexOf('/roster') === 0) return 'roster';
@@ -133,6 +134,10 @@
       '.header-logo{height:48px!important;max-width:min(300px,56vw)!important;width:auto;display:block}',
       '@media(max-width:560px){.header-logo{height:40px!important;max-width:min(240px,54vw)!important}}',
       '.header-tools{position:relative}',
+      '.rr-notifications-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:46px;height:38px;margin:0 5px 0 0;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer;line-height:0}',
+      '.rr-notifications-btn img{display:block;width:100%;height:100%;max-width:46px;max-height:38px;object-fit:contain}',
+      '.rr-notifications-btn[hidden]{display:none!important}',
+      '@media(max-width:560px){.rr-notifications-btn{width:39px;height:34px;margin-right:3px}.rr-notifications-btn img{max-width:39px;max-height:34px}}',
       '#btn-admin-header{display:none;align-items:center;justify-content:center;flex:none;margin-left:6px;padding:5px;border:0;border-radius:8px;background:transparent;color:#fff;text-decoration:none;cursor:pointer}',
       '#btn-admin-header.is-visible{display:inline-flex!important}',
       '#btn-admin-header img{display:block;max-width:28px;max-height:31px}',
@@ -182,6 +187,24 @@
     return '<nav class="rr-site-nav" aria-label="RailroadRadar">' + links.map(function (link) {
       return '<a href="' + link.href + '"' + (link.id === here ? ' aria-current="page"' : '') + '>' + link.label + '</a>';
     }).join('') + '</nav>';
+  }
+
+  function ensureNotificationsButton() {
+    var header = document.querySelector('.header') || document.querySelector('header');
+    if (!header) return;
+    var right = header.querySelector('.header-right') || header;
+    var b = document.getElementById('rr-notifications-button');
+    if (!b) {
+      b = document.createElement('a');
+      b.id = 'rr-notifications-button';
+      b.className = 'rr-notifications-btn';
+      b.href = '/notifications/';
+      b.hidden = true;
+      b.title = 'Notifications';
+      b.setAttribute('aria-label', 'Notifications');
+      b.innerHTML = '<img src="https://i.postimg.cc/zGVrx96c/My-Trips.png" alt="" width="46" height="38">';
+    }
+    if (b.parentNode !== right) right.insertBefore(b, right.firstChild);
   }
 
   // Shared account-status controls: keep admin access and verified status consistent on every page
@@ -315,13 +338,29 @@
     loadFirebase().then(function() {
       var auth = firebase.auth();
       var db = firebase.firestore();
+      // Deliberately do not query Firestore for unread status on every page load.
+      // The inbox fetches notifications only when the rider opens it.
+      function rrWatchUnreadNotifications(uid) {
+        var button = document.getElementById('rr-notifications-button');
+        if (!button) return;
+        button.hidden = !uid;
+        var img = button.querySelector('img');
+        var cachedUnread = false;
+        try { cachedUnread = !!(uid && localStorage.getItem('rr_notifications_unread_' + String(uid)) === '1'); } catch (_) {}
+        if (img) img.src = cachedUnread ? 'https://i.postimg.cc/90C21zHb/My-Trips.png' : 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
+        button.title = cachedUnread ? 'Notifications — unread' : 'Notifications';
+        button.setAttribute('aria-label', cachedUnread ? 'Notifications, unread' : 'Notifications');
+        button.setAttribute('data-unread', cachedUnread ? 'true' : 'false');
+      }
       auth.onAuthStateChanged(async function(user) {
         var adminButton = document.getElementById('btn-admin-header');
         clearVerifiedMark();
         if (!user) {
+          rrWatchUnreadNotifications(null);
           if (adminButton) adminButton.classList.remove('is-visible');
           return;
         }
+        rrWatchUnreadNotifications(user.uid);
         var email = norm(user.email);
         var isAdmin = BOOTSTRAP_ADMINS.indexOf(email) !== -1;
         if (!isAdmin && email) {
@@ -355,6 +394,7 @@
     ensureStyle();
     var footer = document.querySelector('.footer-inner') || document.querySelector('.footer');
     if (footer && !footer.querySelector('a[href^="/report-issue/"]')) { var issue = document.createElement('a'); issue.href = '/report-issue/'; issue.textContent = 'Report an Issue'; footer.appendChild(issue); }
+    ensureNotificationsButton();
     ensureGlobalAccountActions();
     applyTheme(getTheme());
     // Temporarily hide Trackside Favorites from every header navigation variant.
