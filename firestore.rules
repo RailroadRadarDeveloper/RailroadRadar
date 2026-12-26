@@ -1118,7 +1118,7 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == ownerUid;
       allow create: if signedIn() && verifiedEmail() && !isBanned() && !isReportHeld()
         && request.resource.data.keys().hasOnly(['type', 'reportId', 'reportLabel', 'actorUid', 'actorLabel', 'createdAt', 'readAt', 'expiresAt'])
-        && request.resource.data.keys().hasAll(['type', 'reportId', 'reportLabel', 'actorUid', 'actorLabel', 'createdAt', 'readAt'])
+        && request.resource.data.keys().hasAll(['type', 'reportId', 'reportLabel', 'actorUid', 'actorLabel', 'createdAt', 'readAt', 'expiresAt'])
         && request.resource.data.type == 'report_appreciation'
         && request.resource.data.reportId is string
         && request.resource.data.reportId.size() > 0
