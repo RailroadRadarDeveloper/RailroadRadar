@@ -541,7 +541,7 @@
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
-    var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar', lines: ["Let’s take a look back at your year on the rails…"] }];
+    var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar Tracked', lines: ["Let’s take a look back at your year on the rails…"] }, { id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' }];
     var hasTrips = !!(stats && stats.trips > 0);
     if (!hasTrips) {
       cards.push({ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '0', lines: ['Log a ride in MyTrips to start filling in your stats.'] });
@@ -559,7 +559,6 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      cards.push({ id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' });
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -680,8 +679,7 @@
     });
     var upcomingTrip = nextScheduledTrip(trips, stats);
     if (upcomingTrip) add(lookingAheadCard(upcomingTrip, true));
-    add({ id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' });
-    var cardOrder = ['welcome', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead', 'share-stats'];
+    var cardOrder = ['welcome', 'share-stats', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead', 'share-stats'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
@@ -904,6 +902,8 @@
     if (!host || !pack) return;
     var card = pack.cards[index] || pack.cards[0];
     host.innerHTML = cardHtml(card, { index: index, total: pack.cards.length });
+    var saveButton = document.getElementById('rr-wrapped-save');
+    if (saveButton) saveButton.hidden = !!(card.welcome || card.shareCard);
     if (status) status.textContent = (index + 1) + ' of ' + pack.cards.length;
     countUp(host);
   }
