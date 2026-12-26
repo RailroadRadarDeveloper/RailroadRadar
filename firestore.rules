@@ -371,11 +371,8 @@ service cloud.firestore {
         && request.resource.data.ownerUid != request.auth.uid
         && (
           (exists(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId))
-            && request.resource.data.ownerUid == (
-              get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '') != ''
-                ? get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '')
-                : get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('firstReportedByUid', '')
-            ))
+            && get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.get('reportedByUid', '') != ''
+            && request.resource.data.ownerUid == get(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId)).data.reportedByUid)
           || (!exists(/databases/$(database)/documents/trainReports/$(request.resource.data.reportId))
             && exists(/databases/$(database)/documents/acelaEquipment/$(request.resource.data.reportId))
             && request.resource.data.ownerUid == get(/databases/$(database)/documents/acelaEquipment/$(request.resource.data.reportId)).data.get('uid', ''))

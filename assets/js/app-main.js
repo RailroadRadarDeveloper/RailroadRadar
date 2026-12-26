@@ -10771,12 +10771,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         return null;
       }
 
-      // Report appreciation: one heart per eligible account; points belong to the original reporter.
+      // Report appreciation: one heart per eligible account; credit belongs to the author of this exact report.
       const rrReportHeartCache = Object.create(null);
-      // Credit goes to whoever reported the equipment most recently (the name the popup shows).
-      // firstReportedByUid stays the original reporter after someone else reports the same equipment again,
-      // which used to grey out the button for the original reporter and credit the wrong person.
-      function rrHeartOwnerUid(rep) { return String((rep && (rep.reportedByUid || rep.firstReportedByUid)) || '').trim(); }
+      // Only reportedByUid identifies the current author. firstReportedByUid and contributors are historical
+      // attribution and must never disable appreciation when another rider has since updated this report.
+      function rrHeartOwnerUid(rep) { return String((rep && rep.reportedByUid) || '').trim(); }
       function rrRenderHeartAction(rep) {
         if (!rep || !rep.id || !db) return '';
         const reportId = String(rep.id), ownerUid = rrHeartOwnerUid(rep);
