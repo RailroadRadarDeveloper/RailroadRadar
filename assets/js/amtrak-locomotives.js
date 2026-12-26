@@ -51,6 +51,8 @@
     if(!q)return [];
     var scored=[];
     list.forEach(function(row){
+      if(typeof root.rrRosterRemoved==='function'&&root.rrRosterRemoved('amtrak',row.number))return;
+      if(typeof root.rrEquipmentLocoLookup==='function'){var equipment=root.rrEquipmentLocoLookup('amtrak',row.number);if(equipment&&equipment.reportingSuspended)return;}
       var n=row.number.toUpperCase().replace(/[\s_-]+/g,''),bare=/^\d+$/.test(n)?String(parseInt(n,10)):'';
       var idx=n.indexOf(q),bi=bare?bare.indexOf(q):-1;
       if(idx<0&&bi<0)return;

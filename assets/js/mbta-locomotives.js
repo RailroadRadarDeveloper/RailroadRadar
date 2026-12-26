@@ -63,7 +63,8 @@
       type: pick(extra.type || extra.locoType, prev.type),
       paint: pick(extra.paint, prev.paint),
       name: pick(extra.name || extra.paint, prev.name),
-      iconUrl: pick(extra.iconUrl, prev.iconUrl)
+      iconUrl: pick(extra.iconUrl, prev.iconUrl),
+      reportingSuspended: extra.reportingSuspended != null ? extra.reportingSuspended === true : !!prev.reportingSuspended
     };
   }
 
@@ -149,6 +150,8 @@
     var cap = limit > 0 ? limit : 12;
     var scored = [];
     list.forEach(function (row) {
+      var equipment = equipIndex['mbta|' + canonEquipId(row.number)];
+      if (rosterRemoved['mbta|' + canonEquipId(row.number)] || (equipment && equipment.reportingSuspended)) return;
       var n = String(row.number).toUpperCase().replace(/[\s_-]+/g, '');
       var bare = /^\d+$/.test(n) ? String(parseInt(n, 10)) : '';
       var idx = n.indexOf(q);
@@ -183,7 +186,8 @@
         type: row.type || '',
         paint: row.paint || '',
         name: row.paint || '',
-        iconUrl: row.iconUrl || ''
+        iconUrl: row.iconUrl || '',
+        reportingSuspended: false
       };
     }
     return null;
@@ -245,6 +249,7 @@
           name: d.name || d.paint,
           iconUrl: d.iconUrl,
           notes: d.notes,
+          reportingSuspended: d.reportingSuspended,
           _override: true
         });
       }
@@ -275,8 +280,17 @@
           var d = doc.data() || {};
           var equipNumber = String(d.id || '').trim();
           var equipKind = String(d.type || '').trim().toLowerCase();
-          if (equipNumber && d.active !== false && (!equipKind || equipKind === 'locomotive')) {
-            rememberEquip(d.railroad || d.agency || '', equipNumber, d);
+          var equipAgencyName = d.railroad || d.agency || '';
+          var normalizedEquipAgency = equipAgency(equipAgencyName);
+          var normalizedEquipId = canonEquipId(equipNumber);
+          var equipKey = normalizedEquipAgency && normalizedEquipId ? normalizedEquipAgency + '|' + normalizedEquipId : '';
+          if (equipNumber && (!equipKind || equipKind === 'locomotive')) {
+            if (d.active === false) {
+              if (equipKey) { rosterRemoved[equipKey] = true; delete equipIndex[equipKey]; }
+            } else {
+              if (equipKey) delete rosterRemoved[equipKey];
+              rememberEquip(equipAgencyName, equipNumber, d);
+            }
           }
           if (String(d.railroad || '').trim().toUpperCase() !== 'MBTA' ||
               equipKind !== 'locomotive') return;
