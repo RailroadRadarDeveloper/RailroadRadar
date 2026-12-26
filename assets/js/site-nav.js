@@ -3,7 +3,7 @@
   var now = new Date(), month = now.getMonth(), day = now.getDate();
   /* Keep the admin dashboard on the standard brand mark, even during holiday season. */
   if ((location.pathname || '').replace(/\/+$/, '') === '/admin.html') return;
-  var holiday = (month === 10 && day >= 20) || month === 11 || (month === 0 && day <= 2);
+  var holiday = (month === 10 && day >= 20) || (month === 11 && day <= 25);
   if (!holiday) return;
   var src = 'https://i.postimg.cc/Zn0pW0CS/Railroad-Radar-Holiday-Logo.png';
   function apply() {
