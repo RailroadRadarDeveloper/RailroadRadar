@@ -546,7 +546,7 @@
     if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
     if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
     return {
-      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
+      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Your Equipment Reports',
       big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
       lines: lines
     };
