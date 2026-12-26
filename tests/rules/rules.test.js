@@ -398,7 +398,7 @@ describe('train report appreciation hearts', () => {
     batch.set(notice, {
       type: 'report_appreciation', reportId: 'heartable',
       reportLabel: 'Train 371 · ACS-64', actorUid: 'bob',
-      actorLabel: 'Bob B.', createdAt: now(), readAt: null,
+      actorLabel: 'Bob B.', actorPhotoURL: 'https://example.com/bob.jpg', createdAt: now(), readAt: null,
       expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000)
     });
     await ok(batch.commit());
@@ -414,7 +414,7 @@ describe('train report appreciation hearts', () => {
       createdAt: now(), label: 'Bob B.'
     });
     again.update(notice, {
-      reportLabel: 'Train 371 · ACS-64', createdAt: now(), readAt: null,
+      reportLabel: 'Train 371 · ACS-64', actorPhotoURL: 'https://example.com/bob.jpg', createdAt: now(), readAt: null,
       expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000)
     });
     await ok(again.commit());
