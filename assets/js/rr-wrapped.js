@@ -1012,6 +1012,7 @@
     if (imageCache[src]) return imageCache[src];
     imageCache[src] = new Promise(function (resolve) {
       var img = new Image();
+      img.crossOrigin = 'anonymous';
       img.onload = function () { resolve(img); };
       img.onerror = function () { resolve(null); };
       img.src = src;
