@@ -135,6 +135,12 @@
       '@media(max-width:560px){.header-logo{height:40px!important;max-width:min(240px,54vw)!important}}',
       '.header-tools{position:relative}',
       '.rr-notifications-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:46px;height:38px;margin:0 5px 0 0;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer;line-height:0}',
+      '.rr-notifications-overlay{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,8,30,.62);backdrop-filter:blur(3px)}',
+      '.rr-notifications-overlay[hidden]{display:none}',
+      '.rr-notifications-dialog{position:relative;width:min(560px,calc(100vw - 24px));height:min(680px,calc(100dvh - 40px));overflow:hidden;border:1px solid rgba(255,255,255,.3);border-radius:16px;background:#f3f5fa;box-shadow:0 24px 70px rgba(0,0,0,.38)}',
+      '.rr-notifications-dialog iframe{display:block;width:100%;height:100%;border:0;background:#f3f5fa}',
+      '.rr-notifications-close{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border:0;border-radius:50%;background:#07093e;color:#fff;font:700 22px/1 Arial,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}',
+      '@media(max-width:560px){.rr-notifications-overlay{padding:8px}.rr-notifications-dialog{width:100%;height:calc(100dvh - 16px);border-radius:13px}}',
       '.rr-notifications-btn img{display:block;width:100%;height:100%;max-width:46px;max-height:38px;object-fit:contain}',
       '.rr-notifications-btn[hidden]{display:none!important}',
       '@media(max-width:560px){.rr-notifications-btn{width:39px;height:34px;margin-right:3px}.rr-notifications-btn img{max-width:39px;max-height:34px}}',
@@ -195,16 +201,36 @@
     var right = header.querySelector('.header-right') || header;
     var b = document.getElementById('rr-notifications-button');
     if (!b) {
-      b = document.createElement('a');
+      b = document.createElement('button');
       b.id = 'rr-notifications-button';
       b.className = 'rr-notifications-btn';
-      b.href = '/notifications/';
+      b.type = 'button';
       b.hidden = true;
       b.title = 'Notifications';
       b.setAttribute('aria-label', 'Notifications');
       b.innerHTML = '<img src="https://i.postimg.cc/zGVrx96c/My-Trips.png" alt="" width="46" height="38">';
     }
     if (b.parentNode !== right) right.insertBefore(b, right.firstChild);
+    if (!document.getElementById('rr-notifications-overlay')) {
+      var overlay = document.createElement('div');
+      overlay.id = 'rr-notifications-overlay';
+      overlay.className = 'rr-notifications-overlay';
+      overlay.hidden = true;
+      overlay.innerHTML = '<section class="rr-notifications-dialog" role="dialog" aria-modal="true" aria-label="Notifications"><button type="button" class="rr-notifications-close" aria-label="Close notifications">×</button><iframe title="Notifications inbox" loading="lazy"></iframe></section>';
+      document.body.appendChild(overlay);
+      var frame = overlay.querySelector('iframe');
+      var close = function () { overlay.hidden = true; document.body.style.overflow = ''; b.setAttribute('aria-expanded', 'false'); };
+      b.addEventListener('click', function () {
+        overlay.hidden = false;
+        document.body.style.overflow = 'hidden';
+        b.setAttribute('aria-expanded', 'true');
+        if (!frame.dataset.loaded) { frame.src = '/notifications/?popup=1'; frame.dataset.loaded = '1'; }
+        overlay.querySelector('.rr-notifications-close').focus();
+      });
+      overlay.querySelector('.rr-notifications-close').addEventListener('click', close);
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !overlay.hidden) close(); });
+    }
   }
 
   // Shared account-status controls: keep admin access and verified status consistent on every page
