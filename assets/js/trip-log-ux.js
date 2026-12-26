@@ -569,10 +569,9 @@
     box.innerHTML = shown.map(function (i) {
       var x = list[i];
       var sel = st.train && st.train === String(x.num) && depVal === localValue(date, x.dep);
-      var meta = 'Train ' + esc(x.num) + (x.head ? ' · To ' + esc(x.head) : '');
-      var next = x.arr >= 1440 ? '<span class="rr-dep-next">(Next Day)</span>' : '';
+      var meta = 'Train ' + esc(x.num);
       return '<button type="button" class="rr-dep-btn' + (sel ? ' rr-dep-sel' : '') + '" data-i="' + i + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
-        '<span class="rr-dep-times">' + fmtClock(x.dep) + ' → ' + fmtClock(x.arr) + next + '</span>' +
+        '<span class="rr-dep-times">' + fmtClock(x.dep) + ' Departure</span>' +
         '<span class="rr-dep-meta">' + meta + '</span></button>';
     }).join('');
     if (startIdx > 0 || (showAll && list.length > 8 && date === todayNy)) {
