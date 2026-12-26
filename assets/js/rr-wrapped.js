@@ -547,7 +547,7 @@
     if (reportStats.topMonth) lines.push('Busiest reporting month: ' + reportStats.topMonth.name + '.');
     if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
     return {
-      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Equipment Reports',
+      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Reports Credited to You',
       big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
       lines: lines
     };
@@ -1468,7 +1468,7 @@
         var agency = String(d.agency || '').trim();
         if (agency) {
           var agencyKey = agency.toLowerCase();
-          if (!agencies[agencyKey]) agencies[agencyKey] = { name: agency.toUpperCase() === 'MNR' || agency.toUpperCase() === 'NJT' ? agency.toUpperCase() : agency.toUpperCase(), count: 0 };
+          if (!agencies[agencyKey]) agencies[agencyKey] = { name: ({ amtrak: 'Amtrak', mbta: 'MBTA', mnr: 'Metro-North', njt: 'NJ Transit', lirr: 'Long Island Rail Road', ctrail: 'CTrail', marc: 'MARC' })[agencyKey] || agency, count: 0 };
           agencies[agencyKey].count++;
         }
         var locos = Array.isArray(d.locomotives) ? d.locomotives.slice() : [];
