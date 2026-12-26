@@ -1140,10 +1140,32 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.uid == request.auth.uid
         && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.ownerUid == ownerUid
         && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.reportId == request.resource.data.reportId;
-      allow update: if signedIn() && request.auth.uid == ownerUid
-        && resource.data.readAt == null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
-        && request.resource.data.readAt == request.time;
+      // Recipient marks a notice read. The original appreciator may refresh the
+      // deterministic notice on a new heart event without reading it first.
+      allow update: if (
+          signedIn() && request.auth.uid == ownerUid
+          && resource.data.readAt == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time
+        ) || (
+          signedIn() && verifiedEmail() && !isBanned() && !isReportHeld()
+          && request.resource.data.actorUid == request.auth.uid
+          && resource.data.actorUid == request.auth.uid
+          && request.resource.data.reportId == resource.data.reportId
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.reportLabel is string
+          && request.resource.data.reportLabel.size() > 0
+          && request.resource.data.reportLabel.size() <= 120
+          && !request.resource.data.reportLabel.matches('.*@.*')
+          && request.resource.data.actorLabel == resource.data.actorLabel
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.readAt == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportLabel', 'createdAt', 'readAt'])
+          && existsAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid))
+          && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.uid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.ownerUid == ownerUid
+          && getAfter(/databases/$(database)/documents/reportHearts/$(request.resource.data.reportId + '_' + request.auth.uid)).data.reportId == request.resource.data.reportId
+        );
       allow delete: if false;
     }
 
