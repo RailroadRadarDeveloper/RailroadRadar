@@ -865,8 +865,8 @@
     if (card.welcome) {
       return '<article class="' + klass + ' is-welcome" data-card="welcome" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
         '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8%;gap:5%;">' +
-        '<h2 style="margin:0;">' + esc(card.title) + '</h2>' +
         '<img src="/assets/logo.png" alt="RailroadRadar" style="display:block;width:68%;max-width:68%;height:auto;object-fit:contain;" />' +
+        '<h2 style="margin:0;">' + esc(card.title) + '</h2>' +
         '<div class="rr-wrapped-lines"><p>Let’s take a look back at your year on the rails…</p></div>' +
         '</div></article>';
     }
@@ -1092,9 +1092,9 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = titleFontPx(w * (square ? 0.058 : 0.065));
-        ctx.fillText('Welcome to RailroadRadar Tracked', w / 2, centerY - welcomeLogoH * 1.35, contentW);
+        ctx.fillText('Welcome to RailroadRadar Tracked', w / 2, centerY + welcomeLogoH * 0.05, contentW);
         ctx.font = fontPx(w * (square ? 0.034 : 0.038));
-        ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 0.85, contentW * 0.92);
+        ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 1.25, contentW * 0.92);
         ctx.restore();
       }
       return;
