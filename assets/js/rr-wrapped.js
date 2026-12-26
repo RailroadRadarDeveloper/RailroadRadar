@@ -890,7 +890,6 @@
         route +
       '</div>' +
       '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-bottom" aria-hidden="true"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div>' +
-      '<p class="rr-wrapped-url">railroadradar.com/MyTrips</p>' +
       hits +
       '</article>';
   }
