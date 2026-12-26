@@ -1160,6 +1160,7 @@ service cloud.firestore {
           && request.resource.data.reportLabel.size() <= 120
           && !request.resource.data.reportLabel.matches('.*@.*')
           && request.resource.data.actorLabel == resource.data.actorLabel
+          && (!('actorPhotoURL' in request.resource.data) || (request.resource.data.actorPhotoURL is string && request.resource.data.actorPhotoURL.size() <= 1000 && (request.resource.data.actorPhotoURL == '' || request.resource.data.actorPhotoURL.matches('https://.*'))))
           && request.resource.data.createdAt == request.time
           && request.resource.data.readAt == null
           && request.resource.data.expiresAt is timestamp
