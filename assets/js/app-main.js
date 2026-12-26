@@ -10774,12 +10774,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!rep || !rep.id || !db) return '';
         const reportId = String(rep.id), ownerUid = rrHeartOwnerUid(rep);
         if (!ownerUid) return '';
-        const safeId = escapeHtmlLite(reportId), safeOwner = escapeHtmlLite(ownerUid);
+        const rawTrain = String(rep.trainNumber || rep.trainNum || '').trim();
+        const reportLabel = [rawTrain ? 'Train ' + rawTrain : '', formatTrainReportLocoLabel(rep) || rep.unitName || rep.vehicleId || 'Equipment report'].filter(Boolean).join(' · ').slice(0, 120);
+        const safeId = escapeHtmlLite(reportId), safeOwner = escapeHtmlLite(ownerUid), safeReportLabel = escapeHtmlLite(reportLabel);
         const cached = rrReportHeartCache[reportId] || { count: 0, mine: false, loaded: false, loading: false };
         const user = currentUser || (auth && auth.currentUser) || null;
         const self = !!(user && ownerUid && user.uid === ownerUid);
         const html = '<div class="rr-report-heart-row"><button type="button" class="rr-report-heart' + (cached.mine ? ' is-active' : '') + '"' +
-          ' data-rr-heart="' + safeId + '" data-owner-uid="' + safeOwner + '"' + (self ? ' disabled aria-disabled="true"' : '') +
+          ' data-rr-heart="' + safeId + '" data-owner-uid="' + safeOwner + '" data-report-label="' + safeReportLabel + '"' + (self ? ' disabled aria-disabled="true"' : '') +
           ' onclick="rrToggleReportHeart(this)"><span class="rr-report-heart-icon" aria-hidden="true">' + (cached.mine ? '♥' : '♡') + '</span> ' +
           '<span class="rr-report-heart-label">' + (cached.mine ? 'Appreciated' : 'Appreciate') + '</span> <span class="rr-report-heart-count">' + Number(cached.count || 0) + '</span></button></div>';
         // Hearts are read only once the button is actually on screen (see rrWatchReportHearts), not while
@@ -10853,8 +10855,24 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         try {
           const ref = db.collection('reportHearts').doc(reportId + '_' + user.uid);
           const existing = await ref.get();
-          if (existing.exists) await ref.delete();
-          else await ref.set({ reportId: reportId, uid: user.uid, ownerUid: ownerUid, createdAt: firebase.firestore.FieldValue.serverTimestamp(), label: rrHeartMyLabel(user) });
+          const batch = db.batch();
+          if (existing.exists) {
+            batch.delete(ref);
+          } else {
+            const actorLabel = rrHeartMyLabel(user);
+            batch.set(ref, { reportId: reportId, uid: user.uid, ownerUid: ownerUid, createdAt: firebase.firestore.FieldValue.serverTimestamp(), label: actorLabel });
+            const noticeRef = db.collection('userNotifications').doc(ownerUid).collection('items').doc(reportId + '_' + user.uid);
+            const noticeSnap = await noticeRef.get();
+            if (!noticeSnap.exists) {
+              batch.set(noticeRef, {
+                type: 'report_appreciation', reportId: reportId,
+                reportLabel: String(button.getAttribute('data-report-label') || 'Equipment report').slice(0, 120),
+                actorUid: user.uid, actorLabel: actorLabel,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(), readAt: null
+              });
+            }
+          }
+          await batch.commit();
           delete rrHeartListCache[reportId];
           await rrLoadReportHeartState(reportId, true);
         } catch (e) {
