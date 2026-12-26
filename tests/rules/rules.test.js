@@ -405,6 +405,17 @@ describe('train report appreciation hearts', () => {
     await no(as('bob').doc('userNotifications/alice/items/heartable_bob').get());
     await ok(as('alice').doc('userNotifications/alice/items/heartable_bob').update({ readAt: now() }));
     await no(as('bob').doc('userNotifications/alice/items/heartable_bob').update({ readAt: now() }));
+    // A later appreciation can refresh the deterministic notice without reading it first.
+    await ok(as('bob').doc('reportHearts/heartable_bob').delete());
+    const again = bob.batch();
+    again.set(heart, {
+      reportId: 'heartable', uid: 'bob', ownerUid: 'alice',
+      createdAt: now(), label: 'Bob B.'
+    });
+    again.update(notice, {
+      reportLabel: 'Train 371 · ACS-64', createdAt: now(), readAt: null
+    });
+    await ok(again.commit());
   });
   it('rejects forged appreciation notifications without a matching report heart', async () => {
     await no(as('bob').doc('userNotifications/alice/items/heartable_bob').set({
