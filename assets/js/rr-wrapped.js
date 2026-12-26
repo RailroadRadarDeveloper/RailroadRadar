@@ -1356,6 +1356,28 @@
   }
   root.rrWrappedDrawCard = drawCard;
 
+  async function recordTrackedDownload(card, square) {
+    try {
+      var fb = root.firebase;
+      var user = fb && fb.auth && fb.auth().currentUser;
+      var db = fb && fb.firestore && fb.firestore();
+      if (!user || !user.uid || !db) return;
+      var detail = 'Downloaded Tracked card: ' + String(card && card.title || card && card.id || 'Story') +
+        (square ? ' (square image)' : ' (story image)');
+      await db.collection('actionLog').add({
+        action: 'download_tracked_story',
+        detail: detail.slice(0, 400),
+        uid: user.uid,
+        email: user.email ? String(user.email).trim().toLowerCase() : null,
+        label: user.displayName ? String(user.displayName).trim().slice(0, 200) : null,
+        at: fb.firestore.FieldValue.serverTimestamp(),
+        expireAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      });
+    } catch (err) {
+      try { root.console.warn('[RR Tracked] download audit log write failed', err); } catch (_) {}
+    }
+  }
+
   async function saveCard(square) {
     if (!adminNow() || !pack) return;
     var note = document.getElementById('rr-wrapped-note');
@@ -1373,6 +1395,7 @@
         a.click();
         setTimeout(function () { try { a.remove(); } catch (_) {} }, 1000);
       }
+      await recordTrackedDownload(card, square);
       if (note) note.textContent = square ? 'Square image saved.' : 'Story image saved.';
     } catch (err) {
       if (note) note.textContent = 'Could not create the image.';
