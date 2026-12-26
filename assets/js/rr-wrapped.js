@@ -1085,7 +1085,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = titleFontPx(w * (square ? 0.058 : 0.065));
-        ctx.fillText('Welcome to RailroadRadar', w / 2, centerY - welcomeLogoH * 1.35, contentW);
+        ctx.fillText('Welcome to RailroadRadar Tracked', w / 2, centerY - welcomeLogoH * 1.35, contentW);
         ctx.font = fontPx(w * (square ? 0.034 : 0.038));
         ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 0.85, contentW * 0.92);
         ctx.restore();
