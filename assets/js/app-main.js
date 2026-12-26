@@ -11270,30 +11270,80 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let meta = when ? escFn(when) : '';
           if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
           const comment = String(rep.comment || '').trim();
-          const unitHtml = popupUnitLinks(rep, a) || escFn(unit);
-          body = '<div class="loco-report-label">Reported unit</div>' +
-            '<div class="loco-report-unit">' + unitHtml + '</div>' +
-            (paintLine ? ('<div class="loco-report-meta">' + escFn(paintLine) + '</div>') : '') +
-            (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
-            (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
-            rrRenderHeartAction(rep);
+          const tsInfo = (a === 'amtrak' && window.rrAmtrakTrainsets && typeof window.rrAmtrakTrainsets.detectFromReport === 'function')
+            ? window.rrAmtrakTrainsets.detectFromReport(rep) : null;
+          function tsUnitLink(unitNum, role) {
+            if (!unitNum) return '';
+            const href = (typeof window.rrUnitPageHref === 'function') ? window.rrUnitPageHref('amtrak', unitNum) : '';
+            const label = role ? (role + ' ' + unitNum) : unitNum;
+            return href ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(href) + '">' + escFn(label) + '</a>') : escFn(label);
+          }
+          if (tsInfo) {
+            const endsParts = [];
+            if (tsInfo.leadingUnit) endsParts.push('Leading: ' + tsUnitLink(tsInfo.leadingUnit, tsInfo.leadingRole));
+            if (tsInfo.trailingUnit) endsParts.push('Trailing: ' + tsUnitLink(tsInfo.trailingUnit, tsInfo.trailingRole));
+            if (!endsParts.length && tsInfo.set) {
+              if (tsInfo.set.endA) endsParts.push(tsUnitLink(tsInfo.set.endA, tsInfo.set.endARole));
+              if (tsInfo.set.endB) endsParts.push(tsUnitLink(tsInfo.set.endB, tsInfo.set.endBRole));
+            }
+            body = '<div class="loco-report-label">Reported Trainset</div>' +
+              '<div class="loco-report-unit">' + escFn(tsInfo.familyLabel + ' · Set ' + tsInfo.setNumber) + '</div>' +
+              (endsParts.length ? ('<div class="rr-pop-trainset-ends">' + endsParts.join(' · ') + '</div>') : '') +
+              (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
+              (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
+              rrRenderHeartAction(rep);
+          } else {
+            const unitHtml = popupUnitLinks(rep, a) || escFn(unit);
+            body = '<div class="loco-report-label">Reported unit</div>' +
+              '<div class="loco-report-unit">' + unitHtml + '</div>' +
+              (paintLine ? ('<div class="loco-report-meta">' + escFn(paintLine) + '</div>') : '') +
+              (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
+              (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
+              rrRenderHeartAction(rep);
+          }
         }
         // Acela popups fold the unit into the one Reported Equipment box (assets/js/acela-equipment.js).
         if (opts.acelaMerge) {
           let unitHtml = '';
+          let tsInfo = null;
           if (hasUnit && !trainReportsLoadFailed) {
+            tsInfo = (a === 'amtrak' && window.rrAmtrakTrainsets && typeof window.rrAmtrakTrainsets.detectFromReport === 'function')
+              ? window.rrAmtrakTrainsets.detectFromReport(rep) : null;
             const whenTs = rep.updatedAt || rep.createdAt;
             const when = [formatReportDayNy(whenTs), formatReportTimeNy(whenTs)].filter(Boolean).join(', ');
             const byHtml = formatReportByAttribution(rep);
             let meta = when ? escFn(when) : '';
             if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
             const comment = String(rep.comment || '').trim();
-            unitHtml = '<div class="acela-equip-pop-unit">Unit ' + (popupUnitLinks(rep, a) || escFn(formatTrainReportLocoLabel(rep))) + '</div>' +
-              (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
-              (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
-              rrRenderHeartAction(rep);
+            if (tsInfo) {
+              const linkEnd = function(num, role) {
+                if (!num) return '';
+                const href = (typeof window.rrUnitPageHref === 'function') ? window.rrUnitPageHref('amtrak', num) : '';
+                const txt = role ? (role + ' ' + num) : num;
+                return href ? ('<a class="rr-unit-link" href="' + escapeHtmlLite(href) + '">' + escFn(txt) + '</a>') : escFn(txt);
+              };
+              const endsLine = [];
+              if (tsInfo.leadingUnit) endsLine.push('Leading: ' + linkEnd(tsInfo.leadingUnit, tsInfo.leadingRole));
+              if (tsInfo.trailingUnit) endsLine.push('Trailing: ' + linkEnd(tsInfo.trailingUnit, tsInfo.trailingRole));
+              if (!endsLine.length && tsInfo.set) {
+                if (tsInfo.set.endA) endsLine.push(linkEnd(tsInfo.set.endA, tsInfo.set.endARole));
+                if (tsInfo.set.endB) endsLine.push(linkEnd(tsInfo.set.endB, tsInfo.set.endBRole));
+              }
+              unitHtml = '<div class="rr-pop-trainset">' +
+                '<div class="rr-pop-trainset-head">' + escFn(tsInfo.familyLabel + ' · Set ' + tsInfo.setNumber) + '</div>' +
+                (endsLine.length ? ('<div class="rr-pop-trainset-ends">' + endsLine.join(' · ') + '</div>') : '') +
+                '</div>' +
+                (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
+                (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
+                rrRenderHeartAction(rep);
+            } else {
+              unitHtml = '<div class="acela-equip-pop-unit">Unit ' + (popupUnitLinks(rep, a) || escFn(formatTrainReportLocoLabel(rep))) + '</div>' +
+                (meta ? ('<div class="loco-report-meta">' + meta + '</div>') : '') +
+                (comment ? ('<div class="loco-report-comment">“' + escFn(comment) + '”</div>') : '') +
+                rrRenderHeartAction(rep);
+            }
           }
-          return { hasUnit: !!(hasUnit && !trainReportsLoadFailed), unitHtml: unitHtml, onclick: onclick };
+          return { hasUnit: !!(hasUnit && !trainReportsLoadFailed), unitHtml: unitHtml, onclick: onclick, trainsetInfo: tsInfo };
         }
         let actionsHtml;
         if (stale) {
@@ -12038,13 +12088,18 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }
         }
         if (agency === 'amtrak' && customId) {
-          const row = (typeof rrAmtrakLocoByNumber === 'function') ? rrAmtrakLocoByNumber(customId) : null;
+          const currentTn = reportTrainExtraMode
+            ? ((document.getElementById('report-train-number') || {}).value || '').trim()
+            : (((document.getElementById('report-train-select') || {}).value || '').trim() || ((document.getElementById('report-train-number') || {}).value || '').trim());
+          const amtrakCtx = { trainNumber: currentTn };
+          const row = (typeof rrAmtrakLocoByNumber === 'function') ? rrAmtrakLocoByNumber(customId, amtrakCtx) : null;
           if (row) {
             const type = String(row.type || (re && re.locoType) || '').trim();
             const number = String(row.number || customId).trim();
             const paint = (re && re._fromFirestore && re.name) ? String(re.name) : String(row.paint || (re && re.name) || '');
             const label = type ? (type + ' #' + number) : number;
-            const icon = (re && re._fromFirestore && re.iconUrl) || row.iconUrl || (re && re.iconUrl) || null;
+            const rawIcon = (re && re._fromFirestore && re.iconUrl) || row.iconUrl || (re && re.iconUrl) || null;
+            const icon = (rawIcon && /\.png$/i.test(rawIcon)) ? rawIcon : null;
             return {
               locomotiveId: number,
               locoType: type.slice(0, 32) || null,
@@ -12467,10 +12522,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }
         }
         const resolved = [];
+        const trainsetPick = (agency === 'amtrak' && typeof window.rrTrainsetGetFormLocomotives === 'function')
+          ? window.rrTrainsetGetFormLocomotives() : null;
+        if (trainsetPick && trainsetPick.error) { setErr(trainsetPick.error); return; }
+        if (trainsetPick && Array.isArray(trainsetPick.locomotives) && trainsetPick.locomotives.length) {
+          trainsetPick.locomotives.forEach(function (item) { resolved.push(item); });
+        }
         for (let i = 0; i < reportLocoSlots.length; i++) {
           const r = resolveSlotToLoco(agency, reportLocoSlots[i]);
           if (!r) continue;
           if (r.error) { setErr(r.error); return; }
+          if (resolved.some(function (x) { return String(x.locomotiveId) === String(r.locomotiveId); })) continue;
           r.consistPosition = reportLocoSlots[i].position || 'unknown';
           resolved.push(r);
         }
@@ -12587,7 +12649,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (agency === 'mbta') return (typeof rrMbtaLocoSearch === 'function') ? rrMbtaLocoSearch(query, limit) : [];
         if (agency === 'lirr') return (typeof rrLirrLocoSearch === 'function') ? rrLirrLocoSearch(query, limit) : [];
         if (agency !== 'amtrak') return [];
-        let rows = (typeof rrAmtrakLocoSearch === 'function') ? rrAmtrakLocoSearch(query, limit) : [];
+        const currentTn = reportTrainExtraMode
+          ? ((document.getElementById('report-train-number') || {}).value || '').trim()
+          : (((document.getElementById('report-train-select') || {}).value || '').trim() || ((document.getElementById('report-train-number') || {}).value || '').trim());
+        let rows = (typeof rrAmtrakLocoSearch === 'function') ? rrAmtrakLocoSearch(query, limit, { trainNumber: currentTn }) : [];
         const q = String(query || '').trim().toUpperCase().replace(/[\s_-]+/g, '');
         if (q && Array.isArray(SPECIAL_UNITS_ROSTER)) {
           const seen = new Set(rows.map(function(row) { return String(row.number); }));
@@ -15965,12 +16030,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             className: 'amtrak-nec-icon via-rail-icon'
           });
         }
-        const reported = rrReportIconUrl('amtrak', null, trainNum);
-        if (reported) return rrIconFromUrl(reported, 'amtrak-nec-icon');
-        // Acela: dedicated icon (Acela only runs on the NEC)
+        // Acela: always use dedicated NextGen or Legacy Acela icon (never a P42 or Caltrans icon)
         if (isAcelaTrain(trainObj)) {
           let acelaLegacy = false;
           try { acelaLegacy = !!(window.rrAcelaEquipIsLegacy && window.rrAcelaEquipIsLegacy(trainNum)); } catch (_) {}
+          if (!acelaLegacy && activeTrainNumberReports && activeTrainNumberReports.amtrak && window.rrAmtrakTrainsets) {
+            const tnKey = String(trainNum || '').trim();
+            const rep = activeTrainNumberReports.amtrak[tnKey] || activeTrainNumberReports.amtrak[tnKey.replace(/^0+/, '')];
+            const ts = rep ? window.rrAmtrakTrainsets.detectFromReport(rep) : null;
+            if (ts && ts.acelaEquipType === 'legacy') acelaLegacy = true;
+          }
           return L.icon({
             iconUrl: acelaLegacy ? AMTRAK_ACELA_LEGACY_ICON_URL : AMTRAK_ACELA_ICON_URL,
             iconSize: [44, 44],
@@ -15979,6 +16048,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             className: 'amtrak-nec-icon amtrak-acela-icon'
           });
         }
+        const reported = rrReportIconUrl('amtrak', null, trainNum);
+        if (reported) return rrIconFromUrl(reported, 'amtrak-nec-icon');
         // Empire Service / Maple Leaf / Lake Shore Limited on the Hudson Line between NYP and ALB
         if (isOnEmpireNypAlbNow(trainObj)) {
           return L.icon({
