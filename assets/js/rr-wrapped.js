@@ -410,17 +410,22 @@
     segs.forEach(function (seg) {
       var raw = seg && (seg.trainNumber || seg.trainNo || seg.number);
       if (!raw && seg === t) raw = t.trainNumber;
+      var line = String((seg && (seg.lineName || seg.line || seg.routeName || seg.route)) ||
+        t.lineName || t.line || t.routeName || t.route || '').trim();
       String(raw || '').split(/\s*\/\s*|\s*,\s*/).forEach(function (part) {
         var n = String(part || '').trim();
         if (!n || /^extra$/i.test(n) || n === '-' || n === '—') return;
         var rr = String((seg && seg.railroad) || t.railroad || '').toLowerCase();
-        out.push({ n: n, rr: rr });
+        out.push({ n: n, rr: rr, line: line });
       });
     });
     if (!out.length && t.trainNumber) {
       String(t.trainNumber).split(/\s*\/\s*/).forEach(function (part) {
         var n = String(part || '').trim();
-        if (n && !/^extra$/i.test(n)) out.push({ n: n, rr: String(t.railroad || '').toLowerCase() });
+        if (n && !/^extra$/i.test(n)) out.push({
+          n: n, rr: String(t.railroad || '').toLowerCase(),
+          line: String(t.lineName || t.line || t.routeName || t.route || '').trim()
+        });
       });
     }
     return out;
@@ -434,9 +439,10 @@
         var key = item.n.toUpperCase();
         if (seen[key]) return;
         seen[key] = 1;
-        var row = counts[key] || (counts[key] = { n: item.n, count: 0, rails: {} });
+        var row = counts[key] || (counts[key] = { n: item.n, count: 0, rails: {}, lines: {} });
         row.count++;
         if (item.rr) row.rails[item.rr] = (row.rails[item.rr] || 0) + 1;
+        if (item.line) row.lines[item.line] = (row.lines[item.line] || 0) + 1;
       });
     });
     var best = null;
@@ -447,7 +453,8 @@
     if (!best || best.count < 2) return null;
     var railKey = topKey(best.rails).key;
     var rail = railKey ? (publicName(railOf(railKey)) || publicName(railKey)) : '';
-    return { number: best.n, count: best.count, rail: rail };
+    var lineKey = topKey(best.lines).key;
+    return { number: best.n, count: best.count, rail: rail, line: lineKey };
   }
   function travelerType(trips, stats) {
     var ridden = riddenTrips(trips);
@@ -643,7 +650,7 @@
       add({
         id: 'most-train', tone: 'rail', kicker: KICKER, title: 'Most Ridden Train',
         big: 'Train ' + topTrain.number,
-        lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.']
+        lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.'].concat(topTrain.line ? ['Train ' + topTrain.number + ' is a ' + topTrain.line + ' service.'] : [])
       });
     }
     var persona = travelerType(trips, stats);
