@@ -541,7 +541,7 @@
   function buildWrapped(trips, api, stats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
-    var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar Tracked', lines: ["Let’s take a look back at your year on the rails…"] }, { id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' }];
+    var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar Tracked', lines: ["Let’s take a look back at your year on the rails…"] }, { id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any of the following slides using the download button at the bottom of each slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' }];
     var hasTrips = !!(stats && stats.trips > 0);
     if (!hasTrips) {
       cards.push({ id: 'empty', tone: 'empty', kicker: KICKER, title: 'No Trips Yet', big: '0', lines: ['Log a ride in MyTrips to start filling in your stats.'] });
@@ -866,7 +866,7 @@
       return '<article class="' + klass + ' is-share-card" data-card="share-stats" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
         '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:9% 7%;gap:4%;">' +
         '<h2 style="margin:4% 0 0;">Share your stats!</h2>' +
-        '<div class="rr-wrapped-lines"><p>Download any page using the download button at the bottom of the slide.</p></div>' +
+        '<div class="rr-wrapped-lines"><p>Download any of the following slides using the download button at the bottom of each slide.</p></div>' +
         '<img src="' + esc(card.shareGraphic) + '" alt="Follow our Facebook Page" style="display:block;width:92%;max-height:48%;height:auto;object-fit:contain;margin-top:2%;" />' +
         '</div></article>';
     }
@@ -1102,7 +1102,7 @@
       ctx.font = titleFontPx(w * (square ? 0.078 : 0.09));
       ctx.fillText('Share your stats!', w / 2, h * 0.20, contentW);
       ctx.font = fontPx(w * (square ? 0.036 : 0.042));
-      var shareLines = wrapLines(ctx, 'Download any page using the download button at the bottom of the slide.', contentW * 0.88);
+      var shareLines = wrapLines(ctx, 'Download any of the following slides using the download button at the bottom of each slide.', contentW * 0.88);
       shareLines.forEach(function (line, i) { ctx.fillText(line, w / 2, h * 0.30 + i * w * 0.055, contentW * 0.9); });
       if (shareGraphic) {
         var maxW = contentW * 0.92, maxH = h * 0.42;
