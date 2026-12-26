@@ -559,6 +559,7 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
+      cards.push({ id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' });
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -679,7 +680,8 @@
     });
     var upcomingTrip = nextScheduledTrip(trips, stats);
     if (upcomingTrip) add(lookingAheadCard(upcomingTrip, true));
-    var cardOrder = ['welcome', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead'];
+    add({ id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any page using the download button at the bottom of the slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' });
+    var cardOrder = ['welcome', 'cover', 'miles', 'rail', 'most-train', 'places', 'longest', 'line', 'month', 'time', 'streak', 'traveler', 'carbon', 'looking-ahead', 'share-stats'];
     cards.sort(function (a, b) {
       var ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
@@ -862,6 +864,14 @@
       (square ? ' is-square' : '') +
       (card.ticket ? ' is-ticket' : '') +
       (look.light ? ' is-light' : ' is-dark');
+    if (card.shareCard) {
+      return '<article class="' + klass + ' is-share-card" data-card="share-stats" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
+        '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:9% 7%;gap:4%;">' +
+        '<h2 style="margin:4% 0 0;">Share your stats!</h2>' +
+        '<div class="rr-wrapped-lines"><p>Download any page using the download button at the bottom of the slide.</p></div>' +
+        '<img src="' + esc(card.shareGraphic) + '" alt="Follow our Facebook Page" style="display:block;width:92%;max-height:48%;height:auto;object-fit:contain;margin-top:2%;" />' +
+        '</div></article>';
+    }
     if (card.welcome) {
       return '<article class="' + klass + ' is-welcome" data-card="welcome" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
         '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8%;gap:5%;">' +
@@ -1002,6 +1012,7 @@
     if (imageCache[src]) return imageCache[src];
     imageCache[src] = new Promise(function (resolve) {
       var img = new Image();
+      img.crossOrigin = 'anonymous';
       img.onload = function () { resolve(img); };
       img.onerror = function () { resolve(null); };
       img.src = src;
@@ -1067,12 +1078,13 @@
     } catch (_) {}
     var lockup = null;
     var mark = await loadImage('/assets/logo.png');
-    paintCanvas(ctx, card, look, w, h, !!square, at, total, lockup, mark);
+    var shareGraphic = card.shareGraphic ? await loadImage(card.shareGraphic) : null;
+    paintCanvas(ctx, card, look, w, h, !!square, at, total, lockup, mark, shareGraphic);
     return await new Promise(function (resolve, reject) {
       canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error('Could not create PNG')); }, 'image/png');
     });
   }
-  function paintCanvas(ctx, card, look, w, h, square, at, total, lockup, mark) {
+  function paintCanvas(ctx, card, look, w, h, square, at, total, lockup, mark, shareGraphic) {
     var g = ctx.createLinearGradient(w * 0.12, 0, w * 0.88, h);
     g.addColorStop(0, look.bg[0]);
     g.addColorStop(0.46, look.bg[1]);
@@ -1081,6 +1093,25 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
+    if (card.shareCard) {
+      ctx.save();
+      ctx.fillStyle = look.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = titleFontPx(w * (square ? 0.078 : 0.09));
+      ctx.fillText('Share your stats!', w / 2, h * 0.20, contentW);
+      ctx.font = fontPx(w * (square ? 0.036 : 0.042));
+      var shareLines = wrapLines(ctx, 'Download any page using the download button at the bottom of the slide.', contentW * 0.88);
+      shareLines.forEach(function (line, i) { ctx.fillText(line, w / 2, h * 0.30 + i * w * 0.055, contentW * 0.9); });
+      if (shareGraphic) {
+        var maxW = contentW * 0.92, maxH = h * 0.42;
+        var ratio = Math.min(maxW / shareGraphic.naturalWidth, maxH / shareGraphic.naturalHeight);
+        var iw = shareGraphic.naturalWidth * ratio, ih = shareGraphic.naturalHeight * ratio;
+        ctx.drawImage(shareGraphic, (w - iw) / 2, h * 0.48, iw, ih);
+      }
+      ctx.restore();
+      return;
+    }
     if (card.welcome) {
       if (mark) {
         var welcomeLogoW = contentW * (square ? 0.42 : 0.5);
