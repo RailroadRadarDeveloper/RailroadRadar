@@ -8053,20 +8053,23 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   overflow: hidden;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-around;
+  gap: 2%;
+  padding: 0 2%;
   pointer-events: none;
 }
 .rr-wrapped-ribbon-top { top: 0; }
 .rr-wrapped-ribbon-bottom { bottom: 0; }
 .rr-wrapped-ribbon img {
   display: block;
-  width: 38.7%;
+  flex: 0 0 21%;
+  width: 21%;
   height: auto;
   max-height: 82%;
   object-fit: contain;
 }
 .rr-wrapped-card.is-square .rr-wrapped-ribbon { height: 12%; }
-.rr-wrapped-card.is-square .rr-wrapped-ribbon img { width: 33.264%; }
+.rr-wrapped-card.is-square .rr-wrapped-ribbon img { flex-basis: 18.5%; width: 18.5%; }
 
 .rr-wrapped-plate.is-mark {
   width: 46%;
