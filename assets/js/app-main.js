@@ -10478,6 +10478,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             let url = String((loco && loco.locoIconUrl) || '').trim();
             const id = String((loco && loco.locomotiveId) || '').trim();
             const roster = id ? rosterEntry(agency, id) : null;
+            if (a === 'amtrak' && id && typeof window.rrAmtrakLocoIconFor === 'function') {
+              const currentRosterIcon = window.rrAmtrakLocoIconFor(id);
+              if (currentRosterIcon) url = String(currentRosterIcon).trim();
+            }
             if (!url && roster && roster.iconUrl) url = String(roster.iconUrl).trim();
             if (!url && a === 'mbta') {
               url = mbtaResolvedIcon(id || vehicleId, null, loco && loco.locoType) || '';
