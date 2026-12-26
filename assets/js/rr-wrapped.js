@@ -4,7 +4,7 @@
   'use strict';
 
   var DISPLAY = '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif';
-  var TITLE_DISPLAY = '"Zing", "Google Sans", Roboto, Arial, sans-serif';
+  var TITLE_DISPLAY = DISPLAY;
   var STAGE = '#07093e';
   /* Approximate statute miles. A line is shown only when the logged total reaches it, and multiples round down. */
   var MILE_HOPS = [
