@@ -842,9 +842,9 @@
     }
     function escapeHtmlLite(s) {
       return String(s == null ? '' : s)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
         .replace(/"/g, '"');
     }
     // Small public collections (verified reporters, special unit roster) are read on every page load and
@@ -1552,7 +1552,7 @@
       const label = TRIP_LOG_RAIL_LABELS[id] || id.toUpperCase();
       const color = tripRailColor(id);
       return '<span class="trip-rail-badge" data-railroad="' + escapeTripOpt(id) + '" style="--rr-trip-rail:' + color + ';--rr-trip-rail-dk:' + tripRailColorDark(id) + ';background:' + color + '">' +
-        label.replace(/</g, '<') + '</span>';
+        label.replace(/</g, '&lt;') + '</span>';
     }
     function tripRailIdsFromData(data) {
       const segs = Array.isArray(data && data.segments) ? data.segments : null;
@@ -3246,7 +3246,7 @@ function tripCardStationDotIcon() {
         let badgeHtml = '';
         const specialTitle = data.specialMove ? String(data.trainTitle || '').trim() : '';
         if (specialTitle) {
-          badgeHtml = '<span class="trip-special-badge">' + specialTitle.replace(/</g, '<') + '</span>';
+          badgeHtml = '<span class="trip-special-badge">' + specialTitle.replace(/</g, '&lt;') + '</span>';
           // Only add Train chip if number differs from the map title
           const nums = tripDisplayTrainNumbers(data);
           if (nums && nums.toLowerCase() !== specialTitle.toLowerCase()) {
@@ -3509,7 +3509,7 @@ function tripCardStationDotIcon() {
       }
       const esc = function(s) {
         return String(s).replace(/[&<>"]/g, function(c) {
-          return c === '&' ? '&' : c === '<' ? '<' : c === '>' ? '>' : '"';
+          return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '"';
         });
       };
       let html = '';
@@ -4452,9 +4452,9 @@ function closeTripDetailView(opts) {
 
     function escapeTripOpt(s) {
       return String(s == null ? '' : s)
-        .replace(/&/g, '&')
+        .replace(/&/g, '&amp;')
         .replace(/"/g, '"')
-        .replace(/</g, '<');
+        .replace(/</g, '&lt;');
     }
 
     function defaultTripStartLocalValue() {
@@ -4973,7 +4973,7 @@ function closeTripDetailView(opts) {
           const num = String(r.trainNumber).trim();
           const dest = String(r.dest || '').trim();
           const label = dest ? (num + ' · to ' + dest) : num;
-          html += '<option value="' + num.replace(/"/g, '"') + '">' + label.replace(/</g, '<').replace(/"/g, '"') + '</option>';
+          html += '<option value="' + num.replace(/"/g, '"') + '">' + label.replace(/</g, '&lt;').replace(/"/g, '"') + '</option>';
         });
         if (!rows.length) html = '<option value="">No scheduled trains on this line</option>';
         sel.innerHTML = html;
@@ -5544,8 +5544,8 @@ function closeTripDetailView(opts) {
     }
 
     function tripRouteOdHtml(origin, dest) {
-      const o = String(origin == null || origin === '' ? '?' : origin).replace(/</g, '<');
-      const d = String(dest == null || dest === '' ? '?' : dest).replace(/</g, '<');
+      const o = String(origin == null || origin === '' ? '?' : origin).replace(/</g, '&lt;');
+      const d = String(dest == null || dest === '' ? '?' : dest).replace(/</g, '&lt;');
       return '<span class="trip-route-station">' + o + '</span>' +
         ' <span class="trip-route-to">to</span> ' +
         '<span class="trip-route-station">' + d + '</span>';
@@ -5598,7 +5598,7 @@ function closeTripDetailView(opts) {
       }
       if (!nums) return '';
       const cls = compact ? 'trip-train-chip compact' : 'trip-train-chip';
-      return '<span class="' + cls + '">Train ' + nums.replace(/</g, '<') + '</span>';
+      return '<span class="' + cls + '">Train ' + nums.replace(/</g, '&lt;') + '</span>';
     }
 
     function tripDisplayWhen(data) {
@@ -5888,7 +5888,7 @@ function closeTripDetailView(opts) {
         let trainHtml = '';
         let specialBadge = '';
         if (specialTitleList) {
-          specialBadge = '<span class="trip-special-badge">' + specialTitleList.replace(/</g, '<') + '</span>';
+          specialBadge = '<span class="trip-special-badge">' + specialTitleList.replace(/</g, '&lt;') + '</span>';
           const nums = tripDisplayTrainNumbers(data);
           if (nums && nums.toLowerCase() !== specialTitleList.toLowerCase()) {
             trainHtml = tripTrainChipHtml(data);
@@ -5908,8 +5908,8 @@ function closeTripDetailView(opts) {
             const tn = s.trainNumber ? ('Train ' + s.trainNumber) : '';
             const odHtml = tripRouteOdHtml(rrTripSegOdName(s, data, 'origin') || '?', rrTripSegOdName(s, data, 'dest') || '?');
             const bits = [];
-            if (line) bits.push(String(line).replace(/</g, '<'));
-            if (tn) bits.push(String(tn).replace(/</g, '<'));
+            if (line) bits.push(String(line).replace(/</g, '&lt;'));
+            if (tn) bits.push(String(tn).replace(/</g, '&lt;'));
             bits.push(odHtml);
             return '<span class="trip-seg-chip" style="--rr-trip-rail:' + tripRailColor(rr) + ';--rr-trip-rail-dk:' + tripRailColorDark(rr) + '">' +
               tripRailBadgeHtml(rr) +
@@ -10556,7 +10556,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       function specialUnitBadgeHtml(special) {
         if (!special || !special.unitName) return '';
-        const name = (typeof escapeHtml === 'function') ? escapeHtml(special.unitName) : String(special.unitName).replace(/</g,'<');
+        const name = (typeof escapeHtml === 'function') ? escapeHtml(special.unitName) : String(special.unitName).replace(/</g,'&lt;');
         return '<span class="special-unit-badge" title="Special unit">' + name + '</span>';
       }
 
@@ -12327,7 +12327,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }).filter(function(r) { return r.number; });
           let options = '';
           reportTrainSuggestRows.forEach(function(r) {
-            options += '<option value="' + r.number.replace(/&/g, '&').replace(/"/g, '"').replace(/</g, '<') + '">' + r.label.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>') + '</option>';
+            options += '<option value="' + r.number.replace(/&/g, '&amp;').replace(/"/g, '"').replace(/</g, '&lt;') + '">' + r.label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</option>';
           });
           sel.innerHTML = options || '<option value="">No scheduled trains for this date</option>';
           if (prefer) {
@@ -21185,7 +21185,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const pretty = (typeof agencyPrettyName === 'function') ? agencyPrettyName(agency) : agency.toUpperCase();
           const name = u && u.name && u.name !== id ? (' · ' + u.name) : '';
           const label = pretty + ' ' + id + name;
-          return '<span class="notify-chip">' + label.replace(/</g, '<') +
+          return '<span class="notify-chip">' + label.replace(/</g, '&lt;') +
             ' <button type="button" data-notify-train-remove="' + k.replace(/"/g, '') + '" aria-label="Remove">×</button></span>';
         }).join('');
         if (hint) hint.textContent = trains.length + ' locomotive' + (trains.length === 1 ? '' : 's') + ' watched.';
@@ -24206,9 +24206,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       function escapeHtml(str) {
         if (!str) return '';
         return String(str)
-          .replace(/&/g, '&')
-          .replace(/</g, '<')
-          .replace(/>/g, '>')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
           .replace(/"/g, '"');
       }
       function renderAlerts() {
