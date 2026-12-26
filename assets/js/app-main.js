@@ -10861,16 +10861,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           } else {
             const actorLabel = rrHeartMyLabel(user);
             batch.set(ref, { reportId: reportId, uid: user.uid, ownerUid: ownerUid, createdAt: firebase.firestore.FieldValue.serverTimestamp(), label: actorLabel });
+            // Deterministic event key avoids a second read to check for an existing notice.
+            // Re-appreciating after removing a heart refreshes this same notification.
             const noticeRef = db.collection('userNotifications').doc(ownerUid).collection('items').doc(reportId + '_' + user.uid);
-            const noticeSnap = await noticeRef.get();
-            if (!noticeSnap.exists) {
-              batch.set(noticeRef, {
-                type: 'report_appreciation', reportId: reportId,
-                reportLabel: String(button.getAttribute('data-report-label') || 'Equipment report').slice(0, 120),
-                actorUid: user.uid, actorLabel: actorLabel,
-                createdAt: firebase.firestore.FieldValue.serverTimestamp(), readAt: null
-              });
-            }
+            batch.set(noticeRef, {
+              type: 'report_appreciation', reportId: reportId,
+              reportLabel: String(button.getAttribute('data-report-label') || 'Equipment report').slice(0, 120),
+              actorUid: user.uid, actorLabel: actorLabel,
+              createdAt: firebase.firestore.FieldValue.serverTimestamp(), readAt: null
+            });
           }
           await batch.commit();
           delete rrHeartListCache[reportId];
