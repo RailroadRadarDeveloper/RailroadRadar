@@ -650,7 +650,7 @@
       add({
         id: 'most-train', tone: 'rail', kicker: KICKER, title: 'Most Ridden Train',
         big: 'Train ' + topTrain.number,
-        lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.']
+        lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.'].concat(topTrain.line ? ['Train ' + topTrain.number + ' is a ' + topTrain.line + ' service.'] : [])
       });
     }
     var persona = travelerType(trips, stats);
