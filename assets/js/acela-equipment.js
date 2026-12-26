@@ -429,8 +429,9 @@
   // For Acela trains the individual equipment section (locomotive slots, "+ Add another
   // locomotive", and its hint) is hidden; only the Acela set + head end choice remains.
   function setOtherEquipmentHidden(hide) {
-    ['report-locos-list', 'report-add-loco-btn', 'report-train-hint'].forEach(function (id) {
-      var node = el(id);
+    // Acela never splits into sections, so the "Does this train split into sections?" block is hidden too.
+    ['report-locos-list', 'report-add-loco-btn', 'report-train-hint', 'rr-train-section-fields'].forEach(function (id) {
+      var node = id === 'rr-train-section-fields' ? document.querySelector('.rr-train-section-fields') : el(id);
       if (!node) return;
       if (hide) {
         if (!node.hasAttribute('data-rr-acela-prev-display')) node.setAttribute('data-rr-acela-prev-display', node.style.display || '');

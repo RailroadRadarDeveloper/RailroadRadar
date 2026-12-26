@@ -10302,6 +10302,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       // A split is considered reached only after the live Amtrak feed marks the
       // configured split station as departed. Missing/ambiguous stop data fails closed.
+      // Display only: an Acela report (train 2100-2299 or an Acela route) is never treated as split.
+      function rrReportTrainIsAcela(report) {
+        const n = parseInt(String((report && report.trainNumber) || '').replace(/\D/g, ''), 10);
+        if (n >= 2100 && n <= 2299) return true;
+        return /acela/i.test(String((report && (report.routeName || report.route || report.trainName)) || ''));
+      }
       function rrAmtrakReportPassedSplit(report) {
         const split = String(report && report.sectionSplitPoint || '').trim().toLowerCase();
         const originalNumber = String(report && report.trainNumber || '').trim();
@@ -10333,6 +10339,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const serviceDate = String(report.serviceDate || '').trim();
           if (serviceDate && serviceDate !== today) continue;
           if (String(report.sectionMode || '') !== 'specific') continue;
+          if (rrReportTrainIsAcela(report)) continue; // Acela never splits: display as one set.
           const assigned = String(report.sectionTrainNumber || '').replace(/^0+/, '').trim();
           if (assigned !== wanted) continue;
           if (rrAmtrakReportPassedSplit(report)) return report;
@@ -10397,7 +10404,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             rep = activeTrainNumberReports[a][tn] || activeTrainNumberReports[a][tnAlt] || null;
           }
           if (a === 'amtrak') {
-            if (rep && (rep.sectionMode === 'not_sure' || rep.sectionMode === 'specific')) {
+            if (rep && (rep.sectionMode === 'not_sure' || rep.sectionMode === 'specific') && !rrReportTrainIsAcela(rep)) {
               // The original service keeps its report only up to the split point.
               if (rrAmtrakReportPassedSplit(rep)) rep = null;
             }
@@ -12495,7 +12502,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         const mbtaApiVehicleId = ((document.getElementById('report-mbta-vehicle-id') || {}).value || '').trim();
         const acelaEquipment = (typeof window.rrAcelaEquipGetFormData === 'function') ? window.rrAcelaEquipGetFormData(agency, trainNumber) : null;
-        const sectionMode = ((document.getElementById('rr-train-section-mode') || {}).value || '');
+        // Acela never splits into sections: ignore any hidden split choice for Acela trains.
+        const acelaNoSplit = agency === 'amtrak' && typeof window.rrAcelaEquipReportTrainIsAcela === 'function'
+          && !!window.rrAcelaEquipReportTrainIsAcela();
+        const sectionMode = acelaNoSplit ? '' : ((document.getElementById('rr-train-section-mode') || {}).value || '');
         if (sectionMode === 'specific') {
           if (!((document.getElementById('rr-train-section-number') || {}).value || '').trim()
               || !((document.getElementById('rr-train-section-destination') || {}).value || '').trim()
@@ -12595,10 +12605,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               locoType: first.locoType, locoIconUrl: first.locoIconUrl,
               specialOverride: first.specialOverride, customLoco: first.customLoco,
               locomotives: resolved, comment: comment,
-              sectionMode: ((document.getElementById('rr-train-section-mode') || {}).value || ''),
-              sectionTrainNumber: ((document.getElementById('rr-train-section-number') || {}).value || '').trim(),
-              sectionDestination: ((document.getElementById('rr-train-section-destination') || {}).value || '').trim(),
-              sectionSplitPoint: ((document.getElementById('rr-train-section-split-point') || {}).value || '').trim(),
+              sectionMode: acelaNoSplit ? '' : ((document.getElementById('rr-train-section-mode') || {}).value || ''),
+              sectionTrainNumber: acelaNoSplit ? '' : ((document.getElementById('rr-train-section-number') || {}).value || '').trim(),
+              sectionDestination: acelaNoSplit ? '' : ((document.getElementById('rr-train-section-destination') || {}).value || '').trim(),
+              sectionSplitPoint: acelaNoSplit ? '' : ((document.getElementById('rr-train-section-split-point') || {}).value || '').trim(),
               sightingMethod: ((document.getElementById('report-sighting-method') || {}).value || ''),
               sightingOther: ((document.getElementById('report-sighting-other') || {}).value || ''),
               sightingLocation: ((document.getElementById('report-sighting-location') || {}).value || '')
