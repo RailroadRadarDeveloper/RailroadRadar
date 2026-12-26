@@ -538,21 +538,6 @@
     };
   }
 
-  function equipmentReportCard(reportStats) {
-    if (!reportStats) return null;
-    var lines = [];
-    if (reportStats.total > 0) lines.push('Total equipment reports currently credited to your account.');
-    if (reportStats.topUnit) lines.push('Equipment you reported most: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
-    if (reportStats.topAgency) lines.push('Railroad you reported for most: ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + (reportStats.topAgency.count === 1 ? ' report).' : ' reports).'));
-    if (reportStats.topType) lines.push('Equipment type you reported most: ' + reportStats.topType.name + '.');
-    if (!reportStats.total) lines.push('No equipment reports are currently credited to your account.');
-    return {
-      id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Your Equipment Reports',
-      big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
-      lines: lines
-    };
-  }
-
   function buildWrapped(trips, api, stats, reportStats) {
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
@@ -574,8 +559,6 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
-      var emptyReportCard = equipmentReportCard(reportStats);
-      if (emptyReportCard) cards.push(emptyReportCard);
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
@@ -670,8 +653,6 @@
         lines: ['You rode Train ' + topTrain.number + ' ' + topTrain.count + ' times' + (topTrain.rail ? ' on ' + topTrain.rail : '') + '.'].concat(topTrain.line ? ['Train ' + topTrain.number + ' is a ' + topTrain.line + ' service.'] : [])
       });
     }
-    var reportCard = equipmentReportCard(reportStats);
-    if (reportCard) add(reportCard);
     var persona = travelerType(trips, stats);
     if (persona) {
       add({
