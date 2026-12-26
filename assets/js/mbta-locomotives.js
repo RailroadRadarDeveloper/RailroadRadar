@@ -284,7 +284,10 @@
           var normalizedEquipAgency = equipAgency(equipAgencyName);
           var normalizedEquipId = canonEquipId(equipNumber);
           var equipKey = normalizedEquipAgency && normalizedEquipId ? normalizedEquipAgency + '|' + normalizedEquipId : '';
-          if (equipNumber && (!equipKind || equipKind === 'locomotive')) {
+          if (equipKind === 'trainset' && root.rrAmtrakTrainsets && typeof root.rrAmtrakTrainsets.applyRosterOverride === 'function') {
+            root.rrAmtrakTrainsets.applyRosterOverride(d);
+          }
+          if (equipNumber && (!equipKind || equipKind === 'locomotive' || equipKind === 'trainset')) {
             if (d.active === false) {
               if (equipKey) { rosterRemoved[equipKey] = true; delete equipIndex[equipKey]; }
             } else {
