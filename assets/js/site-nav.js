@@ -130,6 +130,8 @@
       '.rr-site-nav{display:flex;align-items:center;gap:4px;margin-left:12px;min-width:0}',
       '.rr-site-nav a{color:#fff;text-decoration:none;font:700 13px/1 Arial,sans-serif;padding:8px 8px;border-radius:6px;white-space:nowrap}',
       '.rr-site-nav a:hover,.rr-site-nav a[aria-current="page"]{background:rgba(255,255,255,.14)}', '@media (max-width:980px){.rr-site-nav{display:none !important}.rr-page-menu{display:block}.rr-page-menu-btn{background:#fff;color:#07093e;border:0;padding:6px 10px;font:700 12px/1 Arial,sans-serif;cursor:pointer}.rr-page-menu-panel{position:absolute;top:calc(100% + 8px);right:0;min-width:180px;background:#07093e;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px;z-index:10020}.rr-page-menu-panel[hidden]{display:none}.rr-page-menu-panel a{color:#fff;text-decoration:none;font:700 13px/1 Arial,sans-serif;padding:8px 10px;border-radius:6px}.rr-page-menu-panel a:hover,.rr-page-menu-panel a[aria-current="page"]{background:rgba(255,255,255,.14)}} @media (min-width:981px){.rr-page-menu{display:none}}',
+      '.header-logo{height:48px!important;max-width:min(300px,56vw)!important;width:auto;display:block}',
+      '@media(max-width:560px){.header-logo{height:40px!important;max-width:min(240px,54vw)!important}}',
       '.header-tools{position:relative}',
       '#btn-admin-header{display:none;align-items:center;justify-content:center;flex:none;margin-left:6px;padding:5px;border:0;border-radius:8px;background:transparent;color:#fff;text-decoration:none;cursor:pointer}',
       '#btn-admin-header.is-visible{display:inline-flex!important}',
