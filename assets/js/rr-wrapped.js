@@ -1,5 +1,5 @@
-/* Admin-only RailroadRadar Tracked. Stats come from the signed-in admin's trip log.
-   Non-admins never get a button or an open viewer. */
+/* RailroadRadar Tracked. Stats come from the signed-in user's own trip log.
+   Any signed-in user gets the entry and the viewer; signed-out visitors get the sign-in prompt. */
 (function (root) {
   'use strict';
 
@@ -738,24 +738,76 @@
   };
   trackedDebug('script-evaluated', { script: (document.currentScript && document.currentScript.src) || 'currentScript unavailable' });
 
-  function adminNow() {
+  function currentUser() {
     try {
-      // site-nav.js exposes the admin dashboard control only after the
-      // authenticated user's admin permissions have been resolved.
-      var adminButton = document.getElementById('btn-admin-header');
-      if (adminButton && adminButton.classList.contains('is-visible')) { trackedDebug('admin-detected', { source: 'btn-admin-header' }); return true; }
-
-      // Other pages may provide a shared admin predicate. A false/early
-      // result must not override the verified admin state already on the page.
-      if (root.rrWrappedIsAdmin && root.rrWrappedIsAdmin()) { trackedDebug('admin-detected', { source: 'rrWrappedIsAdmin' }); return true; }
-
-      var badge = document.getElementById('header-admin-badge');
-      if (badge && badge.classList.contains('is-visible')) { trackedDebug('admin-detected', { source: 'header-admin-badge' }); return true; }
-      var globalBadge = document.querySelector('.rr-global-verified-badge.is-visible');
-      var result = !!globalBadge && globalBadge.title === 'Admin';
-      trackedDebug('admin-check', { result: result, state: trackedSnapshot() });
-      return result;
-    } catch (err) { trackedDebug('admin-check-error', { message: String(err && err.message || err) }); return false; }
+      var fb = root.firebase;
+      return (fb && fb.auth && fb.apps && fb.apps.length && fb.auth().currentUser) || null;
+    } catch (_) { return null; }
+  }
+  // Tracked is open to every signed-in user. Each viewer only ever loads their own trips.
+  function signedInNow() {
+    var user = currentUser();
+    var ok = !!(user && user.uid);
+    trackedDebug('signed-in-check', { result: ok });
+    return ok;
+  }
+  // Signed-out visitors to /MyTrips/Tracked/ get the normal MyTrips sign-in prompt.
+  var trackedGuestTimer = 0;
+  var trackedGuestTries = 0;
+  function setTrackedGuest(show) {
+    var guest = document.getElementById('mytrips-guest');
+    if (!guest) return;
+    var html = document.documentElement;
+    if (show) {
+      if (!html.classList.contains('rr-mytrips-page')) html.classList.add('rr-mytrips-page');
+      if (guest.hidden) guest.hidden = false;
+      if (!html.classList.contains('rr-mytrips-guest')) html.classList.add('rr-mytrips-guest');
+    } else {
+      if (!guest.hidden) guest.hidden = true;
+      html.classList.remove('rr-mytrips-guest');
+    }
+    trackedDebug('tracked-guest', { show: !!show });
+  }
+  function syncTrackedGuest() {
+    if (!isTrackedRoute()) return;
+    if (signedInNow()) { setTrackedGuest(false); return; }
+    var auth = null;
+    try {
+      var fb = root.firebase;
+      auth = fb && fb.auth && fb.apps && fb.apps.length ? fb.auth() : null;
+    } catch (_) { auth = null; }
+    if (!auth) {
+        // Firebase has not loaded yet. Check again shortly.
+        if (!trackedGuestTimer && trackedGuestTries < 80) {
+          trackedGuestTries++;
+          trackedGuestTimer = root.setTimeout(function () { trackedGuestTimer = 0; syncTrackedGuest(); }, 250);
+        }
+        return;
+    }
+    if (typeof auth.authStateReady === 'function') {
+      if (syncTrackedGuest._waiting) return;
+      syncTrackedGuest._waiting = true;
+      auth.authStateReady().then(function () {
+        syncTrackedGuest._waiting = false;
+        setTrackedGuest(!signedInNow());
+      }).catch(function () {
+        syncTrackedGuest._waiting = false;
+        setTrackedGuest(!signedInNow());
+      });
+      return;
+    }
+    // Older SDK without authStateReady: the auth listener re-checks on sign-in changes.
+    setTrackedGuest(!signedInNow());
+  }
+  function watchTrackedAuth() {
+    try {
+      var fb = root.firebase;
+      if (!fb || !fb.auth || !fb.apps || !fb.apps.length) return false;
+      if (root.__rrTrackedAuthWatch) return true;
+      root.__rrTrackedAuthWatch = true;
+      fb.auth().onAuthStateChanged(function (user) { setEntry(!!(user && user.uid)); });
+      return true;
+    } catch (_) { return false; }
   }
   function setOne(btn, show) {
     if (!btn) return;
@@ -773,16 +825,17 @@
     }
   }
   function setEntry(on) {
-    var admin = adminNow();
-    var show = !!(on && admin);
-    trackedDebug('set-entry', { requested: !!on, admin: admin, show: show, state: trackedSnapshot() });
+    var signedIn = signedInNow();
+    var show = !!(on && signedIn);
+    trackedDebug('set-entry', { requested: !!on, signedIn: signedIn, show: show, state: trackedSnapshot() });
     setOne(document.getElementById('rr-wrapped-open'), show);
     setOne(document.getElementById('rr-tracked-banner'), show);
+    syncTrackedGuest();
     if (!show) {
       closeViewer();
     } else if (isTrackedRoute() && !trackedDirectAutoOpened) {
       // A direct visit has no click or popstate event to open the viewer.
-      // Wait until the shared admin check has positively resolved, then open once.
+      // Wait until sign-in has resolved, then open once.
       trackedDirectAutoOpened = true;
       openViewer();
     }
@@ -1389,7 +1442,7 @@
   }
 
   async function saveCard(square) {
-    if (!adminNow() || !pack) return;
+    if (!signedInNow() || !pack) return;
     var note = document.getElementById('rr-wrapped-note');
     var card = pack.cards[index];
     try {
@@ -1504,7 +1557,7 @@
 
   async function openViewer() {
     trackedDebug('open-requested', { state: trackedSnapshot() });
-    if (!adminNow()) { trackedDebug('open-blocked-not-admin', { state: trackedSnapshot() }); return; }
+    if (!signedInNow()) { trackedDebug('open-blocked-signed-out', { state: trackedSnapshot() }); syncTrackedGuest(); return; }
     enterTrackedUrl();
     ensureViewer();
     var el = document.getElementById('rr-wrapped');
@@ -1517,7 +1570,7 @@
     if (typeof root.rrWrappedLoadTrips !== 'function') trackedDebug('trip-loader-missing', { state: trackedSnapshot() });
     try { loaded = await root.rrWrappedLoadTrips(); trackedDebug('trip-load-resolved', { valid: !!loaded, tripsIsArray: !!(loaded && Array.isArray(loaded.trips)), tripCount: loaded && Array.isArray(loaded.trips) ? loaded.trips.length : null, complete: loaded && loaded.complete, milesExact: loaded && loaded.milesExact }); }
     catch (err) { trackedDebug('trip-load-rejected', { name: err && err.name, message: String(err && err.message || err), stack: String(err && err.stack || '').slice(0, 1600) }); loaded = null; }
-    if (!adminNow()) { closeViewer(); return; }
+    if (!signedInNow()) { closeViewer(); syncTrackedGuest(); return; }
     var reportStats = await reportStatsPromise;
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
     if (!loaded || !Array.isArray(loaded.trips)) {
@@ -1532,7 +1585,7 @@
     if (root.rrMoreStatsForTracked) {
       try { stats = await root.rrMoreStatsForTracked(loaded.trips); } catch (_) { stats = null; }
     }
-    if (!adminNow()) { closeViewer(); return; }
+    if (!signedInNow()) { closeViewer(); syncTrackedGuest(); return; }
     pack = buildWrapped(loaded.trips, {
       approximate: loaded.milesExact === false || loaded.complete === false,
       miles: root.rrWrappedMiles,
@@ -1548,6 +1601,86 @@
     trackedDebug('story-painted', { state: trackedSnapshot() });
   }
 
+  // "RailroadRadar Tracked Is Here" announcement for every signed-in user.
+  // Uses the trip list MyTrips already loads (no extra reads or writes). Dismissal is per browser.
+  var TRACKED_NOTICE_KEY = 'rr_tracked_here_dismissed';
+  function trackedNoticeDismissed() {
+    try { return root.localStorage.getItem(TRACKED_NOTICE_KEY) === '1'; } catch (_) { return false; }
+  }
+  function hideTrackedNotice() {
+    var el = document.getElementById('rr-tracked-notice');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  function showTrackedNotice(hasTrips) {
+    var box = document.getElementById('rr-tracked-notice');
+    if (!box) {
+      var anchor = document.getElementById('rr-tracked-banner');
+      if (!anchor || !anchor.parentNode) return;
+      box = document.createElement('div');
+      box.id = 'rr-tracked-notice';
+      box.className = 'rr-tracked-notice';
+      box.setAttribute('role', 'status');
+      var copy = document.createElement('div');
+      copy.className = 'rr-tracked-notice-copy';
+      var title = document.createElement('strong');
+      title.className = 'rr-tracked-notice-title';
+      title.textContent = 'MyTrips Tracked 2026 Is Now Available';
+      var body = document.createElement('span');
+      body.className = 'rr-tracked-notice-body';
+      body.textContent = 'Log your trips in MyTrips and see your year on the rails in Tracked.';
+      copy.appendChild(title);
+      copy.appendChild(body);
+      box.appendChild(copy);
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'rr-tracked-notice-close';
+      close.setAttribute('aria-label', 'Dismiss');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', function () {
+        try { root.localStorage.setItem(TRACKED_NOTICE_KEY, '1'); } catch (_) {}
+        hideTrackedNotice();
+      });
+      box.appendChild(close);
+      anchor.parentNode.insertBefore(box, anchor);
+      trackedDebug('tracked-notice-shown', {});
+    }
+    var want = hasTrips ? 'trips' : 'no-trips';
+    if (box.getAttribute('data-mode') === want) return;
+    box.setAttribute('data-mode', want);
+    Array.prototype.forEach.call(box.querySelectorAll('.rr-tracked-notice-open, .rr-tracked-notice-log'), function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    var closeBtn = box.querySelector('.rr-tracked-notice-close');
+    if (!hasTrips) {
+      // Users with no trips also get a shortcut to the MyTrips log form.
+      var log = document.createElement('button');
+      log.type = 'button';
+      log.className = 'rr-tracked-notice-open rr-tracked-notice-log';
+      log.textContent = 'Log A Trip';
+      log.addEventListener('click', function () {
+        var tab = document.getElementById('trip-tab-log');
+        if (tab) tab.click();
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { try { window.scrollTo(0, 0); } catch (__) {} }
+      });
+      box.insertBefore(log, closeBtn);
+    }
+    var open = document.createElement('a');
+    open.className = 'rr-tracked-notice-open' + (hasTrips ? '' : ' rr-tracked-notice-secondary');
+    open.href = '/MyTrips/Tracked/';
+    open.textContent = 'Open Tracked';
+    box.insertBefore(open, closeBtn);
+  }
+  root.rrTrackedNoticeFromTrips = function (uid, hasTrips) {
+    try {
+      var user = currentUser();
+      if (!uid || !user || user.uid !== uid || trackedNoticeDismissed() || isTrackedRoute()) {
+        hideTrackedNotice();
+        return;
+      }
+      showTrackedNotice(!!hasTrips);
+    } catch (_) {}
+  };
+
   function wire() {
     trackedDebug('wire-start', { state: trackedSnapshot() });
     ['rr-wrapped-open', 'rr-tracked-banner'].forEach(function (id) {
@@ -1557,16 +1690,23 @@
       el.addEventListener('click', function () { trackedDebug('entry-click', { id: id }); openViewer(); });
       trackedDebug('entry-wired', { id: id });
     });
-    setEntry(adminNow());
-    // Firebase admin resolution in site-nav.js is asynchronous. Re-check when
-    // its shared admin badge becomes visible so the entry button is restored.
+    setEntry(signedInNow());
+    // Header chrome updates asynchronously after sign-in resolves. Re-check then.
     if (root.MutationObserver && !root.__rrTrackedAdminObserver) {
-      var observer = new root.MutationObserver(function (mutations) { trackedDebug('admin-dom-mutation', { count: mutations.length, state: trackedSnapshot() }); setEntry(adminNow()); });
+      var observer = new root.MutationObserver(function (mutations) { trackedDebug('admin-dom-mutation', { count: mutations.length, state: trackedSnapshot() }); setEntry(signedInNow()); });
       var header = document.querySelector('header') || document.body;
       if (header) observer.observe(header, { subtree: true, attributes: true, attributeFilter: ['class'] });
       root.__rrTrackedAdminObserver = observer;
       trackedDebug('admin-observer-started', { target: header && header.tagName });
     }
+    if (!watchTrackedAuth()) {
+      var authTries = 0;
+      var authTimer = root.setInterval(function () {
+        authTries++;
+        if (watchTrackedAuth() || authTries > 80) root.clearInterval(authTimer);
+      }, 250);
+    }
+    syncTrackedGuest();
     trackedDebug('wire-complete', { state: trackedSnapshot() });
   }
   root.addEventListener('popstate', function () {
@@ -1574,7 +1714,7 @@
       trackedPushed = false;
       var el = document.getElementById('rr-wrapped');
       if (el) { el.hidden = true; el.setAttribute('aria-hidden', 'true'); }
-    } else if (adminNow()) openViewer();
+    } else if (signedInNow()) openViewer();
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
