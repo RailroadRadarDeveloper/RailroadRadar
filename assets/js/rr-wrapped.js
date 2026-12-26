@@ -879,7 +879,7 @@
         '</div></article>';
     }
     return '<article class="' + klass + '" data-card="' + esc(card.id) + '" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
-      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-top" aria-hidden="true"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div>' +
+      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-top" aria-hidden="true"><div class="rr-wrapped-ribbon-track"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div></div>' +
       '<div class="rr-wrapped-progress" aria-hidden="true">' + prog + '</div>' +
       notches +
       '<div class="rr-wrapped-story">' +
@@ -889,7 +889,7 @@
         (lines ? ('<div class="rr-wrapped-lines">' + lines + '</div>') : '') +
         route +
       '</div>' +
-      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-bottom" aria-hidden="true"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div>' +
+      '<div class="rr-wrapped-ribbon rr-wrapped-ribbon-bottom" aria-hidden="true"><div class="rr-wrapped-ribbon-track"><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""><img src="/assets/logo.png" alt=""></div></div>' +
       hits +
       '</article>';
   }
