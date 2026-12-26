@@ -345,10 +345,12 @@
         if (!button) return;
         button.hidden = !uid;
         var img = button.querySelector('img');
-        if (img) img.src = 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
-        button.title = 'Notifications';
-        button.setAttribute('aria-label', 'Notifications');
-        button.setAttribute('data-unread', 'unknown');
+        var cachedUnread = false;
+        try { cachedUnread = !!(uid && localStorage.getItem('rr_notifications_unread_' + String(uid)) === '1'); } catch (_) {}
+        if (img) img.src = cachedUnread ? 'https://i.postimg.cc/90C21zHb/My-Trips.png' : 'https://i.postimg.cc/zGVrx96c/My-Trips.png';
+        button.title = cachedUnread ? 'Notifications — unread' : 'Notifications';
+        button.setAttribute('aria-label', cachedUnread ? 'Notifications, unread' : 'Notifications');
+        button.setAttribute('data-unread', cachedUnread ? 'true' : 'false');
       }
       auth.onAuthStateChanged(async function(user) {
         var adminButton = document.getElementById('btn-admin-header');
