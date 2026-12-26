@@ -1086,7 +1086,7 @@
         var welcomeLogoW = contentW * (square ? 0.42 : 0.5);
         var welcomeLogoH = welcomeLogoW * (mark.naturalHeight / mark.naturalWidth);
         var centerY = h / 2;
-        ctx.drawImage(mark, (w - welcomeLogoW) / 2, centerY - welcomeLogoH * 0.55, welcomeLogoW, welcomeLogoH);
+        ctx.drawImage(mark, (w - welcomeLogoW) / 2, centerY - welcomeLogoH * 1.4, welcomeLogoW, welcomeLogoH);
         ctx.save();
         ctx.fillStyle = look.ink;
         ctx.textAlign = 'center';
@@ -1094,7 +1094,7 @@
         ctx.font = titleFontPx(w * (square ? 0.058 : 0.065));
         ctx.fillText('Welcome to RailroadRadar Tracked', w / 2, centerY + welcomeLogoH * 0.05, contentW);
         ctx.font = fontPx(w * (square ? 0.034 : 0.038));
-        ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 1.25, contentW * 0.92);
+        ctx.fillText('Let’s take a look back at your year on the rails…', w / 2, centerY + welcomeLogoH * 0.85, contentW * 0.92);
         ctx.restore();
       }
       return;
