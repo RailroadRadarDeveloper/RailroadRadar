@@ -1073,8 +1073,8 @@
     var base = {
       kicker: w * (square ? 0.03 : 0.034),
       title: w * (square ? 0.062 : 0.078) * mapScale,
-      big: w * (kind === 'num' ? (square ? 0.18 : 0.24) : kind === 'short' ? (square ? 0.09 : 0.11) : kind === 'mid' ? (square ? 0.064 : 0.078) : (square ? 0.05 : 0.062)) * mapScale,
-      line: w * (square ? 0.036 : 0.044)
+      big: w * (kind === 'num' ? (square ? 0.16 : 0.205) : kind === 'short' ? (square ? 0.085 : 0.10) : kind === 'mid' ? (square ? 0.06 : 0.072) : (square ? 0.048 : 0.058)) * mapScale,
+      line: w * (square ? 0.034 : 0.04)
     };
     var measured = null;
     var scale = 1;
@@ -1092,7 +1092,7 @@
     var roomTop = y;
     var mapH = card.map ? h * (square ? 0.4 : 0.38) : 0;
     var roomBottom = bottom - markBlock - mapH - h * 0.015;
-    var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) / 2);
+    var yText = roomTop + Math.max(0, (roomBottom - roomTop - measured.h) * 0.38);
     drawStory(ctx, card, look, pad, yText, contentW, base, scale, measured);
     if (card.map && mapH) drawRouteMap(ctx, card.map, pad, roomBottom, contentW, mapH - h * 0.01);
     if (mark) drawLogo(ctx, mark, w - pad - markW, bottom - markBlock, markW);
@@ -1130,7 +1130,7 @@
     if (card.big) {
       ctx.font = fontPx(bigSize);
       big = wrapLines(ctx, card.big, contentW).slice(0, 3);
-      hgt += big.length * bigSize * (card.countUp != null ? 0.92 : 1.02) + gap * 0.4;
+      hgt += big.length * bigSize * (card.countUp != null ? 1.04 : 1.08) + Math.max(gap * 1.15, bigSize * 0.22);
     }
     if (ticket) hgt += gap * 0.9;
     var paragraphs = [];
@@ -1138,7 +1138,7 @@
       ctx.font = fontPx(lineSize);
       var parts = wrapLines(ctx, line, contentW).slice(0, 4);
       paragraphs.push(parts);
-      hgt += parts.length * lineSize * 1.22 + gap * 0.28;
+      hgt += parts.length * lineSize * 1.3 + gap * 0.42;
     });
     return {
       h: hgt, kickerSize: kickerSize, titleSize: titleSize, bigSize: bigSize, lineSize: lineSize,
@@ -1221,17 +1221,17 @@
       ctx.fillText(line, x, y);
       y += measured.titleSize * 1.02;
     });
-    y += measured.gap * 0.3;
+    y += Math.max(measured.gap * 0.75, measured.titleSize * 0.22);
     if (measured.big.length) {
       ctx.font = fontPx(measured.bigSize);
       if ('letterSpacing' in ctx) ctx.letterSpacing = card.countUp != null ? '-0.045em' : '-0.03em';
-      var lh = measured.bigSize * (card.countUp != null ? 0.92 : 1.02);
+      var lh = measured.bigSize * (card.countUp != null ? 1.04 : 1.08);
       measured.big.forEach(function (line) {
         ctx.fillText(line, x, y);
         y += lh;
       });
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      y += measured.gap * 0.35;
+      y += Math.max(measured.gap * 1.15, measured.bigSize * 0.22);
     }
     if (card.ticket) {
       ctx.save();
@@ -1251,9 +1251,9 @@
     measured.paragraphs.forEach(function (parts) {
       parts.forEach(function (line) {
         ctx.fillText(line, x, y);
-        y += measured.lineSize * 1.22;
+        y += measured.lineSize * 1.3;
       });
-      y += measured.gap * 0.2;
+      y += measured.gap * 0.42;
     });
   }
   function drawLogo(ctx, img, x, y, w) {
