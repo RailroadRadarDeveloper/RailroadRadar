@@ -315,6 +315,26 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
 .unit-trip-signin a:hover{background:#171b70}
  .unit-trip-signin[hidden]{display:none!important}
 @media(max-width:480px){.unit-trip-signin{align-items:flex-start;flex-direction:column}}
+
+.ts-section{margin-top:32px;padding-top:24px;border-top:2px solid var(--line)}
+.ts-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:14px}
+.ts-head h2{margin:0;font:700 22px/1.2 var(--font);color:var(--navy)}
+.ts-head p{margin:0;font-size:13px;color:var(--muted)}
+.ts-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.ts-tab{height:34px;padding:0 12px;border-radius:4px;border:1px solid var(--field);background:var(--surface);color:var(--ink);font:700 13px/1 var(--font);cursor:pointer}
+.ts-tab.is-on{background:#07093e;border-color:#07093e;color:#fff}
+.ts-tab[data-fam="acela-nextgen"].is-on,.ts-tab[data-fam="acela-legacy"].is-on{background:#00B3E3;border-color:#00B3E3;color:#07093e}
+.ts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;list-style:none;margin:0;padding:0}
+.ts-card{background:var(--surface);border:1px solid var(--line);border-top:3px solid #00B3E3;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ts-card[data-fam="amtrak-airo"]{border-top-color:#07093e}
+.ts-card-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ts-card-title{font:700 15px/1.25 var(--font);color:var(--navy)}
+.ts-badge{font:700 11px/1 var(--font);padding:3px 6px;border-radius:4px;background:#e8f8e6;color:#087d00;text-transform:capitalize}
+.ts-badge.is-other{background:#eef1f6;color:#4b5568}
+.ts-ends{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:var(--ink)}
+.ts-ends a{color:#006e8c;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.ts-meta{font-size:12px;color:var(--muted)}
+.unit-trainset-card{border-left:4px solid #00B3E3}
 </style>
 </head>
 <body>
@@ -366,7 +386,22 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
       <p class="roster-count" id="roster-count" aria-live="polite"></p>
     </div>
     <p class="roster-msg" id="roster-msg" hidden></p>
-    <ul class="roster-list" id="roster-list"></ul>
+        <ul class="roster-list" id="roster-list"></ul>
+    <section class="ts-section" id="roster-trainsets" aria-labelledby="ts-roster-title">
+      <div class="ts-head">
+        <div>
+          <h2 id="ts-roster-title">Amtrak Combined Trainsets</h2>
+          <p>NextGen Acela (Avelia Liberty), Acela Legacy, and Amtrak Airo fixed trainsets with both ends linked.</p>
+        </div>
+      </div>
+      <div class="ts-tabs" id="ts-tabs" role="tablist" aria-label="Trainset Fleet">
+        <button type="button" class="ts-tab is-on" data-fam="all" role="tab" aria-selected="true">All Trainsets</button>
+        <button type="button" class="ts-tab" data-fam="acela-nextgen" role="tab" aria-selected="false">NextGen Acela</button>
+        <button type="button" class="ts-tab" data-fam="acela-legacy" role="tab" aria-selected="false">Acela Legacy</button>
+        <button type="button" class="ts-tab" data-fam="amtrak-airo" role="tab" aria-selected="false">Amtrak Airo</button>
+      </div>
+      <ul class="ts-grid" id="ts-grid"></ul>
+    </section>
   </section>
 </main>
 <main id="unit-roster" hidden></main>
@@ -418,9 +453,10 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=249a104f33"></script>
-<script src="/assets/js/mbta-locomotives.js?v=c0d0a13860"></script>
-<script src="/assets/js/amtrak-locomotives.js?v=f08507aa61"></script>
+<script src="/assets/js/unit-page.js?v=34beb5d93a"></script>
+<script src="/assets/js/mbta-locomotives.js?v=b095ee65db"></script>
+<script src="/assets/js/amtrak-trainsets.js?v=831dcacbcd"></script>
+<script src="/assets/js/amtrak-locomotives.js?v=66dab7239c"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
@@ -794,6 +830,49 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
     loadPairings();
   }
   watchRosterEditor();
+})();
+</script>
+
+<script>
+(function () {
+  var grid = document.getElementById('ts-grid');
+  var tabs = document.getElementById('ts-tabs');
+  if (!grid || !tabs || !window.rrAmtrakTrainsets) return;
+  var activeFam = 'all';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function unitLink(num, role) {
+    if (!num) return '<span class="ts-meta">Pending</span>';
+    var href = (typeof window.rrUnitPageHref === 'function') ? window.rrUnitPageHref('amtrak', num) : ('/roster/?agency=amtrak&unit=' + encodeURIComponent(num));
+    return '<a href="' + esc(href) + '">' + esc(role + ' ' + num) + '</a>';
+  }
+  function paint() {
+    var sets = window.rrAmtrakTrainsets.listSets(activeFam === 'all' ? '' : activeFam);
+    grid.innerHTML = sets.map(function (s) {
+      var st = String(s.status || 'active').replace(/_/g, ' ');
+      return '<li class="ts-card" data-fam="' + esc(s.family) + '">' +
+        '<div class="ts-card-top"><span class="ts-card-title">' + esc(s.familyLabel + ' · Set ' + s.setNumber) + '</span>' +
+        '<span class="ts-badge' + (s.status === 'active' ? '' : ' is-other') + '">' + esc(st) + '</span></div>' +
+        '<div class="ts-ends"><span>' + unitLink(s.endA, s.endARole) + '</span><span>↔</span><span>' + unitLink(s.endB, s.endBRole) + '</span></div>' +
+        '<div class="ts-meta">' + esc((s.service ? (s.service + ' · ') : '') + (s.coaches.length ? (s.coaches.length + ' coaches') : (s.note || 'Consist pending'))) + '</div>' +
+      '</li>';
+    }).join('');
+  }
+  tabs.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.ts-tab') : null;
+    if (!b) return;
+    activeFam = b.getAttribute('data-fam') || 'all';
+    tabs.querySelectorAll('.ts-tab').forEach(function (t) {
+      var on = t === b;
+      t.classList.toggle('is-on', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    paint();
+  });
+  if (window.rrAmtrakTrainsetsReady && typeof window.rrAmtrakTrainsetsReady.then === 'function') {
+    window.rrAmtrakTrainsetsReady.then(paint);
+  } else {
+    paint();
+  }
 })();
 </script>
 </body>

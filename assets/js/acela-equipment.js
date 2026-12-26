@@ -1,15 +1,13 @@
-/* Acela Equipment reports (live map): riders report ahead of time which Acela trains run as
-   NextGen (Avelia Liberty) or Legacy equipment between two dates. Reports live in Firestore
-   `acelaEquipment`; Acela train popups show today's majority with the newest agreeing reporter,
-   e.g. "Reported by Arturo K. and 2 Others". Names follow the rider's report display setting and
-   the verified badge, the same as Reported Unit reports (reportedByLabel / reportedByVerified).
-   Report from an Acela popup through the shared Report a Train form.
-   ?equipSample=1 (or window.rrAcelaEquipSample) uses clearly marked sample data and writes nothing. */
+/* Acela Equipment reports (live map) + Combined Trainset & Head-End reporting.
+   Riders report ahead of time which Acela trains run as NextGen (Avelia Liberty) or Legacy
+   equipment between two dates (Firestore `acelaEquipment`), AND can select a combined trainset
+   (NextGen Acela, Acela Legacy, or Amtrak Airo) and its leading head end so both ends are
+   recorded cleanly in `trainReports`. */
 (function () {
   'use strict';
   var COLLECTION = 'acelaEquipment';
-  var MAX_DAYS_AHEAD = 180;   // how far ahead a report may reach (open question)
-  var MAX_SPAN_DAYS = 120;    // longest From → Until range one report may cover
+  var MAX_DAYS_AHEAD = 180;
+  var MAX_SPAN_DAYS = 120;
   var TYPES = { nextgen: 'NextGen', legacy: 'Legacy' };
   var TYPE_DETAIL = { nextgen: 'Avelia Liberty', legacy: 'Original Acela' };
 
@@ -21,7 +19,6 @@
     try { return !!window.rrAcelaEquipSample || /[?&]equipSample=1(&|$)/.test(location.search); } catch (_) { return false; }
   }
 
-  // YYYY-MM-DD in Eastern time, the Northeast Corridor's local date.
   function easternDate(d) {
     try {
       var parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
@@ -47,7 +44,6 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
 
-  // Acela numbers are 2100–2299 on Amtrak; a train whose route says Acela always counts.
   function isAcelaNumber(n) {
     var v = parseInt(String(n || '').replace(/\D/g, ''), 10);
     return v >= 2100 && v <= 2299;
@@ -56,19 +52,15 @@
     return /acela/i.test(String(route || '')) || isAcelaNumber(num);
   }
 
-  // ---- Sample data (mockup only) ----
   function sampleReports() {
     var today = easternDate(new Date());
     return [
-      // 2153: today three riders say Legacy and one says NextGen (shows the Legacy map icon).
       { id: 's1', trainNumber: '2153', from: today, until: addDays(today, 30), type: 'legacy', uid: 'sample-a', reportedByLabel: 'Sample Rider A.', reportedByVerified: true, createdAtMs: 4 },
       { id: 's2', trainNumber: '2153', from: today, until: addDays(today, 20), type: 'legacy', uid: 'sample-b', reportedByLabel: 'Sample Rider B.', reportedByVerified: false, createdAtMs: 3 },
       { id: 's3', trainNumber: '2153', from: today, until: addDays(today, 14), type: 'legacy', uid: 'sample-c', reportedByLabel: 'Sample Rider C.', reportedByVerified: false, createdAtMs: 2 },
       { id: 's4', trainNumber: '2153', from: today, until: addDays(today, 7), type: 'nextgen', uid: 'sample-d', reportedByLabel: 'Sample Rider D.', reportedByVerified: false, createdAtMs: 5 },
-      // 2160: two riders say NextGen today (keeps the current NextGen icon).
       { id: 's6', trainNumber: '2160', from: today, until: addDays(today, 21), type: 'nextgen', uid: 'sample-f', reportedByLabel: 'Sample Rider F.', reportedByVerified: false, createdAtMs: 2 },
       { id: 's7', trainNumber: '2160', from: today, until: addDays(today, 10), type: 'nextgen', uid: 'sample-g', reportedByLabel: 'Sample Rider G.', reportedByVerified: false, createdAtMs: 1 },
-      // 2104: one rider says Legacy, starting in 10 days (nothing for today).
       { id: 's5', trainNumber: '2104', from: addDays(today, 10), until: addDays(today, 40), type: 'legacy', uid: 'sample-e', reportedByLabel: 'Sample Rider E.', reportedByVerified: false, createdAtMs: 1 }
     ];
   }
@@ -81,7 +73,6 @@
       try {
         var fs = window.firebase && firebase.firestore ? firebase.firestore() : null;
         if (!fs) { loaded = true; resolve(reports); return; }
-        // One range filter on `until`: reports that have not ended yet. No composite index needed.
         var day = easternDate(new Date());
         var run = function () { return fs.collection(COLLECTION).where('until', '>=', day).limit(500).get(); };
         var read = (window.rrFsCache && window.rrFsCache.query) ? window.rrFsCache.query('acelaEquipment:' + day, window.rrFsCache.PUBLIC_TTL, run) : run();
@@ -98,8 +89,6 @@
     return r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : (r.createdAtMs || 0);
   }
 
-  // Majority for one train on one date. One vote per rider (their newest matching report).
-  // latest is the newest report among the majority, whose reporter the label names.
   function summarize(trainNumber, ymd) {
     var byUid = {};
     reports.forEach(function (r) {
@@ -124,8 +113,6 @@
       latest: latest[top] ? latest[top].r : null };
   }
 
-  // Reporter name as stored with the report (the rider's display setting at report time),
-  // with the verified badge drawn the same way as Reported Unit reports.
   function reporterHtml(r) {
     var name = String((r && r.reportedByLabel) || '').trim() || 'A Rider';
     try {
@@ -143,7 +130,6 @@
     if (others > 0) html += ' and ' + others + (others === 1 ? ' Other' : ' Others');
     return html;
   }
-  // Riders who disagree with the majority, shown small under the label.
   function splitText(sum) {
     if (sum.tie) return '';
     var other = sum.type === 'nextgen' ? 'legacy' : 'nextgen';
@@ -152,30 +138,34 @@
   }
 
   // ---- Live map popup block (Acela trains) ----
-  // app-main.js createAmtrakPopupContent calls this; returns '' for non-Acela trains.
   var unitByTrain = {};
   function popupBlockInner(num) {
     var today = easternDate(new Date());
     var sum = loaded ? summarize(num, today) : null;
+    var unit = unitByTrain[num];
+    var ts = unit && unit.trainsetInfo ? unit.trainsetInfo : null;
     var body;
     if (!loaded) {
       body = '<div class="acela-equip-pop-label">Reported Equipment</div><div class="acela-equip-pop-type is-empty">Checking Reports...</div>';
-    } else if (!sum) {
-      body = '<div class="acela-equip-pop-label">Reported Equipment</div><div class="acela-equip-pop-type is-empty">No Reports Yet</div>';
-    } else {
+    } else if (sum) {
       var main = sum.tie ? 'NextGen or Legacy' : TYPES[sum.type];
       body = '<div class="acela-equip-pop-label">Reported Equipment</div>' +
         '<div class="acela-equip-pop-type" data-type="' + (sum.tie ? 'split' : sum.type) + '">' + esc(main) + '</div>' +
         '<div class="acela-equip-pop-src">' + sourceHtml(sum) + '</div>' +
         (splitText(sum) ? '<div class="acela-equip-pop-split">' + esc(splitText(sum)) + '</div>' : '');
+    } else if (ts && ts.familyLabel) {
+      var inferredType = ts.acelaEquipType || 'nextgen';
+      body = '<div class="acela-equip-pop-label">Reported Equipment</div>' +
+        '<div class="acela-equip-pop-type" data-type="' + esc(inferredType) + '">' + esc(ts.familyLabel) + '</div>';
+    } else {
+      body = '<div class="acela-equip-pop-label">Reported Equipment</div><div class="acela-equip-pop-type is-empty">No Reports Yet</div>';
     }
-    var unit = unitByTrain[num];
     if (unit && unit.unitHtml) body += unit.unitHtml;
     if (sampleMode()) body += '<div class="acela-equip-pop-sample"><span class="acela-equip-sample">Sample Data</span></div>';
     var safe = String(num).replace(/[^0-9]/g, '');
     return '<div class="loco-report-text">' + body + '</div>' +
       '<button type="button" class="popup-action-btn update-pairing-btn acela-equip-pop-btn" onclick="rrAcelaEquipReport(\'' + safe + '\')">Report Train</button>' +
-      (unit && unit.onclick ? '<button type="button" class="acela-equip-pop-unit-link" onclick="' + esc(unit.onclick) + '">' + (unit.hasUnit ? 'Update Unit Number' : 'Report Unit Number') + '</button>' : '');
+      (unit && unit.onclick ? '<button type="button" class="acela-equip-pop-unit-link" onclick="' + esc(unit.onclick) + '">' + (unit.hasUnit ? 'Update Trainset / Unit' : 'Report Trainset / Unit') + '</button>' : '');
   }
   function popupHtml(num, route, unit) {
     num = String(num || '').trim();
@@ -184,15 +174,21 @@
     if (!loaded) load().then(refreshPopups);
     return '<div class="loco-report-block acela-equip-pop" data-acela-train="' + esc(num) + '">' + popupBlockInner(num) + '</div>';
   }
-  // Map icon: true only when today's majority is Legacy (a tie, NextGen or no reports keep the NextGen icon).
+
   function isLegacyToday(num) {
     num = String(num || '').trim();
     if (!num) return false;
-    if (!loaded) { load().then(refreshPopups); return false; }
-    var sum = summarize(num, easternDate(new Date()));
-    return !!(sum && !sum.tie && sum.type === 'legacy');
+    if (!loaded) { load().then(refreshPopups); }
+    var sum = loaded ? summarize(num, easternDate(new Date())) : null;
+    if (sum && !sum.tie) return sum.type === 'legacy';
+    // Fall back to the active trainset report if no acelaEquipment vote exists today.
+    var u = unitByTrain[num];
+    if (u && u.trainsetInfo && u.trainsetInfo.acelaEquipType) {
+      return u.trainsetInfo.acelaEquipType === 'legacy';
+    }
+    return false;
   }
-  // Fill in any open popup once reports arrive or change, and swap Acela map icons to match.
+
   function refreshPopups() {
     try { if (window.rrAcelaEquipRefreshIcons) window.rrAcelaEquipRefreshIcons(); } catch (_) {}
     document.querySelectorAll('.acela-equip-pop[data-acela-train]').forEach(function (n) {
@@ -200,7 +196,9 @@
     });
   }
 
-  // Signed-out riders get the same sign-in prompt the map uses for Report a Train.
+  function currentUid() {
+    try { return (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.uid) || ''; } catch (_) { return ''; }
+  }
   function requireSignIn() {
     if (currentUid()) return true;
     try { showNotification('Sign in to report Acela equipment.', 'error'); } catch (_) {}
@@ -215,17 +213,180 @@
     }
   }
 
-  // Acela equipment selection is embedded in the shared Report a Train form.
+  // ---- Combined Trainset & Head-End Picker inside Report a Train ----
   function el(id) { return document.getElementById(id); }
   var chosenType = '';
+  var chosenSetId = '';
+  var chosenLeadingEnd = '';
 
-  function setType(t) {
+  function tsApi() { return window.rrAmtrakTrainsets || null; }
+
+  function ensureTrainsetPickerDom() {
+    var locosList = el('report-locos-list');
+    if (!locosList || !locosList.parentNode) return null;
+    var wrap = el('rr-trainset-picker-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'rr-trainset-picker-wrap';
+      wrap.hidden = true;
+      wrap.innerHTML =
+        '<div id="rr-trainset-acela-box" class="rr-trainset-box">' +
+          '<p class="rr-trainset-box-title" id="rr-trainset-box-title">Combined Trainset &amp; Head End</p>' +
+          '<label for="rr-trainset-select">Select Trainset</label>' +
+          '<select id="rr-trainset-select" class="rr-trainset-select"><option value="">None / Enter individual unit below</option></select>' +
+          '<div id="rr-headend-wrap" class="rr-headend-wrap" hidden>' +
+            '<span class="rr-headend-label" id="rr-headend-label">Which End Is Leading? (Direction of Travel)</span>' +
+            '<div class="rr-headend-choices" id="rr-headend-choices" role="group" aria-labelledby="rr-headend-label"></div>' +
+          '</div>' +
+          '<div id="rr-trainset-preview" class="rr-trainset-preview" hidden></div>' +
+          '<button type="button" id="rr-trainset-clear" class="rr-trainset-clear" hidden>Clear Trainset Selection</button>' +
+        '</div>';
+      locosList.parentNode.insertBefore(wrap, locosList);
+      var sel = el('rr-trainset-select');
+      if (sel) {
+        sel.addEventListener('change', function () {
+          chosenSetId = String(sel.value || '').trim();
+          chosenLeadingEnd = '';
+          var api = tsApi();
+          var set = api && chosenSetId ? api.byId(chosenSetId) : null;
+          if (set) {
+            if (set.acelaEquipType && isAcelaNumber(reportTrainNumber())) {
+              setType(set.acelaEquipType, true);
+            }
+            if (set.endA && !set.endB) chosenLeadingEnd = 'endA';
+            else if (set.endB && !set.endA) chosenLeadingEnd = 'endB';
+          }
+          renderHeadEndPicker();
+        });
+      }
+      var clearBtn = el('rr-trainset-clear');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+          chosenSetId = '';
+          chosenLeadingEnd = '';
+          if (sel) sel.value = '';
+          renderHeadEndPicker();
+        });
+      }
+    }
+    return wrap;
+  }
+
+  function populateTrainsetSelect(acelaMode) {
+    var sel = el('rr-trainset-select');
+    var api = tsApi();
+    if (!sel || !api) return;
+    var groups = [];
+    if (acelaMode) {
+      if (!chosenType || chosenType === 'nextgen') {
+        groups.push({ label: 'NextGen Acela (Avelia Liberty)', sets: api.listSets('acela-nextgen') });
+      }
+      if (!chosenType || chosenType === 'legacy') {
+        groups.push({ label: 'Acela Legacy (1st Gen)', sets: api.listSets('acela-legacy') });
+      }
+    } else {
+      groups.push({ label: 'Amtrak Airo Trainsets', sets: api.listSets('amtrak-airo') });
+      groups.push({ label: 'NextGen Acela (Avelia Liberty)', sets: api.listSets('acela-nextgen') });
+      groups.push({ label: 'Acela Legacy (1st Gen)', sets: api.listSets('acela-legacy') });
+    }
+    var html = '<option value="">' + (acelaMode ? 'Pick an Acela Trainset (Optional)' : 'Pick a Combined Trainset (Airo / Acela, Optional)') + '</option>';
+    groups.forEach(function (g) {
+      var usable = g.sets.filter(function (s) { return s.endA || s.endB; });
+      if (!usable.length) return;
+      html += '<optgroup label="' + esc(g.label) + '">';
+      usable.forEach(function (s) {
+        var ends = [s.endA, s.endB].filter(Boolean).join(' / ');
+        var statusTag = s.status && s.status !== 'active' ? (' · ' + s.status.replace(/_/g, ' ')) : '';
+        var label = 'Set ' + s.setNumber + (ends ? (' (' + ends + ')') : '') + (s.service ? (' · ' + s.service) : '') + statusTag;
+        html += '<option value="' + esc(s.id) + '"' + (s.id === chosenSetId ? ' selected' : '') + '>' + esc(label) + '</option>';
+      });
+      html += '</optgroup>';
+    });
+    sel.innerHTML = html;
+    if (chosenSetId && !sel.querySelector('option[value="' + chosenSetId.replace(/"/g, '') + '"]')) {
+      chosenSetId = '';
+      chosenLeadingEnd = '';
+    } else {
+      sel.value = chosenSetId;
+    }
+  }
+
+  function renderHeadEndPicker() {
+    var api = tsApi();
+    var set = api && chosenSetId ? api.byId(chosenSetId) : null;
+    var hw = el('rr-headend-wrap');
+    var choices = el('rr-headend-choices');
+    var preview = el('rr-trainset-preview');
+    var clearBtn = el('rr-trainset-clear');
+    if (!hw || !choices || !preview) return;
+    if (!set) {
+      hw.hidden = true;
+      preview.hidden = true;
+      if (clearBtn) clearBtn.hidden = true;
+      return;
+    }
+    if (clearBtn) clearBtn.hidden = false;
+    var ends = [];
+    if (set.endA) ends.push({ key: 'endA', num: set.endA, role: set.endARole, endLabel: set.endALabel, partner: set.endB });
+    if (set.endB) ends.push({ key: 'endB', num: set.endB, role: set.endBRole, endLabel: set.endBLabel, partner: set.endA });
+    hw.hidden = !ends.length;
+    choices.innerHTML = ends.map(function (e) {
+      var on = chosenLeadingEnd === e.key;
+      return '<button type="button" class="rr-headend-btn' + (on ? ' is-on' : '') + '" data-end="' + e.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="rr-headend-btn-main">' + esc(e.role + ' ' + e.num + ' Leading') + '</span>' +
+        '<span class="rr-headend-btn-sub">' + esc(e.endLabel + (e.partner ? (' · Trailing: ' + e.partner) : '')) + '</span>' +
+        '</button>';
+    }).join('');
+    choices.querySelectorAll('.rr-headend-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        chosenLeadingEnd = btn.getAttribute('data-end') || '';
+        renderHeadEndPicker();
+      });
+    });
+    if (chosenLeadingEnd) {
+      var lead = chosenLeadingEnd === 'endB' ? { num: set.endB, role: set.endBRole, label: set.endBLabel } : { num: set.endA, role: set.endARole, label: set.endALabel };
+      var trail = chosenLeadingEnd === 'endB' ? { num: set.endA, role: set.endARole, label: set.endALabel } : { num: set.endB, role: set.endBRole, label: set.endBLabel };
+      preview.hidden = false;
+      preview.innerHTML = '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong><br>' +
+        'Leading: <strong>' + esc(lead.role + ' ' + lead.num) + '</strong> (' + esc(lead.label) + ')' +
+        (trail.num ? (' · Trailing: <strong>' + esc(trail.role + ' ' + trail.num) + '</strong>') : '');
+    } else {
+      preview.hidden = false;
+      preview.innerHTML = '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong> — Pick which end is leading above.';
+    }
+  }
+
+  function getTrainsetFormLocomotives() {
+    var api = tsApi();
+    if (!api || !chosenSetId) return null;
+    var set = api.byId(chosenSetId);
+    if (!set) return null;
+    if (!chosenLeadingEnd) {
+      return { error: 'Pick which end of ' + set.familyLabel + ' Set ' + set.setNumber + ' is leading.' };
+    }
+    return { locomotives: api.buildConsistLocomotives(set, chosenLeadingEnd), set: set, leadingEnd: chosenLeadingEnd };
+  }
+
+  function setType(t, keepSet) {
     chosenType = t;
     document.querySelectorAll('#rr-acela-equipment-fields .acela-equip-choice').forEach(function (b) {
       var on = b.getAttribute('data-type') === t;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    if (!keepSet && chosenSetId) {
+      var api = tsApi();
+      var set = api ? api.byId(chosenSetId) : null;
+      if (set && t && set.acelaEquipType && set.acelaEquipType !== t) {
+        chosenSetId = '';
+        chosenLeadingEnd = '';
+      }
+    }
+    var agency = String((el('report-agency') || {}).value || '').toLowerCase();
+    if (agency === 'amtrak') {
+      populateTrainsetSelect(isAcelaNumber(reportTrainNumber()));
+      renderHeadEndPicker();
+    }
   }
 
   function currentSummaryHtml(num) {
@@ -248,30 +409,65 @@
   function reportTrainNumber() {
     var extra = el('report-train-extra-btn');
     if (extra && extra.getAttribute('aria-pressed') === 'true') return String((el('report-train-number') || {}).value || '').trim();
-    return String((el('report-train-select') || {}).value || '').trim();
+    var selVal = String((el('report-train-select') || {}).value || '').trim();
+    if (selVal) return selVal;
+    return String((el('report-train-number') || {}).value || '').trim();
   }
   function refreshEquipmentFields() {
     var wrap = el('rr-acela-equipment-fields');
-    if (!wrap) return;
     var agency = String((el('report-agency') || {}).value || '').toLowerCase();
-    var active = agency === 'amtrak' && isAcelaNumber(reportTrainNumber());
-    wrap.hidden = !active;
-    if (!active) { setType(''); return; }
-    var today = easternDate(new Date());
-    [el('rr-acela-equipment-from'), el('rr-acela-equipment-until')].forEach(function (input) {
-      if (!input) return;
-      input.min = today; input.max = addDays(today, MAX_DAYS_AHEAD);
-      if (!input.value) input.value = today;
-    });
-    refreshFormSummary();
+    var acelaActive = agency === 'amtrak' && isAcelaNumber(reportTrainNumber());
+    if (wrap) {
+      wrap.hidden = !acelaActive;
+      if (!acelaActive) { setType('', true); }
+      else {
+        var today = easternDate(new Date());
+        [el('rr-acela-equipment-from'), el('rr-acela-equipment-until')].forEach(function (input) {
+          if (!input) return;
+          input.min = today; input.max = addDays(today, MAX_DAYS_AHEAD);
+          if (!input.value) input.value = today;
+        });
+        refreshFormSummary();
+      }
+    }
+    var tsWrap = ensureTrainsetPickerDom();
+    if (tsWrap) {
+      var showTs = agency === 'amtrak' && !!tsApi();
+      tsWrap.hidden = !showTs;
+      if (showTs) {
+        var title = el('rr-trainset-box-title');
+        if (title) title.textContent = acelaActive ? 'Acela Trainset & Head End' : 'Combined Trainset & Head End (Airo / Acela)';
+        populateTrainsetSelect(acelaActive);
+        renderHeadEndPicker();
+      } else {
+        chosenSetId = '';
+        chosenLeadingEnd = '';
+      }
+    }
   }
   function resetEquipmentForm() {
     var today = easternDate(new Date());
-    setType('');
+    chosenSetId = '';
+    chosenLeadingEnd = '';
+    setType('', true);
     [el('rr-acela-equipment-from'), el('rr-acela-equipment-until')].forEach(function (input) {
       if (input) input.value = today;
     });
+    var sel = el('rr-trainset-select');
+    if (sel) sel.value = '';
     refreshEquipmentFields();
+  }
+  function prefillTrainset(setId, leadingEndKey) {
+    ensureTrainsetPickerDom();
+    chosenSetId = String(setId || '').trim();
+    chosenLeadingEnd = String(leadingEndKey || '').trim();
+    var api = tsApi();
+    var set = api && chosenSetId ? api.byId(chosenSetId) : null;
+    if (set && set.acelaEquipType && isAcelaNumber(reportTrainNumber())) {
+      setType(set.acelaEquipType, true);
+    }
+    populateTrainsetSelect(isAcelaNumber(reportTrainNumber()));
+    renderHeadEndPicker();
   }
   function getEquipmentFormData(agency, trainNumber) {
     if (String(agency || '').toLowerCase() !== 'amtrak' || !isAcelaNumber(trainNumber) || !TYPES[chosenType]) return null;
@@ -280,90 +476,100 @@
     var today = easternDate(new Date());
     if (!from || !until) return { error: 'Choose the Acela equipment date range.' };
     if (from < today) return { error: 'Equipment reports can start today or later.' };
-    if (until < from) return { error: 'Equipment Until must be on or after From.' };
+    if (until < from) return { error: 'Until must be on or after From.' };
     if (daysBetween(today, until) > MAX_DAYS_AHEAD) return { error: 'Equipment reports can reach up to ' + MAX_DAYS_AHEAD + ' days ahead.' };
     if (daysBetween(from, until) > MAX_SPAN_DAYS) return { error: 'One equipment report can cover up to ' + MAX_SPAN_DAYS + ' days.' };
-    return { trainNumber: String(trainNumber), from: from, until: until, type: chosenType };
+    return { trainNumber: String(trainNumber).replace(/\D/g, ''), from: from, until: until, type: chosenType };
   }
 
-  function setError(msg) {
+  function showErr(msg) {
     var e = el('acela-equip-error');
     if (!e) return;
     e.textContent = msg || '';
-    e.classList.toggle('visible', !!msg);
-  }
-
-  function currentUid() {
-    try { if (typeof rrAuthUser === 'function') { var u = rrAuthUser(); if (u) return u.uid; } } catch (_) {}
-    try { return firebase.auth().currentUser.uid; } catch (_) { return ''; }
-  }
-
-  // Same public identity as Report a Train: the label from the rider's display setting, the
-  // display mode, and the verified flag. No email or raw account name is stored.
-  function reporterIdentity() {
-    var user = null;
-    try { user = (typeof rrAuthUser === 'function' && rrAuthUser()) || firebase.auth().currentUser; } catch (_) {}
-    var settings = null;
-    try { settings = typeof currentUserSettings !== 'undefined' ? currentUserSettings : null; } catch (_) {}
-    var mode = (settings && settings.reportDisplayMode) || 'first_initial';
-    var label = '';
-    try { if (typeof computeReporterLabel === 'function') label = computeReporterLabel(settings, user && user.displayName, user && user.email); } catch (_) {}
-    label = String(label || 'Anonymous').slice(0, 120);
-    var verified = false;
-    try { verified = !!(user && typeof isVerifiedReporterUid === 'function' && isVerifiedReporterUid(user.uid)); } catch (_) {}
-    return { label: label, mode: mode, verified: verified };
+    e.classList.toggle('show', !!msg);
   }
 
   function saveEquipmentReport(data) {
-    data = data || {};
-    var num = String(data.trainNumber || '').trim(), from = String(data.from || ''), until = String(data.until || '');
-    var today = easternDate(new Date());
+    if (!data || !TYPES[data.type]) return Promise.resolve(null);
+    if (!requireSignIn()) return Promise.reject(new Error('Sign in to report Acela equipment.'));
+    var num = String(data.trainNumber || '').replace(/\D/g, '');
     if (!isAcelaNumber(num)) return Promise.reject(new Error('Enter an Acela train number, like 2153.'));
+    var from = String(data.from || '');
+    var until = String(data.until || '');
+    var today = easternDate(new Date());
     if (!from || !until) return Promise.reject(new Error('Choose the Acela equipment date range.'));
     if (from < today) return Promise.reject(new Error('Equipment reports can start today or later.'));
-    if (until < from) return Promise.reject(new Error('Equipment Until must be on or after From.'));
+    if (until < from) return Promise.reject(new Error('Until must be on or after From.'));
     if (daysBetween(today, until) > MAX_DAYS_AHEAD) return Promise.reject(new Error('Equipment reports can reach up to ' + MAX_DAYS_AHEAD + ' days ahead.'));
     if (daysBetween(from, until) > MAX_SPAN_DAYS) return Promise.reject(new Error('One equipment report can cover up to ' + MAX_SPAN_DAYS + ' days.'));
-    if (!TYPES[data.type]) return Promise.reject(new Error('Choose NextGen or Legacy.'));
-    var uid = currentUid();
-    if (!uid) return Promise.reject(new Error('Sign in to report Acela equipment.'));
-    var who = reporterIdentity();
-    var doc = { trainNumber: num, from: from, until: until, type: data.type, uid: uid,
-      reportedByLabel: who.label, reportedByDisplayMode: who.mode, reportedByVerified: who.verified };
-    function done() {
-      reports.push(Object.assign({ id: 'local-' + Date.now(), createdAtMs: Date.now() }, doc));
-      refreshPopups();
-      return { sample: sampleMode() };
+    var label = 'A Rider', mode = 'first_initial', verified = false;
+    try {
+      if (typeof getCurrentReporterAttribution === 'function') {
+        var attr = getCurrentReporterAttribution();
+        if (attr) {
+          label = String(attr.label || '').trim() || label;
+          mode = attr.displayMode || mode;
+          verified = !!attr.verified;
+        }
+      }
+    } catch (_) {}
+    var doc = {
+      trainNumber: num, from: from, until: until, type: data.type,
+      uid: currentUid(), reportedByLabel: label.slice(0, 120),
+      reportedByDisplayMode: mode, reportedByVerified: verified,
+      createdAt: sampleMode() ? null : firebase.firestore.FieldValue.serverTimestamp()
+    };
+    if (sampleMode()) {
+      doc.id = 'sample-' + Date.now(); doc.createdAtMs = Date.now();
+      reports.push(doc); refreshPopups(); refreshFormSummary();
+      return Promise.resolve(doc);
     }
-    if (sampleMode()) return Promise.resolve(done());
-    return firebase.firestore().collection(COLLECTION).add(Object.assign({}, doc, { createdAt: firebase.firestore.FieldValue.serverTimestamp() })).then(function () {
-      if (window.rrFsCache) window.rrFsCache.dropPrefix('acelaEquipment:');
-      return done();
+    return firebase.firestore().collection(COLLECTION).add(doc).then(function (ref) {
+      doc.id = ref.id; doc.createdAtMs = Date.now();
+      reports.push(doc);
+      if (window.rrFsCache && window.rrFsCache.invalidate) window.rrFsCache.invalidate('acelaEquipment:');
+      refreshPopups(); refreshFormSummary();
+      return doc;
     });
   }
 
-  function wire() {
+  function wireEmbeddedForm() {
     var wrap = el('rr-acela-equipment-fields');
-    if (!wrap || wrap.getAttribute('data-wired') === '1') return;
-    wrap.setAttribute('data-wired', '1');
-    wrap.querySelectorAll('.acela-equip-choice').forEach(function (b) {
-      b.addEventListener('click', function () { setType(b.getAttribute('data-type')); refreshFormSummary(); });
-    });
+    if (wrap && !wrap.__rrAcelaWired) {
+      wrap.__rrAcelaWired = true;
+      wrap.querySelectorAll('.acela-equip-choice').forEach(function (b) {
+        b.addEventListener('click', function () {
+          setType(chosenType === b.getAttribute('data-type') ? '' : b.getAttribute('data-type'));
+        });
+      });
+    }
     ['report-agency', 'report-train-select', 'report-train-number', 'report-train-extra-btn'].forEach(function (id) {
       var node = el(id);
-      if (node) node.addEventListener(id === 'report-train-number' ? 'input' : 'change', refreshEquipmentFields);
-      if (node && id === 'report-train-extra-btn') node.addEventListener('click', refreshEquipmentFields);
+      if (!node || node.__rrAcelaWatch) return;
+      node.__rrAcelaWatch = true;
+      node.addEventListener('change', refreshEquipmentFields);
+      node.addEventListener('input', refreshEquipmentFields);
+      node.addEventListener('click', function () { setTimeout(refreshEquipmentFields, 0); });
     });
-    window.rrAcelaEquipRefreshForm = refreshEquipmentFields;
-    window.rrAcelaEquipResetForm = resetEquipmentForm;
-    refreshEquipmentFields();
+    if (window.rrAmtrakTrainsets && typeof window.rrAmtrakTrainsets.onReady === 'function') {
+      window.rrAmtrakTrainsets.onReady(refreshEquipmentFields);
+    }
   }
+
+  window.rrAcelaEquipRefreshForm = refreshEquipmentFields;
+  window.rrAcelaEquipResetForm = resetEquipmentForm;
+  window.rrAcelaEquipPrefillTrainset = prefillTrainset;
+  window.rrTrainsetGetFormLocomotives = getTrainsetFormLocomotives;
   window.rrAcelaEquipPopupHtml = popupHtml;
   window.rrAcelaEquipReport = reportFromPopup;
   window.rrAcelaEquipGetFormData = getEquipmentFormData;
   window.rrAcelaEquipSave = saveEquipmentReport;
   window.rrAcelaEquipSummarize = summarize;
   window.rrAcelaEquipIsLegacy = isLegacyToday;
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
-  if (sampleMode()) load().then(refreshPopups);
+  window.rrAcelaEquipSampleMode = sampleMode;
+  window.rrAcelaEquipLoad = load;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireEmbeddedForm);
+  else wireEmbeddedForm();
+  load().then(refreshPopups);
 })();

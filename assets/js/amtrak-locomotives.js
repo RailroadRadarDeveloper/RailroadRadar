@@ -1,5 +1,7 @@
 /* Amtrak locomotive roster search for the Report a Train form.
-   Expands the published series into searchable unit numbers and overlays named special-paint units. */
+   Expands the published series into searchable unit numbers and overlays named special-paint units.
+   Delegates Acela Legacy, NextGen Acela, and Amtrak Airo power cars/cab cars to rrAmtrakTrainsets
+   so trainsets never fall back to GE P42DC or collide with Caltrans units on Acela trains. */
 (function(root){
   'use strict';
   var URL='/assets/data/amtrak-locomotives.json?v=20261115a';
@@ -44,20 +46,84 @@
     });
     list.forEach(function(row){keys(row.number).forEach(function(k){if(!byKey[k])byKey[k]=row;});});
   }
-  function byNumber(raw){var ks=keys(raw);for(var i=0;i<ks.length;i++)if(byKey[ks[i]])return byKey[ks[i]];return null;}
-  function iconFor(raw){var row=byNumber(raw);return row?row.iconUrl:'';}
-  function search(query,limit){
+  function trainsetRowFor(raw,ctx){
+    var ts=root.rrAmtrakTrainsets;
+    if(!ts||typeof ts.byUnit!=='function')return null;
+    var match=ts.byUnit(raw,ctx);
+    if(!match)return null;
+    // On non-Acela trains, keep Caltrans F59PHI (2001-2015) and SC-44 (2101-2124) unless Acela context is given.
+    if(match.ambiguousWithCaltrans&&!(ctx&&ts.isAcelaContext(ctx)))return null;
+    return {
+      number:match.unitId,
+      type:match.familyLabel,
+      paint:'Set '+match.setNumber+' · '+match.endRole,
+      iconUrl:match.iconUrl||'/assets/amtrak-acela.png',
+      special:true,
+      trainset:match.set,
+      trainsetMatch:match
+    };
+  }
+  function byNumber(raw,ctx){
+    var ts=root.rrAmtrakTrainsets;
+    var tsRow=trainsetRowFor(raw,ctx);
+    if(tsRow)return tsRow;
+    // Never classify bare trainset numbers (1-28) as GE P42DC when reporting an Acela train.
+    if(ctx&&ts&&ts.isAcelaContext(ctx)){
+      var n=parseInt(String(raw||'').trim(),10);
+      if(Number.isFinite(n)&&n>=1&&n<=28)return null;
+    }
+    var ks=keys(raw);
+    for(var i=0;i<ks.length;i++)if(byKey[ks[i]])return byKey[ks[i]];
+    return null;
+  }
+  function iconFor(raw,ctx){var row=byNumber(raw,ctx);return row?row.iconUrl:'';}
+  function search(query,limit,ctx){
     var q=String(query||'').trim().toUpperCase().replace(/[\s_-]+/g,'');
     if(!q)return [];
     var scored=[];
-    list.forEach(function(row){
-      if(typeof root.rrRosterRemoved==='function'&&root.rrRosterRemoved('amtrak',row.number))return;
-      if(typeof root.rrEquipmentLocoLookup==='function'){var equipment=root.rrEquipmentLocoLookup('amtrak',row.number);if(equipment&&equipment.reportingSuspended)return;}
-      var n=row.number.toUpperCase().replace(/[\s_-]+/g,''),bare=/^\d+$/.test(n)?String(parseInt(n,10)):'';
-      var idx=n.indexOf(q),bi=bare?bare.indexOf(q):-1;
-      if(idx<0&&bi<0)return;
-      scored.push({row:row,rank:(n===q||bare===q)?0:((idx===0||bi===0)?1:2)});
-    });
+    var seen=Object.create(null);
+    var ts=root.rrAmtrakTrainsets;
+    var acelaOnly=!!(ctx&&ts&&ts.isAcelaContext(ctx));
+    // Include trainset power cars & cab cars in search results (prioritized on Acela trains).
+    if(ts&&typeof ts.listSets==='function'){
+      ts.listSets().forEach(function(set){
+        if(acelaOnly&&set.family!=='acela-nextgen'&&set.family!=='acela-legacy')return;
+        [['endA',set.endA,set.endARole],['endB',set.endB,set.endBRole]].forEach(function(pair){
+          var num=pair[1];
+          if(!num)return;
+          var n=num.toUpperCase();
+          var setTag=('SET'+set.setNumber);
+          var idx=n.indexOf(q);
+          var setMatch=acelaOnly&&(String(set.setNumber)===q||setTag.indexOf(q)===0);
+          if(idx<0&&!setMatch)return;
+          if(seen[n])return;
+          seen[n]=true;
+          scored.push({
+            row:{
+              number:num,
+              type:set.familyLabel,
+              paint:'Set '+set.setNumber+' · '+pair[2],
+              iconUrl:set.iconUrl||'/assets/amtrak-acela.png',
+              special:true,
+              trainset:set,
+              endKey:pair[0]
+            },
+            rank:(n===q)?0:(setMatch?0:(idx===0?1:2))
+          });
+        });
+      });
+    }
+    if(!acelaOnly){
+      list.forEach(function(row){
+        if(seen[row.number.toUpperCase()])return;
+        if(typeof root.rrRosterRemoved==='function'&&root.rrRosterRemoved('amtrak',row.number))return;
+        if(typeof root.rrEquipmentLocoLookup==='function'){var equipment=root.rrEquipmentLocoLookup('amtrak',row.number);if(equipment&&equipment.reportingSuspended)return;}
+        var n=row.number.toUpperCase().replace(/[\s_-]+/g,''),bare=/^\d+$/.test(n)?String(parseInt(n,10)):'';
+        var idx=n.indexOf(q),bi=bare?bare.indexOf(q):-1;
+        if(idx<0&&bi<0)return;
+        scored.push({row:row,rank:(n===q||bare===q)?0:((idx===0||bi===0)?1:2)});
+      });
+    }
     scored.sort(function(a,b){return a.rank-b.rank||(Number(a.row.number)-Number(b.row.number))||a.row.number.localeCompare(b.row.number);});
     return scored.slice(0,limit>0?limit:8).map(function(x){return x.row;});
   }

@@ -211,6 +211,7 @@
   function knownLoco(agency, id, unit) {
     if (unit && (unit.specialOverride || unit.locoType)) return true;
     if (agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' && root.rrMbtaLocoByNumber(id)) return true;
+    if (agency === 'amtrak' && root.rrAmtrakTrainsets && typeof root.rrAmtrakTrainsets.byUnit === 'function' && root.rrAmtrakTrainsets.byUnit(id)) return true;
     if (agency === 'amtrak' && typeof root.rrAmtrakLocoByNumber === 'function' && root.rrAmtrakLocoByNumber(id)) return true;
     if (typeof root.rrEquipmentLocoLookup === 'function' && root.rrEquipmentLocoLookup(agency, id)) return true;
     return false;
@@ -222,16 +223,19 @@
     }
     var equip = typeof root.rrEquipmentLocoLookup === 'function' ? root.rrEquipmentLocoLookup(agency, id) : null;
     var mbta = agency === 'mbta' && typeof root.rrMbtaLocoByNumber === 'function' ? root.rrMbtaLocoByNumber(id) : null;
+    var tsMatch = agency === 'amtrak' && root.rrAmtrakTrainsets && typeof root.rrAmtrakTrainsets.byUnit === 'function'
+      ? root.rrAmtrakTrainsets.byUnit(id) : null;
     var amtrak = agency === 'amtrak' && typeof root.rrAmtrakLocoByNumber === 'function' ? root.rrAmtrakLocoByNumber(id) : null;
     var row = equip || null;
-    var type = (row && row.type) || (mbta && mbta.type) || (amtrak && amtrak.type) || '';
-    var paint = (row && (row.name || row.paint)) || (mbta && mbta.paint) || (amtrak && amtrak.paint) || '';
-    var icon = (row && row.iconUrl) || '';
+    var type = (row && row.type) || (mbta && mbta.type) || (tsMatch && tsMatch.familyLabel) || (amtrak && amtrak.type) || '';
+    var paint = (row && (row.name || row.paint)) || (mbta && mbta.paint) || (tsMatch ? ('Set ' + tsMatch.setNumber + ' · ' + tsMatch.endRole) : '') || (amtrak && amtrak.paint) || '';
+    var icon = (row && row.iconUrl) || (tsMatch && tsMatch.iconUrl) || '';
     if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoIconFor === 'function') icon = root.rrMbtaLocoIconFor(id) || '';
     if (!icon && agency === 'amtrak' && typeof root.rrAmtrakLocoIconFor === 'function') icon = root.rrAmtrakLocoIconFor(id) || '';
     if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoTypeIcon === 'function') icon = root.rrMbtaLocoTypeIcon(type) || '';
-    var rostered = !!(mbta || amtrak || (equip && (equip.type || equip.name || equip.paint || equip.iconUrl)));
-    return { id: canonId(id), type: type, paint: paint, icon: icon, rostered: rostered };
+    var rostered = !!(mbta || tsMatch || amtrak || (equip && (equip.type || equip.name || equip.paint || equip.iconUrl)));
+    var caltransAlt = (tsMatch && tsMatch.ambiguousWithCaltrans && amtrak && !/acela|airo/i.test(String(amtrak.type || ''))) ? amtrak : null;
+    return { id: canonId(id), type: type, paint: paint, icon: icon, rostered: rostered, trainsetMatch: tsMatch, caltransAlt: caltransAlt };
   }
 
   function idVariants(id) {
@@ -382,7 +386,15 @@
       function unitLabel(u) {
         return link(agency, u.id, u.unitName && u.unitName !== u.id ? (u.id + ' · ' + u.unitName) : u.id);
       }
-      if (status.kind === 'cab' || status.kind === 'with') {
+      var tsRep = (agency === 'amtrak' && root.rrAmtrakTrainsets && typeof root.rrAmtrakTrainsets.detectFromReport === 'function')
+        ? root.rrAmtrakTrainsets.detectFromReport(rep) : null;
+      if (tsRep) {
+        var endBits = [];
+        if (tsRep.leadingUnit) endBits.push('Leading: ' + link(agency, tsRep.leadingUnit, tsRep.leadingRole + ' ' + tsRep.leadingUnit));
+        if (tsRep.trailingUnit) endBits.push('Trailing: ' + link(agency, tsRep.trailingUnit, tsRep.trailingRole + ' ' + tsRep.trailingUnit));
+        head = '<p class="unit-pair-label">' + esc(tsRep.familyLabel + ' · Set ' + tsRep.setNumber) +
+          (endBits.length ? (' · ' + endBits.join(' · ')) : '') + '</p>';
+      } else if (status.kind === 'cab' || status.kind === 'with') {
         var pairBits = [];
         if (status.cabs.length) pairBits.push('Cab Car ' + status.cabs.map(unitLabel).join(', '));
         if (status.locos.length) pairBits.push((status.cabs.length ? '' : 'With ') + status.locos.map(unitLabel).join(', '));
@@ -390,9 +402,29 @@
       } else {
         head = '<p class="unit-solo">Running Solo</p>';
       }
-      nowHtml = '<h2>Current Pairing</h2>' + head +
+      nowHtml = '<h2>' + (tsRep ? 'Current Assignment' : 'Current Pairing') + '</h2>' + head +
         '<p class="unit-service">' + esc(bits.join(' · ')) + '</p>' +
         (meta ? '<p class="unit-meta">' + esc(meta) + '</p>' : '');
+    }
+    var trainsetCardHtml = '';
+    if (who.trainsetMatch && who.trainsetMatch.set) {
+      var tm = who.trainsetMatch;
+      var ts = tm.set;
+      var statusLabel = String(ts.status || 'active').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      var endAHtml = ts.endA ? (sameId(ts.endA, who.id) ? ('<strong>' + esc(ts.endARole + ' ' + ts.endA) + '</strong> (This Unit)') : link(agency, ts.endA, ts.endARole + ' ' + ts.endA)) : 'Not Assigned';
+      var endBHtml = ts.endB ? (sameId(ts.endB, who.id) ? ('<strong>' + esc(ts.endBRole + ' ' + ts.endB) + '</strong> (This Unit)') : link(agency, ts.endB, ts.endBRole + ' ' + ts.endB)) : 'Not Assigned';
+      var consistCars = [];
+      if (ts.endA) consistCars.push(ts.endA);
+      if (Array.isArray(ts.coaches) && ts.coaches.length) consistCars = consistCars.concat(ts.coaches);
+      if (ts.endB) consistCars.push(ts.endB);
+      trainsetCardHtml =
+        '<article class="unit-now unit-trainset-card">' +
+          '<h2>Combined Trainset · ' + esc(ts.familyLabel + ' Set ' + ts.setNumber) + '</h2>' +
+          '<p class="unit-service"><strong>' + esc(ts.endALabel) + ':</strong> ' + endAHtml + ' &nbsp;↔&nbsp; <strong>' + esc(ts.endBLabel) + ':</strong> ' + endBHtml + '</p>' +
+          (consistCars.length ? ('<p class="unit-meta">Consist: ' + esc(consistCars.join(' · ')) + '</p>') : '') +
+          '<p class="unit-meta">Status: ' + esc(statusLabel) + (ts.service ? (' · ' + esc(ts.service)) : '') + (ts.detail ? (' · ' + esc(ts.detail)) : '') + '</p>' +
+          (who.caltransAlt ? ('<p class="unit-meta">Note: Number ' + esc(who.id) + ' is also shared with ' + esc(who.caltransAlt.type) + ' #' + esc(who.id) + ' in California Amtrak service.</p>') : '') +
+        '</article>';
     }
     var groups = {};
     var order = [];
@@ -436,13 +468,14 @@
           '<p class="unit-crumb"><a href="/roster/">Roster</a></p>' +
           '<div class="unit-hero-row">' + icon +
             '<div><h1 id="unit-title">' + esc(title) + '</h1>' +
-            '<p class="roster-lead">' + esc(who.removed ? 'Removed from the roster' : (who.type ? (who.type + ' locomotive') : 'Locomotive')) + '</p>' +
+            '<p class="roster-lead">' + esc(who.removed ? 'Removed from the roster' : (who.trainsetMatch ? (who.trainsetMatch.familyLabel + ' · Set ' + who.trainsetMatch.setNumber + ' · ' + who.trainsetMatch.endRole) : (who.type ? (who.type + ' locomotive') : 'Locomotive'))) + '</p>' +
             '<button type="button" class="rr-suggest unit-suggest" id="unit-suggest">Suggest Edit</button>' +
             '<p id="unit-request-status" class="unit-quiet"></p></div>' +
           '</div>' +
         '</div>' +
       '</section>' +
       '<section class="roster-wrap unit-wrap">' + note +
+        trainsetCardHtml +
         '<article class="unit-now">' + nowHtml + '</article>' +
         '<div id="unit-live" class="unit-live"><p class="unit-quiet">Not Running Now</p></div>' +
         '<h2 class="unit-lines-title">Previous Trips</h2>' +
@@ -1053,6 +1086,7 @@
     }
     var ready = [];
     if (root.rrMbtaLocoRosterReady && typeof root.rrMbtaLocoRosterReady.then === 'function') ready.push(root.rrMbtaLocoRosterReady);
+    if (agency === 'amtrak' && root.rrAmtrakTrainsetsReady && typeof root.rrAmtrakTrainsetsReady.then === 'function') ready.push(root.rrAmtrakTrainsetsReady);
     if (agency === 'amtrak' && root.rrAmtrakLocoRosterReady && typeof root.rrAmtrakLocoRosterReady.then === 'function') ready.push(root.rrAmtrakLocoRosterReady);
     return Promise.all(ready).then(function () {
       show([]);
