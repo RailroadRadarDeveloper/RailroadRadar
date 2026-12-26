@@ -123,7 +123,7 @@
       var snap = await query.get();
       var docs = snap.docs || [];
       if (reset && !docs.length) {
-        showMessage('You’re all caught up. New report appreciations will appear here.');
+        showMessage('You’re all caught up.');
       } else {
         docs.forEach(function (doc) {
           currentDocs.push(doc);
