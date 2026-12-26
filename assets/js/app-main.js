@@ -8718,8 +8718,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       rrSignInBusy = true;
       try {
         const provider = new firebase.auth.GoogleAuthProvider();
-        // Popup only: authDomain is on firebaseapp.com, and browsers that partition storage by site
-        // (Chrome, Firefox, Safari) lose a redirect sign-in on the way back, so the page reloads signed out.
+        // Mobile browsers and embedded iOS webviews commonly block OAuth popups.
+        // This page already processes Firebase redirect results during early auth setup.
+        const mobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        if (mobileBrowser) {
+          try { sessionStorage.setItem('rrAuthRedirect', '1'); } catch (_) {}
+          await auth.signInWithRedirect(provider);
+          return;
+        }
         try {
           const cred = await auth.signInWithPopup(provider);
           if (cred && cred.user) {
@@ -8732,12 +8739,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         } catch (popupErr) {
           const code = popupErr && popupErr.code;
           if (code === 'auth/popup-blocked') {
-            showNotification('Allow popups for railroadradar.com, then sign in again.', 'error');
+            // Fallback for desktop browsers/webviews that block popups too.
+            try { sessionStorage.setItem('rrAuthRedirect', '1'); } catch (_) {}
+            await auth.signInWithRedirect(provider);
             return;
           }
-          if (code === 'auth/cancelled-popup-request') {
-            return;
-          }
+          if (code === 'auth/cancelled-popup-request') return;
           if (code === 'auth/popup-closed-by-user') {
             showNotification('Sign-in cancelled', 'error');
             return;
