@@ -10868,7 +10868,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               type: 'report_appreciation', reportId: reportId,
               reportLabel: String(button.getAttribute('data-report-label') || 'Equipment report').slice(0, 120),
               actorUid: user.uid, actorLabel: actorLabel,
-              createdAt: firebase.firestore.FieldValue.serverTimestamp(), readAt: null
+              createdAt: firebase.firestore.FieldValue.serverTimestamp(), readAt: null,
+              expiresAt: firebase.firestore.Timestamp.fromDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000))
             });
           }
           await batch.commit();
