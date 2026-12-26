@@ -169,7 +169,26 @@
             clearTimeout(self._timer);
             if (!self._snapshot) { self.fire('load'); return; }
             try {
-              var image = L.imageOverlay(gl.getCanvas().toDataURL('image/png'), map.getBounds(), { pane: 'tilePane', interactive: false, opacity: opts.opacity == null ? 1 : opts.opacity });
+              // The GL canvas is padded (one extra viewport per side), so keep only its
+              // center viewport. Otherwise the snapshot is squeezed into the map bounds
+              // and the basemap looks zoomed out under the trip route line.
+              var src = gl.getCanvas();
+              var dataUrl;
+              var pad = (vector.options && vector.options.padding) || 0;
+              var scale = 1 + 2 * pad;
+              if (scale > 1.01 && src.width > 0 && src.height > 0) {
+                var crop = document.createElement('canvas');
+                crop.width = Math.round(src.width / scale);
+                crop.height = Math.round(src.height / scale);
+                var ctx = crop.getContext('2d');
+                var sx = Math.round((src.width - crop.width) / 2);
+                var sy = Math.round((src.height - crop.height) / 2);
+                ctx.drawImage(src, sx, sy, crop.width, crop.height, 0, 0, crop.width, crop.height);
+                dataUrl = crop.toDataURL('image/png');
+              } else {
+                dataUrl = src.toDataURL('image/png');
+              }
+              var image = L.imageOverlay(dataUrl, map.getBounds(), { pane: 'tilePane', interactive: false, opacity: opts.opacity == null ? 1 : opts.opacity });
               if (self._image) map.removeLayer(self._image);
               image.addTo(map); self._image = image;
               self._clearVector();

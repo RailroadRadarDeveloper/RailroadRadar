@@ -9429,10 +9429,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       function rrMarkerOffscreen(m) {
         if (!rrKeepArea || !m._map || !m._icon || !m._latlng) return false;
+        // Only the main map's own layers: trip card mini maps share these prototypes.
+        if (m._map !== map) return false;
         return !rrKeepArea.contains(m._latlng);
       }
       function rrPathOffscreen(p) {
         if (!rrKeepArea || !p._map || !p._path) return false;
+        // Trip card mini maps share this prototype. On MyTrips the hidden main map is
+        // 0x0, so its keep area is a single point and every trip line was skipped.
+        if (p._map !== map) return false;
         let b;
         try { b = p.getBounds(); } catch (_) { return false; }
         if (!b || !b.isValid()) return false;
