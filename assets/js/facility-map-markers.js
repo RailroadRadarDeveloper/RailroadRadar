@@ -183,9 +183,27 @@
     var yardRead = (window.rrFsCache && rrFsCache.query)
       ? rrFsCache.query('yardReports', rrFsCache.PUBLIC_TTL, function () { return db.collection('yardReports').get(); })
       : db.collection('yardReports').get();
-    yardRead.then(function (snap) {
+    // Only current, undated train-set reports count. Historical trip reports must
+    // not remove equipment from a facility's active listing.
+    var trainRead = db.collection('trainReports').where('agency', '==', facility.agency).get();
+    Promise.all([yardRead, trainRead]).then(function (results) {
       if (!marker.isPopupOpen()) return;
-      var rows = snap.docs.map(function (d) { return d.data() || {}; }).filter(function (r) { return atFacility(r, facility); });
+      var paired = Object.create(null);
+      results[1].docs.forEach(function (doc) {
+        var report = doc.data() || {};
+        if (report.serviceDate != null && report.serviceDate !== '') return;
+        var locos = Array.isArray(report.locomotives) ? report.locomotives : [];
+        if (!locos.length) locos = [report.locomotiveId, report.locomotiveId2].filter(Boolean);
+        locos.forEach(function (item) {
+          var number = String(item && typeof item === 'object'
+            ? (item.locomotiveId || item.id || item.unitName || '') : (item || '')).trim();
+          if (number) paired[number] = true;
+        });
+      });
+      var rows = results[0].docs.map(function (d) { return d.data() || {}; })
+        .filter(function (r) {
+          return atFacility(r, facility) && !unitsOf(r).some(function (number) { return paired[number]; });
+        });
       rows.sort(function (a, b) {
         function time(r) { var d = asDate(r.approvedAt || r.createdAt); return d ? d.getTime() : 0; }
         return time(b) - time(a);
