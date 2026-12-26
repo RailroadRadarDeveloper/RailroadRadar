@@ -865,21 +865,6 @@
       (card.ticket ? ' is-ticket' : '') +
       (look.light ? ' is-light' : ' is-dark');
     if (card.shareCard) {
-      ctx.save(); ctx.fillStyle = look.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = titleFontPx(w * (square ? 0.078 : 0.09));
-      ctx.fillText('Share your stats!', w / 2, h * 0.20, contentW);
-      ctx.font = fontPx(w * (square ? 0.036 : 0.042));
-      var shareLines = wrapLines(ctx, 'Download any page using the download button at the bottom of the slide.', contentW * 0.88);
-      shareLines.forEach(function (line, i) { ctx.fillText(line, w / 2, h * 0.30 + i * w * 0.055, contentW * 0.9); });
-      if (shareGraphic) {
-        var maxW = contentW * 0.92, maxH = h * 0.42;
-        var ratio = Math.min(maxW / shareGraphic.naturalWidth, maxH / shareGraphic.naturalHeight);
-        var iw = shareGraphic.naturalWidth * ratio, ih = shareGraphic.naturalHeight * ratio;
-        ctx.drawImage(shareGraphic, (w - iw) / 2, h * 0.48, iw, ih);
-      }
-      ctx.restore(); return;
-    }
-    if (card.shareCard) {
       return '<article class="' + klass + ' is-share-card" data-card="share-stats" data-tone="' + esc(toneId) + '" style="' + vars + '">' +
         '<div class="rr-wrapped-story" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:9% 7%;gap:4%;">' +
         '<h2 style="margin:4% 0 0;">Share your stats!</h2>' +
@@ -1107,6 +1092,25 @@
     ctx.fillRect(0, 0, w, h);
     var pad = w * (square ? 0.06 : 0.07);
     var contentW = w - pad * 2;
+    if (card.shareCard) {
+      ctx.save();
+      ctx.fillStyle = look.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = titleFontPx(w * (square ? 0.078 : 0.09));
+      ctx.fillText('Share your stats!', w / 2, h * 0.20, contentW);
+      ctx.font = fontPx(w * (square ? 0.036 : 0.042));
+      var shareLines = wrapLines(ctx, 'Download any page using the download button at the bottom of the slide.', contentW * 0.88);
+      shareLines.forEach(function (line, i) { ctx.fillText(line, w / 2, h * 0.30 + i * w * 0.055, contentW * 0.9); });
+      if (shareGraphic) {
+        var maxW = contentW * 0.92, maxH = h * 0.42;
+        var ratio = Math.min(maxW / shareGraphic.naturalWidth, maxH / shareGraphic.naturalHeight);
+        var iw = shareGraphic.naturalWidth * ratio, ih = shareGraphic.naturalHeight * ratio;
+        ctx.drawImage(shareGraphic, (w - iw) / 2, h * 0.48, iw, ih);
+      }
+      ctx.restore();
+      return;
+    }
     if (card.welcome) {
       if (mark) {
         var welcomeLogoW = contentW * (square ? 0.42 : 0.5);
