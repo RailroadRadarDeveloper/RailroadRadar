@@ -142,6 +142,7 @@
       '.rr-notifications-dialog.is-empty{height:min(340px,calc(100dvh - 32px))}',
       '.rr-notifications-close{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border:0;border-radius:50%;background:#07093e;color:#fff;font:700 22px/1 Arial,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}',
       '@media(max-width:560px){.rr-notifications-overlay{padding:8px}.rr-notifications-dialog{width:100%;height:calc(100dvh - 16px);border-radius:13px}}',
+      '@media(max-width:560px){.rr-notifications-dialog.is-empty{height:min(340px,calc(100dvh - 16px))}}',
       '.rr-notifications-btn img{display:block;width:100%;height:100%;max-width:46px;max-height:38px;object-fit:contain}',
       '.rr-notifications-btn[hidden]{display:none!important}',
       '@media(max-width:560px){.rr-notifications-btn{width:39px;height:34px;margin-right:3px}.rr-notifications-btn img{max-width:39px;max-height:34px}}',
