@@ -10405,18 +10405,33 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       if (window.rrMbtaLocoRosterIsReady) {
         try { rrReapplyReportIcons(); } catch (_) {}
       }
+      if (window.rrAmtrakLocoRosterReady && typeof window.rrAmtrakLocoRosterReady.then === 'function') {
+        window.rrAmtrakLocoRosterReady.then(function () { try { rrReapplyReportIcons(); } catch (_) {} });
+      }
       function rrReportIconUrl(agency, vehicleId, trainNumber) {
         try {
           const spec = (typeof getSpecialForVehicle === 'function')
             ? getSpecialForVehicle(agency, vehicleId, trainNumber)
             : null;
           if (!spec) return null;
+          const a = normalizeAgency(agency);
+          const rep = spec.report || null;
+          const reportLocos = rep ? normalizeReportLocomotives(rep) : [];
+          const locoId = String(spec.locomotiveId || (reportLocos[0] && reportLocos[0].locomotiveId) || '').trim();
+          const re = locoId ? rosterEntry(agency, locoId) : null;
+          // A saved report can contain an old icon URL. For Amtrak, prefer the
+          // current special-unit or locomotive roster icon so map markers update
+          // when the roster's paint/icon assignment changes.
+          if (a === 'amtrak' && locoId) {
+            if (re && re._fromFirestore && re.iconUrl) return String(re.iconUrl).trim();
+            if (typeof window.rrAmtrakLocoIconFor === 'function') {
+              const currentRosterIcon = window.rrAmtrakLocoIconFor(locoId);
+              if (currentRosterIcon) return String(currentRosterIcon).trim();
+            }
+          }
           const direct = spec.locoIconUrl ? String(spec.locoIconUrl).trim() : '';
           if (direct) return direct;
-          const locoId = String(spec.locomotiveId || '').trim();
-          const re = locoId ? rosterEntry(agency, locoId) : null;
           if (re && re.iconUrl) return String(re.iconUrl).trim();
-          const a = normalizeAgency(agency);
           if (a === 'njt' && spec.locoType && typeof resolveNjtLocoIconUrl === 'function') {
             return resolveNjtLocoIconUrl(spec.locoType);
           }
@@ -11848,6 +11863,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const customId = String((slot && slot.customId) || '').trim();
         const locoType = String((slot && slot.locoType) || '').trim();
         if (!rosterId && !customId) return null;
+        const selectedUnitId = customId || rosterId;
+        if (typeof window.rrRosterRemoved === 'function' && window.rrRosterRemoved(agency, selectedUnitId)) {
+          return { error: 'This unit has been removed from the active roster and cannot be reported.' };
+        }
+        if (typeof window.rrEquipmentLocoLookup === 'function') {
+          const equipmentStatus = window.rrEquipmentLocoLookup(agency, selectedUnitId);
+          if (equipmentStatus && equipmentStatus.reportingSuspended === true) {
+            return { error: 'Reporting is temporarily suspended for ' + (equipmentStatus.name || selectedUnitId) + '.' };
+          }
+        }
         if (agency === 'mbta') {
           if (customId) {
             const row = (typeof rrMbtaLocoByNumber === 'function') ? rrMbtaLocoByNumber(customId) : null;
@@ -12358,6 +12383,35 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             ? 'Add at least one locomotive (special list or number + type).'
             : 'Add at least one roster unit or custom vehicle ID.');
           return;
+        }
+        if (resolved.length && db) {
+          const railroadName = ({mbta:'MBTA',amtrak:'Amtrak',mnr:'Metro-North',lirr:'LIRR',njt:'NJ Transit'})[agency] || agency;
+          const docIdForUnit = function(id) {
+            return encodeURIComponent((railroadName + '_locomotive_' + String(id || '')).toLowerCase()).replace(/%/g, '_').slice(0, 180);
+          };
+          const checked = new Set();
+          try {
+            for (let i = 0; i < resolved.length; i++) {
+              const unitId = String(resolved[i].locomotiveId || '').trim();
+              if (!unitId || checked.has(unitId.toLowerCase())) continue;
+              checked.add(unitId.toLowerCase());
+              const unitSnap = await db.collection('equipmentRoster').doc(docIdForUnit(unitId)).get();
+              if (!unitSnap.exists) continue;
+              const unitData = unitSnap.data() || {};
+              if (unitData.active === false) {
+                setErr(unitId + ' has been removed from the active roster and cannot be reported.');
+                return;
+              }
+              if (unitData.reportingSuspended === true) {
+                setErr('Reporting is temporarily suspended for ' + (unitData.name || unitId) + '.');
+                return;
+              }
+            }
+          } catch (statusError) {
+            console.error('[report] could not verify equipment reporting status', statusError);
+            setErr('Could not verify this unit’s reporting status. Please try again.');
+            return;
+          }
         }
         if (!isMbta && resolved.length) vehicleId = vehicleId || resolved[0].locomotiveId || '';
         if (reportTrainSubmitting) return;
