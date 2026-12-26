@@ -56,6 +56,7 @@
       button.setAttribute('aria-label', unread ? 'Notifications, unread' : 'Notifications');
       button.setAttribute('data-unread', unread ? 'true' : 'false');
     }
+    try { if (activeUid) localStorage.setItem('rr_notifications_unread_' + activeUid, unread ? '1' : '0'); } catch (_) {}
   }
   function renderDoc(doc) {
     var data = doc.data() || {}, unread = isUnread(doc);
