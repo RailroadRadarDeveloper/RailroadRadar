@@ -1170,12 +1170,12 @@
       drawLogoRibbon(ctx, mark, h - ribbonH, ribbonH, w, square);
     }
     ctx.save();
-    ctx.fillStyle = '#0ac700';
-    var footerFontSize = Math.round(w * 0.022);
+    ctx.fillStyle = '#ffffff';
+    var footerFontSize = Math.round(w * 0.026);
     ctx.font = '700 ' + footerFontSize + 'px ' + DISPLAY;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText('railroadradar.com/MyTrips', w / 2, h - 8, w * 0.7);
+    ctx.fillText('railroadradar.com/MyTrips', w / 2, h - 32, w * 0.7);
     ctx.restore();
     if (card.ticket) {
       ctx.fillStyle = STAGE;
