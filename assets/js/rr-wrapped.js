@@ -541,10 +541,11 @@
   function equipmentReportCard(reportStats) {
     if (!reportStats) return null;
     var lines = [];
-    if (reportStats.topUnit) lines.push('Most reported: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
-    if (reportStats.topAgency) lines.push('Most reports for ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + ').');
-    if (reportStats.topType) lines.push('Most common equipment type: ' + reportStats.topType.name + '.');
-    if (!lines.length) lines.push('No equipment reports are currently credited to this account.');
+    if (reportStats.total > 0) lines.push('Total equipment reports currently credited to your account.');
+    if (reportStats.topUnit) lines.push('Equipment you reported most: ' + reportStats.topUnit.name + ' (' + reportStats.topUnit.count + (reportStats.topUnit.count === 1 ? ' report).' : ' reports).'));
+    if (reportStats.topAgency) lines.push('Railroad you reported for most: ' + reportStats.topAgency.name + ' (' + reportStats.topAgency.count + (reportStats.topAgency.count === 1 ? ' report).' : ' reports).'));
+    if (reportStats.topType) lines.push('Equipment type you reported most: ' + reportStats.topType.name + '.');
+    if (!reportStats.total) lines.push('No equipment reports are currently credited to your account.');
     return {
       id: 'equipment-reports', tone: 'rail', kicker: KICKER, title: 'Your Equipment Reports',
       big: formatNum(reportStats.total || 0), countUp: reportStats.total || 0,
