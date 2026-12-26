@@ -7961,6 +7961,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 }
 
 .rr-wrapped-card {
+  animation: rr-wrapped-card-enter 0.8s cubic-bezier(.22, .75, .25, 1) both;
   container-type: inline-size;
   position: relative;
   isolation: isolate;
@@ -8420,3 +8421,11 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .rr-report-heart-row{-webkit-touch-callout:none;}
 .rr-report-heart:disabled{pointer-events:none;}
 .rr-report-heart-row{width:max-content;}
+
+@keyframes rr-wrapped-card-enter {
+  from { opacity: 0; transform: translateX(22px) scale(.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-wrapped-card { animation: none !important; }
+}
