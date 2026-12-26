@@ -313,9 +313,9 @@
       <div class="policy">
         <h1>Privacy Policy</h1>
         <div class="meta-row">
-          <span class="pill">Effective November 16, 2026</span>
+          <span class="pill">Effective December 26, 2026</span>
         </div>
-        <p><strong>Last updated November 30, 2026.</strong></p>
+        <p><strong>Last updated December 26, 2026.</strong></p>
 
         <p>This Privacy Policy explains how RailroadRadar (“RailroadRadar,” “we,” “us,” or “our”) collects, uses, stores, and shares information when you visit or use <a href="/">https://railroadradar.com</a>, the RailroadRadar progressive web app, and related pages (together, the “Service”).</p>
         <p>This Policy is a notice explaining our privacy practices; it is not, by itself, a request for consent. Where a feature requires your choice, such as optional analytics, we ask for that choice separately. If you do not want your information handled as described here, please do not use the relevant feature or the Service.</p>
@@ -335,7 +335,7 @@
           <li><strong>Google account sign-in.</strong> You may sign in with Google to report locomotive pairings and manage account settings. Google provides your account identifier, email address, display name, and profile photo (if your Google account includes one). We collect your email so we can moderate reports and reach you about your account.</li>
           <li><strong>Train, unit, and Acela equipment reports.</strong> Signed-in users can pair locomotives or special units to live or scheduled trains, add comments, and report whether an Acela train will run with NextGen or Legacy equipment over a range of dates. A report may include railroad/agency, train number, vehicle or locomotive identifier, service date, unit name, equipment type and date range, comment text, and the time of the report.</li>
           <li><strong>Public reporter label.</strong> You choose how your name appears on reports: first initial, full Google display name, a custom label, or “Anonymous.” Your email and raw Google name are not shown on the public map.</li>
-          <li><strong>Notification and interest settings.</strong> You may tell us which railroads or units you follow and whether you want alerts when a watched unit goes live or when a new report is posted.</li>
+          <li><strong>Notification and interest settings.</strong> You may tell us which railroads or units you follow and whether you want alerts when a watched unit goes live or when a new report is posted. If another signed-in user appreciates one of your equipment reports, we create an in-app notification in your private notification inbox. That record can include the report ID and display label, the appreciator’s account ID and display label, an optional snapshot of the appreciator’s profile-photo URL, the creation time, whether you have read it, and an expiration time. The notification does not include the appreciator’s email address.</li>
           <li><strong>MyTrips trip logs.</strong> If you log trips, we store each trip’s railroad, train number, origin and destination stations, times, distance, optional notes, rolling stock, and route segments. Your trips are private unless you publish a public profile. With a public profile, your trips are visible to anyone with your profile link, except trips you mark Hidden.</li>
           <li><strong>Public profile and username.</strong> If you publish a MyTrips profile, your username, display name, and Google profile photo are public, and your username is linked to your account ID. Your email is never shown. You can remove the profile at any time, which hides your trips from the public again.</li>
           <li><strong>Special moves.</strong> A special move is a trip you log with a service name, an optional railroad, and an icon. RailroadRadar does not ask for or share your live location for a special move.</li>
@@ -368,7 +368,7 @@
           <li>Authenticate you with Google, keep you signed in, and remember your settings.</li>
           <li>Accept, display, moderate, and audit train and locomotive reports, and review private issue reports and safety or privacy concerns.</li>
           <li>Enforce community rules, including holding reports for review, verifying trusted reporters, and suspending or banning accounts that abuse the Service.</li>
-          <li>Send in-app or browser notifications you have enabled.</li>
+          <li>Show in-app notifications when another user appreciates one of your equipment reports, and send optional browser notifications you have enabled for watched units or new reports.</li>
           <li>Understand how the site is used (only if you allow analytics with Microsoft Clarity and Google Analytics).</li>
           <li>Learn what to fix and build next from survey answers you choose to send, and reply to you if you gave an email for that.</li>
           <li>Secure the Service, debug outages, prevent fraud or spam, and comply with law.</li>
@@ -439,8 +439,9 @@
         <p>RailroadRadar is in active development (beta). Features, stored fields, and retention periods may change as we improve moderation.</p>
 
         <h2 id="notify">6. Notifications</h2>
-        <p>If you enable notifications, your browser or installed web app may receive alerts when a watched unit appears live or when a new report is posted on a unit you follow. On iPhone, notifications generally work only if RailroadRadar is added to the Home Screen; Safari alone may not deliver alerts after you leave the page.</p>
-        <p>You can disable notifications in RailroadRadar settings and in your browser or operating-system permission controls.</p>
+        <p>Your in-app notification inbox can show a notice when another signed-in user appreciates one of your equipment reports. The notice may display the appreciator’s chosen display label and, if available, a profile photo. It is visible in your account’s notification inbox, not posted as a public activity feed. The notification also identifies the report that was appreciated. We store the notice under the recipient’s account and configure it to expire 90 days after it is created.</p>
+        <p>Separately, if you enable browser notifications, your browser or installed web app may receive alerts when a watched unit appears live or when a new report is posted on a unit you follow. On iPhone, browser notifications generally work only if RailroadRadar is added to the Home Screen; Safari alone may not deliver alerts after you leave the page.</p>
+        <p>You can mark in-app notifications as read and disable browser notifications in RailroadRadar settings and in your browser or operating-system permission controls.</p>
 
         <h2 id="share">7. When We Share Information</h2>
         <p>We share personal information only as follows:</p>
@@ -449,7 +450,7 @@
           <li>Map and library providers that receive technical data when your browser requests map tiles, map code, or other assets (for example Mapbox, OpenStreetMap contributors, and public CDNs that serve mapping libraries).</li>
           <li>Transit agencies and public data sources, indirectly: we request their public feeds; we do not send them your account profile in those requests.</li>
           <li>The public, for report content and the reporter label you chose. Do not put information in a comment that you do not want others to see.</li>
-          <li>The public, for your public profile and its visible trips, and your press-release comments.</li>
+          <li>The public, for your public profile and its visible trips, and your press-release comments. In-app report-appreciation notifications are shown only in the recipient’s account inbox; they are not published as a public activity feed.</li>
           <li>Other users who view a train page or popup that includes community reports.</li>
           <li>Legal and safety: if we believe disclosure is required by law, court order, or to prevent harm, fraud, or abuse.</li>
           <li>Business transfer: if RailroadRadar is transferred or reorganized, account and report data may move with the Service under this Policy or a successor notice.</li>
@@ -477,6 +478,7 @@
           <li><strong>Account and settings data:</strong> for as long as your account exists, and a short period afterward if needed to complete deletion or resolve a dispute.</li>
           <li><strong>Train reports and audit logs:</strong> for as long as they remain useful to show current or recent pairings and to moderate the community. Older operational reports may be overwritten when a new pairing is submitted for the same train or vehicle.</li>
           <li><strong>Trip logs, public profile, and username:</strong> until you delete them or your account.</li>
+          <li><strong>In-app notifications:</strong> report-appreciation notifications are configured to expire 90 days after creation. Expiration and deletion processing may not occur at the exact expiration time.</li>
           <li><strong>Live location shares:</strong> RailroadRadar no longer creates live location shares.</li>
           <li><strong>Action log:</strong> 7 days.</li>
           <li><strong>Issue reports:</strong> kept while needed to review and respond, and for a reasonable period afterward for moderation, security, and recordkeeping; we may delete them when no longer needed.</li>
