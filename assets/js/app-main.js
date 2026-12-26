@@ -465,14 +465,17 @@
         if (verified) acctBtn.classList.add('is-verified');
         else acctBtn.classList.remove('is-verified');
       }
-      try { if (window.rrWrappedOnAdmin) window.rrWrappedOnAdmin(admin); } catch (_) {}
+      try { if (window.rrWrappedOnAdmin) window.rrWrappedOnAdmin(!!user); } catch (_) {}
     }
     window.rrWrappedIsAdmin = function() {
       return !!(currentUser && isAdminUser(currentUser));
     };
     window.rrWrappedLoadTrips = async function() {
-      if (!currentUser || !isAdminUser(currentUser)) return null;
-      return fetchAllUserTripLogs(currentUser.uid);
+      // Only the signed-in user's own trips (query filtered on userId == uid).
+      // currentUser can lag behind Firebase right after the page loads, so fall back to auth.currentUser.
+      const user = currentUser || (typeof auth !== 'undefined' && auth && auth.currentUser) || null;
+      if (!user || !user.uid) return null;
+      return fetchAllUserTripLogs(user.uid);
     };
     window.rrWrappedSharePng = function(blob, name) { return tripSharePngBlob(blob, name); };
     window.rrWrappedRailLabel = function(id) {
@@ -5844,6 +5847,11 @@ function closeTripDetailView(opts) {
         if (sections.upcoming) sections.upcoming.hidden = true;
         if (sections.past) sections.past.hidden = true;
         setTripLogEmptyVisible(true);
+        // No trips: still show the Tracked announcement, with the Log A Trip shortcut.
+        try {
+          const noticeUser = (typeof rrAuthUser === 'function') ? rrAuthUser() : currentUser;
+          if (noticeUser && noticeUser.uid && window.rrTrackedNoticeFromTrips) window.rrTrackedNoticeFromTrips(noticeUser.uid, false);
+        } catch (_) {}
         return;
       }
       setTripLogEmptyVisible(false);
@@ -5994,6 +6002,14 @@ function closeTripDetailView(opts) {
       try { startTripListLivePoll(); } catch (_) {}
       try { tripEnrichRecentCompletedTrips(); } catch (_) {}
       try { if (window.rrConnRefresh) window.rrConnRefresh(); } catch (_) {}
+      // Tracked announcement: decided only from this user's own trip list, which was just loaded.
+      try {
+        const noticeUser = (typeof rrAuthUser === 'function') ? rrAuthUser() : currentUser;
+        if (noticeUser && noticeUser.uid && window.rrTrackedNoticeFromTrips) {
+          const ownRows = !!(list && list.querySelector('.trip-log-row'));
+          window.rrTrackedNoticeFromTrips(noticeUser.uid, ownRows || (append && docs.length > 0));
+        }
+      } catch (_) {}
     }
     // Test hook (screenshots and checks only): renders trip objects as MyTrips cards without Firestore.
     window.rrTripLogRenderExample = function(trips) {
