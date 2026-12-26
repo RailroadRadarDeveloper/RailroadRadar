@@ -79,3 +79,121 @@ html.rr-mytrips-page #btn-acela-equip-menu { display: none !important; }
 .acela-equip-pop .loco-report-meta,
 .acela-equip-pop .loco-report-comment { font-size: 11px; }
 .acela-equip-pop-unit-link { display: block; margin: 8px auto 0; padding: 4px 6px; background: none; border: 0; font: inherit; font-size: 12px; font-weight: 600; color: #07093e; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* ---------- Combined Trainset & Head-End Picker (Report a Train) ---------- */
+.rr-trainset-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--mt-line, #d9dfe8);
+  background: var(--mt-bg, #f6f8fb);
+}
+.rr-trainset-box-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mt-ink, #07093e);
+}
+.rr-trainset-details {
+  margin: 8px 0 6px;
+  border: 1px solid var(--mt-line, #d9dfe8);
+  border-radius: 4px;
+  background: var(--mt-bg, #f6f8fb);
+  padding: 8px 10px;
+}
+.rr-trainset-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mt-ink, #07093e);
+}
+.rr-trainset-select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 13.5px;
+  border: 1px solid var(--mt-field, #c5cad3);
+  background: var(--mt-surface, #fff);
+  color: var(--mt-ink, #07093e);
+}
+.rr-headend-wrap { margin-top: 10px; }
+.rr-headend-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mt-ink, #07093e);
+}
+.rr-headend-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rr-headend-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid var(--mt-field, #c5cad3);
+  background: var(--mt-surface, #fff);
+  color: var(--mt-ink, #07093e);
+}
+.rr-headend-btn:hover { border-color: #07093e; }
+.rr-headend-btn.is-on {
+  border: 2px solid #0ac700;
+  padding: 7px 9px;
+  background: rgba(10, 199, 0, 0.08);
+}
+.rr-headend-btn-main { font-size: 13px; font-weight: 700; }
+.rr-headend-btn-sub { font-size: 11px; color: var(--mt-muted, #5f6673); }
+.rr-trainset-preview {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 4px;
+  background: rgba(0, 179, 227, 0.1);
+  border-left: 3px solid #00B3E3;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mt-ink, #07093e);
+}
+.rr-trainset-clear {
+  margin-top: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mt-muted, #5f6673);
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* Popup trainset display */
+.rr-pop-trainset {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(7, 9, 62, 0.1);
+}
+.rr-pop-trainset-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #07093e;
+  line-height: 1.35;
+}
+.rr-pop-trainset-ends {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #3a4250;
+  line-height: 1.35;
+}
+.rr-pop-trainset-ends .rr-unit-link {
+  color: #006e8c;
+  font-weight: 700;
+}
+@media (max-width: 420px) {
+  .rr-headend-choices { grid-template-columns: 1fr; }
+}
