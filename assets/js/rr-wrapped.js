@@ -1321,7 +1321,7 @@
     });
   }
   function drawLogoRibbon(ctx, img, y, bandH, canvasW, square) {
-    var tileW = canvasW * (square ? 0.3696 : 0.43);
+    var tileW = canvasW * (square ? 0.3696 : 0.43) * 0.9;
     var logoH = tileW * (img.naturalHeight / img.naturalWidth);
     var gap = canvasW * 0.035;
     var count = Math.max(1, Math.ceil((canvasW + gap) / (tileW + gap)));
