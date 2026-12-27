@@ -8,10 +8,11 @@
 }
 .leaflet-popup .train-popup-header .rr-popup-head-rr {
   font-family: 'Segoe UI', system_ui, sans-serif;
+  word-spacing: normal;
 }
-/* The title used a negative word-spacing (-0.06em) that shrank Aileron's spaces. Use Aileron's normal word spacing in the title. */
+/* A little more space between the words in the popup title: Aileron's space (2.31px at 14.5px) plus 0.06em gives about 3.18px, close to the old font. */
 .leaflet-popup .train-popup-header > div,
 .leaflet-popup .train-popup-header > div > span:not(.rr-popup-head-rr),
 .leaflet-popup .train-popup-header > span {
-  word-spacing: normal !important; /* beats the inline word-spacing:-0.06em on the title div */
+  word-spacing: 0.06em !important; /* beats the inline word-spacing:-0.06em on the title div */
 }
