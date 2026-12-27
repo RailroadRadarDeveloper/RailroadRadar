@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Use the stable 24.04 image: the current ubuntu-latest image moved to
+    # Ubuntu 26.04, where the hosted emulator failed to create an ADB device.
+    runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -56,6 +58,7 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             adb install android/app/build/outputs/apk/debug/app-debug.apk
