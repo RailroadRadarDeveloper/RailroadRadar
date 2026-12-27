@@ -48,3 +48,24 @@ jobs:
           name: railroadradar-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Launch RailroadRadar in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm list packages | grep -q 'com.android.chrome'
+            adb logcat -c
+            adb shell am start -W -n com.railroadradar.app/androidx.browser.trusted.LauncherActivity
+            sleep 20
+            adb shell pidof com.android.chrome
+            if adb logcat -d -t 2500 | grep -E 'FATAL EXCEPTION|Process: com\\.railroadradar\\.app'; then
+              echo "RailroadRadar crashed during emulator launch."
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity'
