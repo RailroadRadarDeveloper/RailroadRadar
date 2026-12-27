@@ -228,8 +228,6 @@
         '<div class="info-grid">' +
           '<div class="info-item"><span class="info-label">Replay Time</span><span class="info-value">' + esc(clockLabel(when, true)) + '</span></div>' +
           '<div class="info-item"><span class="info-label">Date</span><span class="info-value">' + esc(dayLabel(when)) + '</span></div>' +
-          '<div class="info-item"><span class="info-label">Train</span><span class="info-value">' + esc(num) + '</span></div>' +
-          '<div class="info-item"><span class="info-label">Route</span><span class="info-value">' + esc(route || '—') + '</span></div>' +
         '</div>' +
         '<div class="meta-row rr-replay-note">' + (sp.kind === 'Derived' ? 'Derived From Position Changes Between Reports' : 'Reported By The Railroad Feed') + '</div>' +
       '</div></div>';

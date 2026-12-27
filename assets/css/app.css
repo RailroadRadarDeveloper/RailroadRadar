@@ -8516,3 +8516,7 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
   color: #0ac700 !important;
   box-shadow: inset 0 0 0 2px #0ac700;
 }
+/* Train popups: when only two detail cells are left (one row), neither gets a bottom divider. */
+.train-popup .info-grid > .info-item:first-child:nth-last-child(2) {
+  border-bottom: none;
+}
