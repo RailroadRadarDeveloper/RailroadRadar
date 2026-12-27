@@ -16423,14 +16423,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               </div>
               <div class="info-grid">
                 <div class="info-item">
-                  <span class="info-label">Train</span>
-                  <span class="info-value">${escapeHtmlLite(isViaPopup ? ('VIA ' + dispNum) : num)}</span>
-                </div>
-                <div class="info-item">
-                  <span class="info-label">Line</span>
-                  <span class="info-value">${escapeHtmlLite(route || '—')}</span>
-                </div>
-                <div class="info-item">
                   <span class="info-label">Heading</span>
                   <span class="info-value">${escapeHtmlLite(heading)}</span>
                 </div>
@@ -16441,7 +16433,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               </div>
               ${al}
               <div class="meta-row">
-                ${escapeHtmlLite(origin)} → ${escapeHtmlLite(dest)} · Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
+                Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
               </div>
               ${acelaEquipBlock}
               ${amtrakPairingBlock}
@@ -17394,20 +17386,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                 <span class="status-pill ${statusPillClass}">${escapeHtmlLite(status)}</span>
               </div>
               <div class="info-grid">
-                <div class="info-item">
-                  <span class="info-label">Train</span>
-                  <span class="info-value">${escapeHtmlLite(num)}</span>
-                </div>
-                <div class="info-item">
-                  <span class="info-label">Route</span>
-                  <span class="info-value">${escapeHtmlLite(route)}</span>
-                </div>
                 ${trackHtml}
                 ${speedHtml}
               </div>
               ${al}
               <div class="meta-row">
-                ${escapeHtmlLite(origin)} → ${escapeHtmlLite(dest)} · Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
+                Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
               </div>
               ${mnrPairingBlock}
               ${commentsBlock}
@@ -17813,20 +17797,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                 <span class="status-pill ${statusPillClass}">${escapeHtmlLite(status)}</span>
               </div>
               <div class="info-grid">
-                <div class="info-item">
-                  <span class="info-label">Train</span>
-                  <span class="info-value">${escapeHtmlLite(num)}</span>
-                </div>
-                <div class="info-item">
-                  <span class="info-label">Route</span>
-                  <span class="info-value">${escapeHtmlLite(route)}</span>
-                </div>
                 ${trackHtml}
                 ${speedHtml}
               </div>
               ${al}
               <div class="meta-row">
-                ${escapeHtmlLite(origin)} → ${escapeHtmlLite(dest)} · Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
+                Last seen: <strong style="color:#07093e">${lastSeenTime}</strong>
               </div>
               ${lirrPairingBlock}
               ${rrTrainCommentsHtml('lirr', route, String(num))}
@@ -18254,14 +18230,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               </div>
               <div class="info-grid">
                 <div class="info-item">
-                  <span class="info-label">Train</span>
-                  <span class="info-value">${escapeHtmlLite(num)}</span>
-                </div>
-                <div class="info-item">
-                  <span class="info-label">Route</span>
-                  <span class="info-value">${escapeHtmlLite(route)}</span>
-                </div>
-                <div class="info-item">
                   <span class="info-label">Next</span>
                   <span class="info-value">${escapeHtmlLite(info.currentStopName || '—')}</span>
                 </div>
@@ -18513,10 +18481,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           '<span style="font-weight:700;color:#fff;font-style:italic;">' + escapeHtmlLite(dest) + '</span>' + alertIcon +
           '</div></div><div class="train-popup-body"><div class="quick-status" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #eee;">' +
           '<p class="status-desc" style="margin:0;">' + escapeHtmlLite(statusDesc) + '</p><span class="status-pill ' + statusPillClass + '">' + escapeHtmlLite(status) + '</span></div>' +
-          '<div class="info-grid"><div class="info-item"><span class="info-label">Train</span><span class="info-value">' + escapeHtmlLite(num) + '</span></div>' +
-          '<div class="info-item"><span class="info-label">Route</span><span class="info-value">' + escapeHtmlLite(route) + '</span></div>' +
+          '<div class="info-grid">' +
           '<div class="info-item"><span class="info-label">Status</span><span class="info-value">' + escapeHtmlLite(status) + '</span></div>' + speedHtml + '</div>' +
-          al + '<div class="meta-row">' + escapeHtmlLite(origin) + ' \u2192 ' + escapeHtmlLite(dest) + ' \u00b7 Last seen: <strong style="color:#07093e">' + lastSeenTime + '</strong></div>' +
+          al + '<div class="meta-row">Last seen: <strong style="color:#07093e">' + lastSeenTime + '</strong></div>' +
           rrTrainCommentsHtml('marc', route, String(num)) +
           ((typeof buildLocoReportPairingBlockHtml==='function') ? buildLocoReportPairingBlockHtml('mbta', { trainNumber: (typeof extractTrainNumber==='function' && extractTrainNumber(page.tid)) || page.tid }) : '') + '<div class="stops-wrapper">' + stopsHtml + '</div>' + '</div><div class="train-popup-footer">' + logTripBtn + shareBtn + refreshBtn + '</div></div>';
       }
@@ -19270,10 +19237,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                   <span class="info-value">${escapeHtmlLite(vid)}</span>
                 </div>
                 <div class="info-item">
-                  <span class="info-label">Line</span>
-                  <span class="info-value">${escapeHtmlLite(rname || '—')}</span>
-                </div>
-                <div class="info-item">
                   <span class="info-label">Track</span>
                   <span class="info-value">${escapeHtmlLite(trk)}</span>
                 </div>
@@ -19390,10 +19353,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                 <div class="quick-status" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #eee;">
                   <p class="status-desc" style="margin:0;">${departsMsg}</p>
                   <span class="status-pill status-scheduled">Scheduled</span>
-                </div>
-                <div class="info-grid">
-                  <div class="info-item"><span class="info-label">Line</span><span class="info-value">${escapeHtmlLite(rname || '—')}</span></div>
-                  <div class="info-item"><span class="info-label">Route</span><span class="info-value">${escapeHtmlLite(rname || '—')}</span></div>
                 </div>
                 <div class="stops-wrapper">${buildStopsHtml(stops)}</div>
               </div>
@@ -20525,8 +20484,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           escapeHtmlLite(page.rname || 'Trip') + '</span><span style="font-weight:700;color:#ffffff;font-style:italic;">' +
           escapeHtmlLite((typeof extractTrainNumber==='function' && extractTrainNumber(page.tid)) || page.tid || '') + '</span><span style="color:#ffffff;font-weight:500;font-style:italic;margin:0 2px;">to</span><span style="font-weight:700;color:#ffffff;font-style:italic;">' +
           escapeHtmlLite(page.dest || '—') + '</span></div></div><div class="train-popup-body"><div class="quick-status" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #eee;"><p class="status-desc" style="margin:0;">' +
-          escapeHtmlLite(page.departsMsg || 'Scheduled') + '</p><span class="status-pill status-scheduled">Scheduled</span></div><div class="info-grid"><div class="info-item"><span class="info-label">Line</span><span class="info-value">' +
-          escapeHtmlLite(page.rname || '—') + '</span></div><div class="info-item"><span class="info-label">From</span><span class="info-value">' +
+          escapeHtmlLite(page.departsMsg || 'Scheduled') + '</p><span class="status-pill status-scheduled">Scheduled</span></div><div class="info-grid"><div class="info-item"><span class="info-label">From</span><span class="info-value">' +
           escapeHtmlLite(page.origin || '—') + '</span></div></div><div class="stops-wrapper">' + stopsHtml + '</div></div><div class="train-popup-footer">' + logTripBtn + shareBtn + '</div></div>';
       }
 
