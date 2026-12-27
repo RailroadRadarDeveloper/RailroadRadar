@@ -64,7 +64,7 @@ jobs:
             adb shell am start -W -n com.railroadradar.app/androidx.browser.trusted.LauncherActivity
             sleep 20
             adb shell pidof com.android.chrome
-            if adb logcat -d -t 2500 | grep -E 'FATAL EXCEPTION|Process: com\\.railroadradar\\.app'; then
+            if adb logcat -d -t 2500 | grep -E 'FATAL EXCEPTION|Process: com.railroadradar.app'; then
               echo "RailroadRadar crashed during emulator launch."
               exit 1
             fi
