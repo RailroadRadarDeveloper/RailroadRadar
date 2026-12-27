@@ -16,12 +16,14 @@ permissions:
 
 jobs:
   build:
-    # Use the stable 24.04 image: the current ubuntu-latest image moved to
-    # Ubuntu 26.04, where the hosted emulator failed to create an ADB device.
+    # Use Ubuntu 24.04 for a stable Android SDK/emulator environment.
     runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      # GitHub-hosted Linux runners do not expose KVM. Android Emulator
+      # requires this explicit opt-in to use its software CPU translator.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
