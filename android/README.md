@@ -42,4 +42,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release note
 
-The current launcher icon is a simple native vector placeholder. Before submission, replace it with the approved RailroadRadar brand artwork and provide Play Store screenshots and a 512x512 store listing graphic.
+The Android launcher currently uses the repository's existing `apple-touch-icon.png` artwork. Before submission, verify the icon on Android launchers and provide Play Store screenshots and a 512x512 store listing graphic.
