@@ -266,13 +266,18 @@
       .policy { padding: 6px 16px 24px; }
       table { display: block; overflow-x: auto; }
     }
-      .ds-list { list-style: none; margin: 0; padding: 0; }
-    .ds-item { border: 1px solid var(--rule); border-left: 4px solid #0ac700; border-radius: 6px; padding: 12px 16px; margin: 0 0 12px; background: #fff; }
-    .ds-item h3 { margin: 0 0 6px; font-size: 16px; }
-    .ds-item p { margin: 0 0 6px; }
+      body { background-color: #fff; }
+    .plain { background: none; border: 0; box-shadow: none; }
+    .ds-list { margin: 0 0 8px; padding-left: 22px; }
+    .ds-item { margin: 0 0 10px; }
+    .ds-item { font-size: 14.5px; line-height: 1.55; color: #1a1f2e; }
+    .ds-item a { color: #07093e; font-weight: 600; }
+    .ds-item p { margin: 2px 0 0; }
     .ds-item p:last-child { margin-bottom: 0; }
-    .ds-label { color: var(--muted); font-weight: 700; }
-    .ds-note { border-top: 3px solid #0ac700; background: #f4f6f9; padding: 12px 16px; border-radius: 6px; margin: 18px 0; }
+    .ds-item h3 a { color: var(--primary-color); text-decoration: none; }
+    .ds-item h3 a:hover { text-decoration: underline; }
+    .ds-attr { color: var(--muted); font-size: 13px; }
+    .ds-note { margin: 0 0 12px; }
   </style>
   <script>
     !function(b,e,t,r){
@@ -299,125 +304,84 @@
   </header>
 
   <main class="page-wrap">
-    <article class="card">
+    <article class="plain">
       <div class="policy">
         <h1>Data Sources</h1>
-        <p>RailroadRadar shows live and scheduled passenger trains using data from the railroad feeds, map providers, and services listed below. Each entry says what the source powers on the site and links to the provider.</p>
+        <p>Where RailroadRadar's data comes from.</p>
 
-        <div class="ds-note">
-          <p style="margin:0;">RailroadRadar is not affiliated with or endorsed by the railroads listed here. Data is provided as-is and may be delayed or inaccurate. Check the railroad's official information before you travel.</p>
-        </div>
+        <p class="ds-note">RailroadRadar is not affiliated with or endorsed by the railroads. Data is provided as-is and may be delayed or inaccurate.</p>
 
         <h2 id="railroads">Railroad Data</h2>
         <ul class="ds-list">
           <li class="ds-item">
-            <h3>Amtraker</h3>
-            <p><span class="ds-label">Powers:</span> Live Amtrak, VIA Rail, and Brightline train positions, routes, and stop times.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://amtraker.com/" rel="noopener">amtraker.com</a></p>
-            <p><span class="ds-label">Attribution:</span> Amtraker describes its service as open source and provided "as is".</p>
+            <a href="https://amtraker.com/" rel="noopener">Amtraker</a> — Live Amtrak, VIA Rail, and Brightline trains
           </li>
           <li class="ds-item">
-            <h3>TransitDocs</h3>
-            <p><span class="ds-label">Powers:</span> Amtrak service alerts, and a backup source for Amtrak train data.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://asm.transitdocs.com/" rel="noopener">asm.transitdocs.com</a></p>
+            <a href="https://asm.transitdocs.com/" rel="noopener">TransitDocs</a> — Amtrak service alerts
           </li>
           <li class="ds-item">
-            <h3>Amtrak GTFS</h3>
-            <p><span class="ds-label">Powers:</span> Amtrak and CTrail Hartford Line schedules, stations, and route lines.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.amtrak.com/" rel="noopener">amtrak.com</a></p>
+            <a href="https://www.amtrak.com/" rel="noopener">Amtrak GTFS</a> — Amtrak and Hartford Line schedules and stations
           </li>
           <li class="ds-item">
-            <h3>MBTA V3 API</h3>
-            <p><span class="ds-label">Powers:</span> Live MBTA Commuter Rail train positions, predictions, schedules, routes, and stations.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.mbta.com/developers/v3-api" rel="noopener">MBTA Developers: V3 API</a></p>
-            <p><span class="ds-label">Attribution:</span> MBTA data is provided by the Massachusetts Department of Transportation (MassDOT). Use of MBTA data is governed by the <a href="https://www.mass.gov/doc/developers-license-agreement-11132009/download" rel="noopener">MassDOT Developers License Agreement</a>, which asks developers to clearly acknowledge MassDOT as the provider of the data.</p>
+            <a href="https://www.mbta.com/developers/v3-api" rel="noopener">MBTA V3 API</a> — Live MBTA Commuter Rail trains and schedules
+            <p class="ds-attr">MBTA data provided by MassDOT.</p>
           </li>
           <li class="ds-item">
-            <h3>MTA: Metro-North Railroad and Long Island Rail Road</h3>
-            <p><span class="ds-label">Powers:</span> Live Metro-North and LIRR train positions, trip updates, service alerts, schedules, and stations.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.mta.info/developers" rel="noopener">MTA Developer Resources</a></p>
-            <p><span class="ds-label">Attribution:</span> Data obtained from the MTA and provided through RailroadRadar's own servers. Under the <a href="https://www.mta.info/developers/terms-and-conditions" rel="noopener">MTA data feed terms and conditions</a>, the data is provided "as is" and is not guaranteed to be accurate, complete, or timely.</p>
+            <a href="https://www.mta.info/developers" rel="noopener">MTA: Metro-North Railroad and Long Island Rail Road</a> — Live Metro-North and LIRR trains and schedules
           </li>
           <li class="ds-item">
-            <h3>NJ Transit</h3>
-            <p><span class="ds-label">Powers:</span> Live NJ Transit train positions, lines, stop lists, schedules, and stations.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://developer.njtransit.com/" rel="noopener">NJ Transit Developer Portal</a></p>
-            <p><span class="ds-label">Attribution:</span> Data obtained from NJ Transit and provided through RailroadRadar's own servers. Under the <a href="https://developer.njtransit.com/terms" rel="noopener">NJT developer terms and conditions</a>, the data is provided as-is and is not guaranteed to be accurate, complete, or timely.</p>
+            <a href="https://developer.njtransit.com/" rel="noopener">NJ Transit</a> — Live NJ Transit trains and schedules
           </li>
           <li class="ds-item">
-            <h3>Maryland Transit Administration (MARC Train)</h3>
-            <p><span class="ds-label">Powers:</span> MARC schedules, stations, and route lines.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.mta.maryland.gov/developer-resources" rel="noopener">MTA Maryland Developer Resources</a></p>
-            <p><span class="ds-label">Attribution:</span> MTA Maryland does not guarantee the accuracy of its data and does not warrant or endorse any application that uses it.</p>
+            <a href="https://www.mta.maryland.gov/developer-resources" rel="noopener">Maryland Transit Administration (MARC Train)</a> — MARC schedules and stations
           </li>
           <li class="ds-item">
-            <h3>VIA Rail Canada GTFS</h3>
-            <p><span class="ds-label">Powers:</span> VIA Rail schedules, stations, and route lines.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.viarail.ca/en/developer-resources" rel="noopener">VIA Rail Developer Resources</a></p>
-            <p><span class="ds-label">Attribution:</span> Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada" rel="noopener">Open Government Licence – Canada</a>.</p>
+            <a href="https://www.viarail.ca/en/developer-resources" rel="noopener">VIA Rail Canada GTFS</a> — VIA Rail schedules and stations
+            <p class="ds-attr">Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada" rel="noopener">Open Government Licence – Canada</a>.</p>
           </li>
           <li class="ds-item">
-            <h3>Brightline GTFS</h3>
-            <p><span class="ds-label">Powers:</span> The Brightline route line.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.gobrightline.com/" rel="noopener">gobrightline.com</a></p>
+            <a href="https://www.gobrightline.com/" rel="noopener">Brightline GTFS</a> — Brightline route line
           </li>
           <li class="ds-item">
-            <h3>CTtransit (CTrail Hartford Line)</h3>
-            <p><span class="ds-label">Powers:</span> Hartford Line schedule pages.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.cttransit.com/about/developers" rel="noopener">CTtransit Developers</a></p>
+            <a href="https://www.cttransit.com/about/developers" rel="noopener">CTtransit (CTrail Hartford Line)</a> — Hartford Line schedules
           </li>
         </ul>
 
         <h2 id="maps">Maps And Location Data</h2>
         <ul class="ds-list">
           <li class="ds-item">
-            <h3>OpenFreeMap And OpenMapTiles</h3>
-            <p><span class="ds-label">Powers:</span> The light and dark base maps.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://openfreemap.org/" rel="noopener">openfreemap.org</a> and <a href="https://openmaptiles.org/" rel="noopener">openmaptiles.org</a></p>
-            <p><span class="ds-label">Attribution:</span> OpenFreeMap © OpenMapTiles © OpenStreetMap contributors.</p>
+            <a href="https://openfreemap.org/" rel="noopener">OpenFreeMap And OpenMapTiles</a> — Base maps
+            <p class="ds-attr">OpenFreeMap © <a href="https://openmaptiles.org/" rel="noopener">OpenMapTiles</a> © OpenStreetMap contributors.</p>
           </li>
           <li class="ds-item">
-            <h3>Mapbox</h3>
-            <p><span class="ds-label">Powers:</span> Backup base map tiles, used when the OpenFreeMap base map cannot load, and some profile and shared trip maps.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.mapbox.com/" rel="noopener">mapbox.com</a></p>
-            <p><span class="ds-label">Attribution:</span> © Mapbox © OpenStreetMap contributors.</p>
+            <a href="https://www.mapbox.com/" rel="noopener">Mapbox</a> — Backup base map tiles
+            <p class="ds-attr">© Mapbox © OpenStreetMap contributors.</p>
           </li>
           <li class="ds-item">
-            <h3>OpenStreetMap</h3>
-            <p><span class="ds-label">Powers:</span> Base map data, railway track geometry, and place lookups.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://www.openstreetmap.org/copyright" rel="noopener">openstreetmap.org/copyright</a></p>
-            <p><span class="ds-label">Attribution:</span> © OpenStreetMap contributors. OpenStreetMap data is available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">Open Database License (ODbL)</a>.</p>
+            <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> — Map data and railway tracks
+            <p class="ds-attr">© OpenStreetMap contributors, <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">ODbL</a>.</p>
           </li>
           <li class="ds-item">
-            <h3>Photon</h3>
-            <p><span class="ds-label">Powers:</span> Town suggestions when entering a sighting location.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://photon.komoot.io/" rel="noopener">photon.komoot.io</a></p>
-            <p><span class="ds-label">Attribution:</span> Photon search uses OpenStreetMap data: © OpenStreetMap contributors.</p>
+            <a href="https://photon.komoot.io/" rel="noopener">Photon</a> — Town suggestions
+            <p class="ds-attr">© OpenStreetMap contributors.</p>
           </li>
           <li class="ds-item">
-            <h3>Nominatim</h3>
-            <p><span class="ds-label">Powers:</span> Place names for locations on shared live pages.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://nominatim.openstreetmap.org/" rel="noopener">nominatim.openstreetmap.org</a></p>
-            <p><span class="ds-label">Attribution:</span> © OpenStreetMap contributors, ODbL.</p>
+            <a href="https://nominatim.openstreetmap.org/" rel="noopener">Nominatim</a> — Place names on shared live pages
+            <p class="ds-attr">© OpenStreetMap contributors.</p>
           </li>
         </ul>
 
         <h2 id="services">Site Services And Fonts</h2>
         <ul class="ds-list">
           <li class="ds-item">
-            <h3>Google Firebase</h3>
-            <p><span class="ds-label">Powers:</span> Accounts, sign-in, and saved site data such as reports and settings.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://firebase.google.com/" rel="noopener">firebase.google.com</a></p>
+            <a href="https://firebase.google.com/" rel="noopener">Google Firebase</a> — Accounts and saved site data
           </li>
           <li class="ds-item">
-            <h3>Google Fonts: Roboto</h3>
-            <p><span class="ds-label">Powers:</span> Page text on station, line, and other site pages.</p>
-            <p><span class="ds-label">Provider:</span> <a href="https://fonts.google.com/specimen/Roboto" rel="noopener">fonts.google.com</a></p>
+            <a href="https://fonts.google.com/specimen/Roboto" rel="noopener">Google Fonts: Roboto</a> — Page text
           </li>
           <li class="ds-item">
-            <h3>Aileron</h3>
-            <p><span class="ds-label">Powers:</span> Train popup titles on the map.</p>
-            <p><span class="ds-label">Attribution:</span> Aileron by Sora Sagano. "No Rights Reserved."</p>
+            <a href="https://dotcolon.net/" rel="noopener">Aileron</a> — Train popup titles
+            <p class="ds-attr">Aileron by Sora Sagano. "No Rights Reserved."</p>
           </li>
         </ul>
       </div>
