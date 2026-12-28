@@ -14865,40 +14865,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       const njtStopsCache = {};
       const LABEL_MIN_ZOOM = 9; // Labels will auto-hide when zoomed out beyond this level
       // ---- Loading progress helper ----
-      const RR_LOADING_TIPS = window.RR_LOADING_TIPS || [
-        'Check the weekly leaderboard to see if you are reporting the most!'
-      ]
-      let loadingTipTimer = null;
-      let loadingTipIdx = 0;
-      function setLoadingTip(msg) {
-        const txt = document.getElementById('loading-tip') || document.getElementById('loading-text');
-        if (txt) txt.textContent = msg;
-      }
-      function startLoadingTips() {
-        if (!RR_LOADING_TIPS.length) return;
-        if (typeof window.__rrLoadingTipIdx === 'number' && window.__rrLoadingTipIdx >= 0 && window.__rrLoadingTipIdx < RR_LOADING_TIPS.length) {
-          loadingTipIdx = window.__rrLoadingTipIdx;
-        } else {
-          loadingTipIdx = Math.floor(Math.random() * RR_LOADING_TIPS.length);
-        }
-        setLoadingTip(RR_LOADING_TIPS[loadingTipIdx]);
-        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        try { clearInterval(loadingTipTimer); } catch (_) {}
-        loadingTipTimer = setInterval(function() {
-          loadingTipIdx = (loadingTipIdx + 1) % RR_LOADING_TIPS.length;
-          setLoadingTip(RR_LOADING_TIPS[loadingTipIdx]);
-        }, 6000);
-      }
       let rrLoadingProgressValue = 0;
       function setLoadingProgress(percent, message) {
-        const bar = document.getElementById('loading-bar');
         const requested = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)));
         // Background route-shape loading can report its milestone after the
         // live-feed startup milestones. Never let an older milestone move
         // the visible progress backwards.
         const p = Math.max(rrLoadingProgressValue, requested);
         rrLoadingProgressValue = p;
-        if (bar) bar.style.width = p + '%';
         const progress = document.getElementById('loading-progress');
         if (progress) progress.setAttribute('aria-valuenow', String(p));
         const pct = document.getElementById('loading-percent');
@@ -14910,7 +14884,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (loadingScreenHidden) return;
         loadingScreenHidden = true;
         try { clearTimeout(loadingFailsafeTimer); } catch (_) {}
-        try { clearInterval(loadingTipTimer); } catch (_) {}
         const loadingScreen = document.getElementById('loading-screen');
         if (!loadingScreen) return;
         const skipWait = document.documentElement.classList.contains('rr-train-page') || document.documentElement.classList.contains('rr-mytrips-page') || !!(new URLSearchParams(location.search).get('train') || new URLSearchParams(location.search).get('t'));
@@ -14930,7 +14903,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         try { rrRefreshMapTiles(); } catch (_) {}
         }, 400);
       }
-      startLoadingTips();
       setLoadingProgress(8, 'Loading Trains');
       loadSpecialIcons();
       setLoadingProgress(18, 'Getting Reports Ready');
