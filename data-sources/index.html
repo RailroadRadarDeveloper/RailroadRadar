@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Sources | RailroadRadar</title>
+  <meta name="description" content="The railroad feeds, map data, and services RailroadRadar uses, with links to each provider." />
+  <meta name="theme-color" content="#07093e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="RailroadRadar" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+  <style>
+    :root {
+      --primary-color: #07093e;
+      --secondary-color: #07093e;
+      --accent-color: #f1f2f2;
+      --text-color: #333;
+      --light-text: #fff;
+      --muted: #5a6577;
+      --card: #ffffff;
+      --rule: #e6e9ef;
+      --link: #07093e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--primary-color);
+      color: var(--text-color);
+    }
+    body {
+      padding-top: 60px;
+      padding-bottom: 56px;
+    }
+    .header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 60px;
+      background-color: var(--primary-color);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      z-index: 9999;
+    }
+    .header-logo {
+      height: 40px;
+      width: auto;
+      margin-right: 10px;
+      display: block;
+      object-fit: contain;
+    }
+    .header-center {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100vw - 280px);
+      z-index: 10000;
+    }
+    .header-title {
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+    .header-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .header-auth-btn {
+      background: #fff;
+      color: #07093e;
+      border: none;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .header-auth-btn:hover { background: #e8eaf0; }
+    .page-wrap {
+      width: min(920px, calc(100% - 24px));
+      margin: 20px auto 28px;
+    }
+    .hero {
+      color: #fff;
+      margin: 8px 0 18px;
+    }
+    .hero-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #a8c0e0;
+      margin: 0 0 6px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .hero p {
+      margin: 0;
+      color: #c5c9d8;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid #e6e9ef;
+      box-shadow: 0 15px 40px rgba(0,0,0,0.25);
+    }
+    .toc {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 18px;
+      padding: 16px 22px 14px;
+      background: #f4f6f9;
+      border-bottom: 1px solid var(--rule);
+    }
+    .toc a {
+      color: #07093e;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 0;
+    }
+    .toc a:hover { text-decoration: underline; }
+    .policy {
+      padding: 8px 28px 32px;
+    }
+    .policy > h1 {
+      color: var(--primary-color);
+      font-size: 26px;
+      font-weight: 700;
+      margin: 16px 0 4px;
+      line-height: 1.2;
+    }
+    .policy h2 {
+      color: var(--primary-color);
+      font-size: 18px;
+      margin: 28px 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-color);
+    }
+    .policy h3 {
+      color: var(--primary-color);
+      font-size: 15px;
+      margin: 18px 0 8px;
+    }
+    .policy p, .policy li {
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #1a1f2e;
+    }
+    .policy p { margin: 0 0 12px; }
+    .policy ul {
+      margin: 0 0 14px;
+      padding-left: 20px;
+    }
+    .policy li { margin-bottom: 6px; }
+    .policy a { color: #07093e; font-weight: 600; }
+    /* Keep anchored headings clear of the fixed 60px header */
+    .policy [id] { scroll-margin-top: 72px; }
+    .note {
+      background: #f4f6f9;
+      border-left: 4px solid #07093e;
+      padding: 10px 12px;
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 4px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      background: #07093e;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      padding: 5px 10px;
+    }
+    .pill.ghost {
+      background: #eef1f6;
+      color: #07093e;
+      border: 1px solid #d5dae8;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 16px;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid #e0e4ea;
+      padding: 9px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #07093e;
+      color: #fff;
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+    }
+    tr:nth-child(even) td { background: #f8f9fb; }
+    .end-note {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid #eee;
+      font-size: 12.5px;
+      color: #5a6577;
+    }
+    .footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background-color: #07093e;
+      color: white;
+      padding: 10px 20px;
+      font-size: 13px;
+      z-index: 999;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 -2px 8px rgba(0,0,0,0.2);
+    }
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+    .footer a {
+      color: #a8c0e0;
+      text-decoration: none;
+    }
+    .footer a:hover { color: #fff; text-decoration: underline; }
+    .footer .copyright { color: #a8c0e0; }
+    @media (max-width: 700px) {
+      .header-center { left: auto; right: 132px; transform: none; max-width: 46vw; }
+      .header-title { font-size: 14px; }
+      .page-wrap { width: calc(100% - 16px); margin-top: 12px; }
+      .hero h1 { font-size: 22px; }
+      .toc { grid-template-columns: 1fr; }
+      .policy { padding: 6px 16px 24px; }
+      table { display: block; overflow-x: auto; }
+    }
+      .ds-list { list-style: none; margin: 0; padding: 0; }
+    .ds-item { border: 1px solid var(--rule); border-left: 4px solid #0ac700; border-radius: 6px; padding: 12px 16px; margin: 0 0 12px; background: #fff; }
+    .ds-item h3 { margin: 0 0 6px; font-size: 16px; }
+    .ds-item p { margin: 0 0 6px; }
+    .ds-item p:last-child { margin-bottom: 0; }
+    .ds-label { color: var(--muted); font-weight: 700; }
+    .ds-note { border-top: 3px solid #0ac700; background: #f4f6f9; padding: 12px 16px; border-radius: 6px; margin: 18px 0; }
+  </style>
+  <script>
+    !function(b,e,t,r){
+      b[t]=b[t]||function(...args){(b[t].q=b[t].q||[]).push(args)};
+      b[t].l=+new Date;
+      var s=e.createElement('script'); s.async=1; s.crossOrigin='anonymous';
+      s.src='https://betterstack.net/b.js?t='+r;
+      /* Better Stack loads only after analytics consent (same choice as Clarity). */var rrBsLoad=function(){if(b.__rrBsLoaded)return;b.__rrBsLoaded=1;(e.head||e.getElementsByTagName('head')[0]).appendChild(s);};b.__rrLoadBetterStack=rrBsLoad;try{var rrC=localStorage.getItem('rr_cookie_consent'),rrP=localStorage.getItem('rr_cookie_prefs'),rrOk=rrC==='accepted';if(rrP){try{var rrQ=JSON.parse(rrP);if(rrQ&&rrQ.decided)rrOk=!!rrQ.clarity;}catch(_){}}if(rrOk)rrBsLoad();}catch(_){}
+    }(window,document,'betterstack','9YUqwW9LKdXPNgHo9Vg5Vzf3');
+    betterstack('init', { environment: 'production' });
+  </script>
+  <script src="/assets/js/clarity.js?v=a614ddb074"></script>
+  <script src="/assets/js/analytics.js?v=591f430b27"></script>
+</head>
+<body>
+  <header class="header">
+    <a href="/" aria-label="RailroadRadar home">
+<img src="/assets/logo.png" alt="RailroadRadar" class="header-logo" data-rr-main-logo="1" />
+      <script>(function(){var end=new Date('2026-11-01T00:00:00-04:00');if(Date.now()<end.getTime())return;document.querySelectorAll('[data-rr-main-logo]').forEach(function(img){img.src='/assets/logo.png';});})();</script>
+    </a>
+    <div class="header-right">
+      <a class="header-auth-btn" href="/map/">Live Map</a>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <article class="card">
+      <div class="policy">
+        <h1>Data Sources</h1>
+        <p>RailroadRadar shows live and scheduled passenger trains using data from the railroad feeds, map providers, and services listed below. Each entry says what the source powers on the site and links to the provider.</p>
+
+        <div class="ds-note">
+          <p style="margin:0;">RailroadRadar is not affiliated with or endorsed by the railroads listed here. Data is provided as-is and may be delayed or inaccurate. Check the railroad's official information before you travel.</p>
+        </div>
+
+        <h2 id="railroads">Railroad Data</h2>
+        <ul class="ds-list">
+          <li class="ds-item">
+            <h3>Amtraker</h3>
+            <p><span class="ds-label">Powers:</span> Live Amtrak, VIA Rail, and Brightline train positions, routes, and stop times.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://amtraker.com/" rel="noopener">amtraker.com</a></p>
+            <p><span class="ds-label">Attribution:</span> Amtraker describes its service as open source and provided "as is".</p>
+          </li>
+          <li class="ds-item">
+            <h3>TransitDocs</h3>
+            <p><span class="ds-label">Powers:</span> Amtrak service alerts, and a backup source for Amtrak train data.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://asm.transitdocs.com/" rel="noopener">asm.transitdocs.com</a></p>
+          </li>
+          <li class="ds-item">
+            <h3>Amtrak GTFS</h3>
+            <p><span class="ds-label">Powers:</span> Amtrak and CTrail Hartford Line schedules, stations, and route lines.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.amtrak.com/" rel="noopener">amtrak.com</a></p>
+          </li>
+          <li class="ds-item">
+            <h3>MBTA V3 API</h3>
+            <p><span class="ds-label">Powers:</span> Live MBTA Commuter Rail train positions, predictions, schedules, routes, and stations.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.mbta.com/developers/v3-api" rel="noopener">MBTA Developers: V3 API</a></p>
+            <p><span class="ds-label">Attribution:</span> MBTA data is provided by the Massachusetts Department of Transportation (MassDOT). Use of MBTA data is governed by the <a href="https://www.mass.gov/doc/developers-license-agreement-11132009/download" rel="noopener">MassDOT Developers License Agreement</a>, which asks developers to clearly acknowledge MassDOT as the provider of the data.</p>
+          </li>
+          <li class="ds-item">
+            <h3>MTA: Metro-North Railroad and Long Island Rail Road</h3>
+            <p><span class="ds-label">Powers:</span> Live Metro-North and LIRR train positions, trip updates, service alerts, schedules, and stations.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.mta.info/developers" rel="noopener">MTA Developer Resources</a></p>
+            <p><span class="ds-label">Attribution:</span> Data obtained from the MTA and provided through RailroadRadar's own servers. Under the <a href="https://www.mta.info/developers/terms-and-conditions" rel="noopener">MTA data feed terms and conditions</a>, the data is provided "as is" and is not guaranteed to be accurate, complete, or timely.</p>
+          </li>
+          <li class="ds-item">
+            <h3>NJ Transit</h3>
+            <p><span class="ds-label">Powers:</span> Live NJ Transit train positions, lines, stop lists, schedules, and stations.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://developer.njtransit.com/" rel="noopener">NJ Transit Developer Portal</a></p>
+            <p><span class="ds-label">Attribution:</span> Data obtained from NJ Transit and provided through RailroadRadar's own servers. Under the <a href="https://developer.njtransit.com/terms" rel="noopener">NJT developer terms and conditions</a>, the data is provided as-is and is not guaranteed to be accurate, complete, or timely.</p>
+          </li>
+          <li class="ds-item">
+            <h3>Maryland Transit Administration (MARC Train)</h3>
+            <p><span class="ds-label">Powers:</span> MARC schedules, stations, and route lines.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.mta.maryland.gov/developer-resources" rel="noopener">MTA Maryland Developer Resources</a></p>
+            <p><span class="ds-label">Attribution:</span> MTA Maryland does not guarantee the accuracy of its data and does not warrant or endorse any application that uses it.</p>
+          </li>
+          <li class="ds-item">
+            <h3>VIA Rail Canada GTFS</h3>
+            <p><span class="ds-label">Powers:</span> VIA Rail schedules, stations, and route lines.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.viarail.ca/en/developer-resources" rel="noopener">VIA Rail Developer Resources</a></p>
+            <p><span class="ds-label">Attribution:</span> Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada" rel="noopener">Open Government Licence – Canada</a>.</p>
+          </li>
+          <li class="ds-item">
+            <h3>Brightline GTFS</h3>
+            <p><span class="ds-label">Powers:</span> The Brightline route line.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.gobrightline.com/" rel="noopener">gobrightline.com</a></p>
+          </li>
+          <li class="ds-item">
+            <h3>CTtransit (CTrail Hartford Line)</h3>
+            <p><span class="ds-label">Powers:</span> Hartford Line schedule pages.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.cttransit.com/about/developers" rel="noopener">CTtransit Developers</a></p>
+          </li>
+        </ul>
+
+        <h2 id="maps">Maps And Location Data</h2>
+        <ul class="ds-list">
+          <li class="ds-item">
+            <h3>OpenFreeMap And OpenMapTiles</h3>
+            <p><span class="ds-label">Powers:</span> The light and dark base maps.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://openfreemap.org/" rel="noopener">openfreemap.org</a> and <a href="https://openmaptiles.org/" rel="noopener">openmaptiles.org</a></p>
+            <p><span class="ds-label">Attribution:</span> OpenFreeMap © OpenMapTiles © OpenStreetMap contributors.</p>
+          </li>
+          <li class="ds-item">
+            <h3>Mapbox</h3>
+            <p><span class="ds-label">Powers:</span> Backup base map tiles, used when the OpenFreeMap base map cannot load, and some profile and shared trip maps.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.mapbox.com/" rel="noopener">mapbox.com</a></p>
+            <p><span class="ds-label">Attribution:</span> © Mapbox © OpenStreetMap contributors.</p>
+          </li>
+          <li class="ds-item">
+            <h3>OpenStreetMap</h3>
+            <p><span class="ds-label">Powers:</span> Base map data, railway track geometry, and place lookups.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://www.openstreetmap.org/copyright" rel="noopener">openstreetmap.org/copyright</a></p>
+            <p><span class="ds-label">Attribution:</span> © OpenStreetMap contributors. OpenStreetMap data is available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">Open Database License (ODbL)</a>.</p>
+          </li>
+          <li class="ds-item">
+            <h3>Photon</h3>
+            <p><span class="ds-label">Powers:</span> Town suggestions when entering a sighting location.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://photon.komoot.io/" rel="noopener">photon.komoot.io</a></p>
+            <p><span class="ds-label">Attribution:</span> Photon search uses OpenStreetMap data: © OpenStreetMap contributors.</p>
+          </li>
+          <li class="ds-item">
+            <h3>Nominatim</h3>
+            <p><span class="ds-label">Powers:</span> Place names for locations on shared live pages.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://nominatim.openstreetmap.org/" rel="noopener">nominatim.openstreetmap.org</a></p>
+            <p><span class="ds-label">Attribution:</span> © OpenStreetMap contributors, ODbL.</p>
+          </li>
+        </ul>
+
+        <h2 id="services">Site Services And Fonts</h2>
+        <ul class="ds-list">
+          <li class="ds-item">
+            <h3>Google Firebase</h3>
+            <p><span class="ds-label">Powers:</span> Accounts, sign-in, and saved site data such as reports and settings.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://firebase.google.com/" rel="noopener">firebase.google.com</a></p>
+          </li>
+          <li class="ds-item">
+            <h3>Google Fonts: Roboto</h3>
+            <p><span class="ds-label">Powers:</span> Page text on station, line, and other site pages.</p>
+            <p><span class="ds-label">Provider:</span> <a href="https://fonts.google.com/specimen/Roboto" rel="noopener">fonts.google.com</a></p>
+          </li>
+          <li class="ds-item">
+            <h3>Aileron</h3>
+            <p><span class="ds-label">Powers:</span> Train popup titles on the map.</p>
+            <p><span class="ds-label">Attribution:</span> Aileron by Sora Sagano. "No Rights Reserved."</p>
+          </li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+
+  <footer class="footer">
+    <div class="footer-left">
+      <span class="copyright">© 2026 RailroadRadar</span>
+      <span style="color:#4a6fa5;">|</span>
+      <a href="/policies/terms-of-use/">Terms of Use</a>
+      <a href="/press/">Press</a>
+      <a href="/survey/">Survey</a>
+      <a href="/policies/privacy/">Privacy Policy</a>
+    </div>
+    <div></div>
+  </footer>
+<script src="/assets/js/live-share-bar.js?v=7c916f5583" defer></script>
+<script src="/assets/js/site-nav.js?v=d40f6b8bf8" defer></script>
+<script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
+</body>
+</html>
