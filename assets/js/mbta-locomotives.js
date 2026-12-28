@@ -45,7 +45,25 @@
     return a.replace(/[^a-z]/g, '').slice(0, 16);
   }
 
-    function rememberEquip(agency, number, extra) {
+  // Old roster records and saved reports can still point at the previous P42 picture.
+  // Show the new P42 icon for those, without changing anything stored.
+  function rrLegacyP42Icon(url) {
+    if (typeof url !== 'string' || url.indexOf('amtrak-p42-front.jpg') === -1) return url;
+    return /^(?:(?:https?:)?\/\/(?:www\.)?railroadradar\.com)?\/?assets\/amtrak-p42-front\.jpg(?:[?#].*)?$/i.test(url.trim())
+      ? '/assets/amtrak-p42.svg' : url;
+  }
+  // Special and heritage P42 units keep their current icons, so the old-path rule skips them.
+  var RR_SPECIAL_P42_IDS = { '42': 1, '46': 1, '100': 1, '108': 1, '130': 1, '145': 1, '164': 1, '174': 1, '203': 1 };
+  function rrLegacyP42IconForUnit(agency, number, url) {
+    try {
+      if (equipAgency(agency) !== 'amtrak') return rrLegacyP42Icon(url);
+      if (typeof root.rrAmtrakSpecialP42 === 'function') return root.rrAmtrakSpecialP42(number) ? url : rrLegacyP42Icon(url);
+      // Pages without the Amtrak roster list (admin) use the special P42 numbers from assets/data/amtrak-locomotives.json.
+      if (RR_SPECIAL_P42_IDS[String(parseInt(String(number || '').trim(), 10))]) return url;
+    } catch (_) {}
+    return rrLegacyP42Icon(url);
+  }
+  function rememberEquip(agency, number, extra) {
     agency = equipAgency(agency);
     var id = canonEquipId(number);
     if (!agency || !id) return;
@@ -63,7 +81,7 @@
       type: pick(extra.type || extra.locoType, prev.type),
       paint: pick(extra.paint, prev.paint),
       name: pick(extra.name || extra.paint, prev.name),
-      iconUrl: pick(extra.iconUrl, prev.iconUrl),
+      iconUrl: rrLegacyP42IconForUnit(agency, number, pick(extra.iconUrl, prev.iconUrl)),
       reportingSuspended: extra.reportingSuspended != null ? extra.reportingSuspended === true : !!prev.reportingSuspended
     };
   }
@@ -109,7 +127,7 @@
         number: String(row.number).trim(),
         paint: String(row.paint || '').trim(),
         type: String(row.type || '').trim(),
-        iconUrl: String(row.iconUrl || '').trim()
+        iconUrl: rrLegacyP42Icon(String(row.iconUrl || '').trim())
       };
       if (!entry.number) return;
       list.push(entry);
@@ -169,6 +187,7 @@
     return scored.slice(0, cap).map(function (s) { return s.row; });
   }
 
+  root.rrLegacyP42IconForUnit = rrLegacyP42IconForUnit;
   root.rrRosterRemoved = function (agency, raw) {
     return !!rosterRemoved[equipAgency(agency) + '|' + canonEquipId(raw)];
   };
@@ -306,7 +325,7 @@
             number: number,
             type: String(d.locoType || d.equipmentSubtype || (merged[key] && merged[key].type) || ''),
             paint: String(d.paint || (merged[key] && merged[key].paint) || ''),
-            iconUrl: String(d.iconUrl || (merged[key] && merged[key].iconUrl) || '')
+            iconUrl: rrLegacyP42Icon(String(d.iconUrl || (merged[key] && merged[key].iconUrl) || ''))
           });
         });
         if (snaps[1]) snaps[1].forEach(function (doc) {
@@ -323,7 +342,7 @@
             number: number,
             type: String(prior.type || d.locoType || ''),
             paint: String(prior.paint || d.name || ''),
-            iconUrl: String(prior.iconUrl || d.iconUrl || '')
+            iconUrl: rrLegacyP42Icon(String(prior.iconUrl || d.iconUrl || ''))
           });
         });
         indexRoster(Object.keys(merged).map(function (key) { return merged[key]; }));
