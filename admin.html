@@ -1679,18 +1679,29 @@
       rrNamesData = rrNamesFromSnap(snap);
       return rrNamesData;
     }
+    function rrNamesKeys(row) {
+      return row && Array.isArray(row.ks) && row.ks.length ? row.ks : [row.k];
+    }
     function rrNamesCatalogRow(key) {
-      return (rrNamesCatalog || []).find(function(x) { return x.k === key; }) || null;
+      return (rrNamesCatalog || []).find(function(x) { return x.k === key || (Array.isArray(x.ks) && x.ks.indexOf(key) !== -1); }) || null;
+    }
+    // The override shown for a row: the first of its keys that has one (older overrides may cover only one key).
+    function rrNamesCurrent(row) {
+      const ks = rrNamesKeys(row);
+      for (let i = 0; i < ks.length; i++) { if (rrNamesData.overrides[ks[i]]) return rrNamesData.overrides[ks[i]]; }
+      return '';
     }
     function rrNamesRowHtml(row) {
       const key = row.k;
-      const cur = rrNamesData.overrides[key] || '';
-      const shown = row.d && row.d !== row.n ? '<div class="meta">Shown as ' + escapeAdminHtml(row.d) + '</div>' : '';
-      const kp = rrNamesKeyParts(key).id; const idPart = kp && kp.indexOf('name:') !== 0 ? '<div class="meta">' + escapeAdminHtml(kp) + '</div>' : '';
+      const cur = rrNamesCurrent(row);
+      const ids = rrNamesKeys(row).map(function(k) { return rrNamesKeyParts(k).id; }).filter(function(id) { return id && id.indexOf('name:') !== 0; });
+      const detail = row.x ? ' (' + escapeAdminHtml(row.x) + ')' : '';
+      const shown = row.d && row.d !== row.n ? '<div class="meta">Shown as ' + escapeAdminHtml(row.d) + detail + '</div>' : '';
+      const idPart = ids.length ? '<div class="meta">' + escapeAdminHtml(ids.join(', ')) + '</div>' : (row.x && !(row.d && row.d !== row.n) ? '<div class="meta">' + escapeAdminHtml(row.x) + '</div>' : '');
       return '<tr data-names-key="' + escapeAdminHtml(key) + '">' +
         '<td>' + escapeAdminHtml(rrNamesRailroadLabel(row.r)) + '</td>' +
         '<td>' + (row.t === 'service' ? 'Service' : 'Station') + '</td>' +
-        '<td>' + escapeAdminHtml(row.n) + shown + idPart + '</td>' +
+        '<td>' + escapeAdminHtml(row.n) + (!(row.d && row.d !== row.n) ? detail : '') + shown + idPart + '</td>' +
         '<td>' + (cur ? '<span class="rr-names-set">' + escapeAdminHtml(cur) + '</span>' : '<span class="meta">None</span>') + '</td>' +
         '<td><input type="text" class="rr-names-input" maxlength="' + RR_NAMES_MAX + '" value="' + escapeAdminHtml(cur) + '" placeholder="Display Name" aria-label="New name for ' + escapeAdminHtml(row.n) + '"></td>' +
         '<td><div class="rr-names-actions"><button type="button" class="rr-btn rr-names-save" data-names-save="' + escapeAdminHtml(key) + '">' + (cur ? 'Update' : 'Set') + '</button>' +
@@ -1714,7 +1725,7 @@
         if (rr && x.r !== rr) return false;
         if (type && x.t !== type) return false;
         if (!words.length) return true;
-        const hay = rrNamesNorm(x.n + ' ' + (x.d || '') + ' ' + (rrNamesData.overrides[x.k] || '') + ' ' + rrNamesRailroadLabel(x.r));
+        const hay = rrNamesNorm(x.n + ' ' + (x.d || '') + ' ' + (x.x || '') + ' ' + rrNamesKeys(x).join(' ') + ' ' + rrNamesCurrent(x) + ' ' + rrNamesRailroadLabel(x.r));
         return words.every(function(w) { return hay.indexOf(w) !== -1; });
       });
       hits.sort(function(a, b) {
@@ -1736,9 +1747,11 @@
         return pa.r.localeCompare(pb.r) || pa.t.localeCompare(pb.t) || String(rrNamesData.originals[a] || a).localeCompare(String(rrNamesData.originals[b] || b));
       });
       if (!keys.length) { body.innerHTML = '<tr><td colspan="6">No overrides yet.</td></tr>'; return; }
+      const done = [];
       body.innerHTML = keys.map(function(k) {
         const p = rrNamesKeyParts(k);
         const c = rrNamesCatalogRow(k);
+        if (c) { if (done.indexOf(c) !== -1) return ''; done.push(c); }
         return rrNamesRowHtml(c || { k: k, r: p.r, t: p.t, n: rrNamesData.originals[k] || p.id.replace(/^name:/, ''), d: rrNamesData.displays[k] || '', id: p.id });
       }).join('');
     }
@@ -1779,14 +1792,18 @@
         await db.runTransaction(async function(tx) {
           const snap = await tx.get(ref);
           const d = rrNamesFromSnap(snap);
-          if (clear) {
-            delete d.overrides[key]; delete d.originals[key]; delete d.displays[key];
-          } else {
-            d.overrides[key] = name;
-            const orig = row ? row.n : (d.originals[key] || rrNamesKeyParts(key).id.replace(/^name:/, ''));
-            d.originals[key] = orig;
-            if (row && row.d && row.d !== row.n) d.displays[key] = row.d; else delete d.displays[key];
-          }
+          // A merged row covers several keys; save or clear the override for every one of them.
+          const keys = row ? rrNamesKeys(row) : [key];
+          keys.forEach(function(k) {
+            if (clear) {
+              delete d.overrides[k]; delete d.originals[k]; delete d.displays[k];
+            } else {
+              d.overrides[k] = name;
+              const orig = row ? row.n : (d.originals[k] || rrNamesKeyParts(k).id.replace(/^name:/, ''));
+              d.originals[k] = orig;
+              if (row && row.d && row.d !== row.n) d.displays[k] = row.d; else delete d.displays[k];
+            }
+          });
           tx.set(ref, { overrides: d.overrides, originals: d.originals, displays: d.displays, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
         });
         await rrNamesReadDoc();
