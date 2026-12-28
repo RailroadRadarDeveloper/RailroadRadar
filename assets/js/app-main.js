@@ -9344,10 +9344,58 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     document.addEventListener('DOMContentLoaded', async function() {
       // Hard failsafe: never leave the splash up forever if a fetch hangs
       let loadingScreenHidden = false;
-      const LOADING_FAILSAFE_MS = 60000;
+      // Safety net: never leave the loading screen up longer than this, even if a feed hangs.
+      const LOADING_FAILSAFE_MS = 35000;
+      let loadingFailsafeFired = false;
       const loadingFailsafeTimer = setTimeout(function() {
+        loadingFailsafeFired = true;
         try { hideLoadingScreen(); } catch (_) {}
       }, LOADING_FAILSAFE_MS);
+      // The loading screen stays up until the map is usable: the basemap has drawn its first
+      // full view, the first live train fetches have finished (success, empty or error), the
+      // route lines are on the map, and the header and controls are in place.
+      const rrLoadReady = { base: false, trains: false, routes: false };
+      let rrStartupSettled = false;
+      function rrLoadingChromeReady() {
+        try {
+          const header = document.querySelector('.header');
+          if (!header || !header.getClientRects().length) return false;
+          if (!document.querySelector('#map .leaflet-control-zoom, #map .leaflet-control')) return false;
+          return true;
+        } catch (_) { return true; }
+      }
+      function rrMarkLoadReady(part) {
+        rrLoadReady[part] = true;
+        try { rrMaybeHideLoadingScreen(); } catch (_) {}
+      }
+      function rrMaybeHideLoadingScreen() {
+        if (loadingScreenHidden) return;
+        let light = false;
+        try {
+          light = (typeof rrIsMyTripsPage === 'function' && rrIsMyTripsPage()) || document.documentElement.classList.contains('rr-train-page') || document.documentElement.classList.contains('rr-mytrips-page');
+        } catch (_) {}
+        if (!light && !loadingFailsafeFired) {
+          if (!rrStartupSettled) return;
+          if (!(rrLoadReady.base && rrLoadReady.trains && rrLoadReady.routes)) return;
+          if (!rrLoadingChromeReady()) { setTimeout(function() { try { rrMaybeHideLoadingScreen(); } catch (_) {} }, 250); return; }
+        }
+        hideLoadingScreen();
+      }
+      function rrWatchBasemapReady(layer) {
+        if (!layer || typeof layer.on !== 'function') return;
+        const done = function() { rrMarkLoadReady('base'); };
+        layer.on('load', done); // vector basemap: first idle after tiles rendered
+        layer.on('fallback', function() {
+          // OpenFreeMap failed; the Mapbox raster fallback is used instead.
+          const fb = layer._fallback;
+          if (fb && typeof fb.on === 'function') {
+            fb.on('load', done);
+            // If the fallback tiles fail too, there is no basemap to wait for.
+            let tileErrors = 0;
+            fb.on('tileerror', function() { if (++tileErrors >= 3) done(); });
+          } else done();
+        });
+      }
       async function withTimeout(promise, ms, label) {
         let timer;
         try {
@@ -9796,6 +9844,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       let usingMapboxFallback = false;
       let currentBaseLayer = freeLightLayer;
       currentBaseLayer.addTo(map);
+      rrWatchBasemapReady(freeLightLayer);
+      rrWatchBasemapReady(freeDarkLayer);
       L.control.layers(
         {
           "Dark": freeDarkLayer,
@@ -24477,7 +24527,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (showAmtrak) firstPaint.push(withTimeout(fetchAmtrakTrains(), 12000, 'fetchAmtrakTrains'));
             if (showMnr) firstPaint.push(withTimeout(fetchMnrTrains(), 10000, 'fetchMnrTrains'));
             if (showLirr) firstPaint.push(withTimeout(fetchLirrTrains(), 10000, 'fetchLirrTrains'));
-            if (showNjt) firstPaint.push(withTimeout(fetchNjtTrains(), 10000, 'fetchNjtTrains'));
+            // NJ Transit is optional: start it, but don't hold the loading screen for it.
+            if (showNjt) { try { Promise.resolve(withTimeout(fetchNjtTrains(), 10000, 'fetchNjtTrains')).catch(function() {}); } catch (_) {} }
             if (showMarc) firstPaint.push(withTimeout(fetchMarcTrains(), 10000, 'fetchMarcTrains'));
             // Wait for each enabled railroad's initial feed request to finish or reach its
             // own timeout before dismissing the loading screen. Late live updates still continue
@@ -24489,7 +24540,23 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         } catch (loadErr) {
           console.error('[Init] Load error', loadErr);
         } finally {
-          hideLoadingScreen();
+          rrStartupSettled = true;
+          rrMarkLoadReady('trains');
+          try {
+            if (typeof rrIsMyTripsPage === 'function' && rrIsMyTripsPage()) {
+              rrLoadReady.routes = true;
+            } else {
+              const shapesDone = function() {
+                // Give the browser a frame so the new route lines are painted before revealing the map.
+                const mark = function() { rrMarkLoadReady('routes'); };
+                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function() { requestAnimationFrame(mark); });
+                else setTimeout(mark, 32);
+              };
+              if (window.__rrShapesP) Promise.resolve(window.__rrShapesP).then(shapesDone, shapesDone);
+              else shapesDone();
+            }
+          } catch (_) { rrMarkLoadReady('routes'); }
+          try { rrMaybeHideLoadingScreen(); } catch (_) {}
           try { rrWireTrainShare(); } catch (_) {}
         }
         // Background: route shapes only (do not block overlay)
