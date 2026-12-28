@@ -27,7 +27,7 @@
         return script('/assets/vendor/maplibre/leaflet-maplibre-gl.js?v=eb5005186f');
       });
       resources = new Promise(function (resolve, reject) {
-        var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 12000);
+        var timer = setTimeout(function () { reject(new Error('Free map library timeout')); }, 22000);
         ready.then(function (value) { clearTimeout(timer); resolve(value); }, function (error) { clearTimeout(timer); reject(error); });
       });
     }
