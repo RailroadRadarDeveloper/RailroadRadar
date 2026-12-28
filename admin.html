@@ -642,7 +642,16 @@
   .rr-icon-keep img{max-height:68%}
   .rr-icon-keep span{display:block;margin-top:2px}
   @media(max-width:600px){.rr-icon-grid{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));max-height:180px}}
-  </style>
+      .rr-names-controls label { display:block; font-weight:700; color:var(--navy); margin:8px 0 4px; }
+    .rr-names-controls input[type="search"] { width:100%; max-width:520px; min-height:38px; padding:8px 10px; border:1px solid var(--line); border-radius:4px; font:inherit; color:var(--navy); background:var(--surface); }
+    .rr-names-controls input[type="search"]:focus { outline:2px solid #0ac700; outline-offset:1px; }
+    .rr-names-filters { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .rr-names-filters select { min-height:36px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; font:inherit; color:var(--navy); background:var(--surface); }
+    #admin-pane-names .rr-names-input { width:100%; min-width:140px; min-height:32px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; font:inherit; }
+    #admin-pane-names .rr-names-actions { display:flex; gap:6px; white-space:nowrap; }
+    #admin-pane-names .rr-names-set { color:#067a00; font-weight:700; }
+    #admin-pane-names .rr-btn.rr-names-save { background:#0ac700; border-color:#0ac700; color:#07093e; }
+</style>
   <script>
     !function(b,e,t,r){
       b[t]=b[t]||function(...args){(b[t].q=b[t].q||[]).push(args)};
@@ -709,6 +718,7 @@
         <button type="button" class="rr-admin-tab" data-admin-tab="issues" id="admin-tab-issues">Issue Reports</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="survey" id="admin-tab-survey">Survey</button>
         <button type="button" class="rr-admin-tab" data-admin-tab="facilities" id="admin-tab-facilities">Facilities</button>
+        <button type="button" class="rr-admin-tab" data-admin-tab="names" id="admin-tab-names">Name Overrides</button>
       </div>
       <div class="rr-lightbox-body">
         <div class="rr-modal-error" id="admin-dashboard-error"></div>
@@ -1077,6 +1087,33 @@
             </table>
           </div>
         </div>
+        <div class="rr-admin-pane" id="admin-pane-names" data-admin-pane="names">
+          <h3>Name Overrides</h3>
+          <p class="rr-modal-hint" style="margin-top:0;">Find a station or service and give it a display name. For now, the new name shows on the map: train popups and titles, station popups and map labels. Clear an override to go back to the original name.</p>
+          <div class="rr-names-controls">
+            <label for="admin-names-search">Find A Station Or Service</label>
+            <input type="search" id="admin-names-search" placeholder="Search by name, e.g. Back Bay or Fitchburg Line" autocomplete="off">
+            <div class="rr-names-filters">
+              <select id="admin-names-rr" aria-label="Railroad"><option value="">All Railroads</option></select>
+              <select id="admin-names-type" aria-label="Type"><option value="">Stations And Services</option><option value="station">Stations</option><option value="service">Services</option></select>
+            </div>
+          </div>
+          <p class="rr-modal-hint" id="admin-names-status" aria-live="polite"></p>
+          <div class="rr-admin-table-wrap" id="admin-names-results-wrap" hidden>
+            <table class="rr-admin-table" id="admin-names-results">
+              <thead><tr><th>Railroad</th><th>Type</th><th>Original Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <h3 style="margin-top:18px;">Current Overrides</h3>
+          <div class="rr-admin-table-wrap">
+            <table class="rr-admin-table" id="admin-names-current">
+              <thead><tr><th>Railroad</th><th>Type</th><th>Original Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="rr-admin-pane" id="admin-pane-editors" data-admin-pane="editors">
           <p class="rr-modal-hint" style="margin-top:0;">Search by username, name, or email, then tap Add. Trusted Roster Editors may suggest roster edits, and only admins can approve those edits.</p>
           <div class="rr-admin-toolbar">
@@ -1520,7 +1557,7 @@
       err.textContent = msg;
       err.classList.add('visible');
     }
-    const ADMIN_TAB_KEYS = ['reports', 'pending', 'audit', 'bans', 'admins', 'roster', 'verified', 'accounts', 'points', 'trips', 'survey', 'facilities', 'issues', 'editors', 'requests'];
+    const ADMIN_TAB_KEYS = ['reports', 'pending', 'audit', 'bans', 'admins', 'roster', 'verified', 'accounts', 'points', 'trips', 'survey', 'facilities', 'names', 'issues', 'editors', 'requests'];
     function adminTabFromUrl(fallback) {
       const params = new URLSearchParams(window.location.search);
       const requested = String(params.get('section') || '').toLowerCase();
@@ -1586,12 +1623,211 @@
       } else if (tab === 'issues') {
         if (!perms.viewReports) { setAdminError('Missing viewReports permission.'); return; }
         await loadAdminIssueReports();
+      } else if (tab === 'names') {
+        await loadAdminNameOverrides();
       } else if (tab === 'editors') {
         await loadRosterEditors();
       } else if (tab === 'requests') {
         await loadRosterRequests();
       }
     }
+    // ===== Name Overrides (station and service display names) =====
+    // One public doc, railroadDefaults/nameOverrides, holds every override. See assets/js/rr-name-overrides.js.
+    const RR_NAMES_DOC = 'nameOverrides';
+    const RR_NAMES_MAX = 80;
+    const RR_NAMES_RAILROADS = { amtrak: 'Amtrak', mbta: 'MBTA', lirr: 'LIRR', mnr: 'Metro-North', njt: 'NJ Transit', marc: 'MARC', ctrail: 'CTrail', via: 'VIA Rail', brightline: 'Brightline' };
+    let rrNamesCatalog = null;
+    let rrNamesCatalogPromise = null;
+    let rrNamesData = { overrides: {}, originals: {}, displays: {} };
+    let rrNamesWired = false;
+
+    function rrNamesRailroadLabel(rr) { return RR_NAMES_RAILROADS[rr] || String(rr || '').toUpperCase(); }
+    function rrNamesStatus(msg, bad) {
+      const el = document.getElementById('admin-names-status');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.style.color = bad ? '#b00020' : '';
+    }
+    function rrNamesKeyParts(key) {
+      const m = /^(station|service):([a-z]+):(.*)$/.exec(String(key || ''));
+      return m ? { t: m[1], r: m[2], id: m[3] } : { t: '', r: '', id: '' };
+    }
+    function rrNamesLoadCatalog() {
+      if (rrNamesCatalog) return Promise.resolve(rrNamesCatalog);
+      if (!rrNamesCatalogPromise) {
+        rrNamesCatalogPromise = fetch('/assets/data/name-catalog.json', { credentials: 'same-origin' }).then(function(r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function(j) {
+          rrNamesCatalog = (j.stations || []).concat(j.services || []);
+          return rrNamesCatalog;
+        }).catch(function(err) { rrNamesCatalogPromise = null; throw err; });
+      }
+      return rrNamesCatalogPromise;
+    }
+    function rrNamesFromSnap(snap) {
+      const d = snap && snap.exists ? (snap.data() || {}) : {};
+      const pick = function(m) {
+        const out = {};
+        if (m && typeof m === 'object') Object.keys(m).forEach(function(k) { if (typeof m[k] === 'string') out[k] = m[k]; });
+        return out;
+      };
+      return { overrides: pick(d.overrides), originals: pick(d.originals), displays: pick(d.displays) };
+    }
+    async function rrNamesReadDoc() {
+      const snap = await db.collection('railroadDefaults').doc(RR_NAMES_DOC).get();
+      rrNamesData = rrNamesFromSnap(snap);
+      return rrNamesData;
+    }
+    function rrNamesCatalogRow(key) {
+      return (rrNamesCatalog || []).find(function(x) { return x.k === key; }) || null;
+    }
+    function rrNamesRowHtml(row) {
+      const key = row.k;
+      const cur = rrNamesData.overrides[key] || '';
+      const shown = row.d && row.d !== row.n ? '<div class="meta">Shown as ' + escapeAdminHtml(row.d) + '</div>' : '';
+      const kp = rrNamesKeyParts(key).id; const idPart = kp && kp.indexOf('name:') !== 0 ? '<div class="meta">' + escapeAdminHtml(kp) + '</div>' : '';
+      return '<tr data-names-key="' + escapeAdminHtml(key) + '">' +
+        '<td>' + escapeAdminHtml(rrNamesRailroadLabel(row.r)) + '</td>' +
+        '<td>' + (row.t === 'service' ? 'Service' : 'Station') + '</td>' +
+        '<td>' + escapeAdminHtml(row.n) + shown + idPart + '</td>' +
+        '<td>' + (cur ? '<span class="rr-names-set">' + escapeAdminHtml(cur) + '</span>' : '<span class="meta">None</span>') + '</td>' +
+        '<td><input type="text" class="rr-names-input" maxlength="' + RR_NAMES_MAX + '" value="' + escapeAdminHtml(cur) + '" placeholder="Display Name" aria-label="New name for ' + escapeAdminHtml(row.n) + '"></td>' +
+        '<td><div class="rr-names-actions"><button type="button" class="rr-btn rr-names-save" data-names-save="' + escapeAdminHtml(key) + '">' + (cur ? 'Update' : 'Set') + '</button>' +
+        (cur ? '<button type="button" class="rr-btn secondary" data-names-clear="' + escapeAdminHtml(key) + '">Clear</button>' : '') + '</div></td>' +
+        '</tr>';
+    }
+    function rrNamesNorm(s) {
+      return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function renderAdminNamesResults() {
+      const input = document.getElementById('admin-names-search');
+      const wrap = document.getElementById('admin-names-results-wrap');
+      const body = document.querySelector('#admin-names-results tbody');
+      if (!input || !wrap || !body) return;
+      const q = rrNamesNorm(input.value);
+      const rr = (document.getElementById('admin-names-rr') || {}).value || '';
+      const type = (document.getElementById('admin-names-type') || {}).value || '';
+      if (!q && !rr && !type) { wrap.hidden = true; body.innerHTML = ''; return; }
+      const words = q.split(' ').filter(Boolean);
+      const hits = (rrNamesCatalog || []).filter(function(x) {
+        if (rr && x.r !== rr) return false;
+        if (type && x.t !== type) return false;
+        if (!words.length) return true;
+        const hay = rrNamesNorm(x.n + ' ' + (x.d || '') + ' ' + (rrNamesData.overrides[x.k] || '') + ' ' + rrNamesRailroadLabel(x.r));
+        return words.every(function(w) { return hay.indexOf(w) !== -1; });
+      });
+      hits.sort(function(a, b) {
+        const an = rrNamesNorm(a.n).indexOf(q) === 0 || (a.d && rrNamesNorm(a.d).indexOf(q) === 0) ? 0 : 1;
+        const bn = rrNamesNorm(b.n).indexOf(q) === 0 || (b.d && rrNamesNorm(b.d).indexOf(q) === 0) ? 0 : 1;
+        return an - bn || a.n.localeCompare(b.n) || a.r.localeCompare(b.r);
+      });
+      const shown = hits.slice(0, 60);
+      body.innerHTML = shown.length ? shown.map(rrNamesRowHtml).join('') : '<tr><td colspan="6">No stations or services match.</td></tr>';
+      wrap.hidden = false;
+      if (hits.length > shown.length) rrNamesStatus('Showing 60 of ' + hits.length + ' matches. Type more to narrow the search.');
+      else rrNamesStatus(hits.length + (hits.length === 1 ? ' match.' : ' matches.'));
+    }
+    function renderAdminNamesCurrent() {
+      const body = document.querySelector('#admin-names-current tbody');
+      if (!body) return;
+      const keys = Object.keys(rrNamesData.overrides).sort(function(a, b) {
+        const pa = rrNamesKeyParts(a), pb = rrNamesKeyParts(b);
+        return pa.r.localeCompare(pb.r) || pa.t.localeCompare(pb.t) || String(rrNamesData.originals[a] || a).localeCompare(String(rrNamesData.originals[b] || b));
+      });
+      if (!keys.length) { body.innerHTML = '<tr><td colspan="6">No overrides yet.</td></tr>'; return; }
+      body.innerHTML = keys.map(function(k) {
+        const p = rrNamesKeyParts(k);
+        const c = rrNamesCatalogRow(k);
+        return rrNamesRowHtml(c || { k: k, r: p.r, t: p.t, n: rrNamesData.originals[k] || p.id.replace(/^name:/, ''), d: rrNamesData.displays[k] || '', id: p.id });
+      }).join('');
+    }
+    async function loadAdminNameOverrides() {
+      const user = currentUser || (auth && auth.currentUser);
+      if (!isAdminUser(user)) { setAdminError('Admin access required.'); return; }
+      rrNamesWire();
+      rrNamesStatus('Loading...');
+      try {
+        await rrNamesLoadCatalog();
+        const sel = document.getElementById('admin-names-rr');
+        if (sel && sel.options.length <= 1) {
+          const rrs = [];
+          rrNamesCatalog.forEach(function(x) { if (rrs.indexOf(x.r) === -1) rrs.push(x.r); });
+          rrs.sort(function(a, b) { return rrNamesRailroadLabel(a).localeCompare(rrNamesRailroadLabel(b)); });
+          rrs.forEach(function(rr) { const o = document.createElement('option'); o.value = rr; o.textContent = rrNamesRailroadLabel(rr); sel.appendChild(o); });
+        }
+        await rrNamesReadDoc();
+        rrNamesStatus('');
+        renderAdminNamesResults();
+        renderAdminNamesCurrent();
+      } catch (err) {
+        console.warn('[names] load failed', err);
+        rrNamesStatus('Could not load name overrides. Try again.', true);
+      }
+    }
+    async function rrNamesSave(key, value, clear) {
+      const user = currentUser || (auth && auth.currentUser);
+      if (!isAdminUser(user)) { setAdminError('Admin access required.'); return; }
+      const name = String(value || '').replace(/\s+/g, ' ').trim();
+      if (!clear && !name) { rrNamesStatus('Type a display name first, or use Clear.', true); return; }
+      if (!clear && name.length > RR_NAMES_MAX) { rrNamesStatus('Display names can be at most ' + RR_NAMES_MAX + ' characters.', true); return; }
+      if (!/^(station|service):[a-z]+:.+/.test(key)) return;
+      const row = rrNamesCatalogRow(key);
+      const ref = db.collection('railroadDefaults').doc(RR_NAMES_DOC);
+      rrNamesStatus('Saving...');
+      try {
+        await db.runTransaction(async function(tx) {
+          const snap = await tx.get(ref);
+          const d = rrNamesFromSnap(snap);
+          if (clear) {
+            delete d.overrides[key]; delete d.originals[key]; delete d.displays[key];
+          } else {
+            d.overrides[key] = name;
+            const orig = row ? row.n : (d.originals[key] || rrNamesKeyParts(key).id.replace(/^name:/, ''));
+            d.originals[key] = orig;
+            if (row && row.d && row.d !== row.n) d.displays[key] = row.d; else delete d.displays[key];
+          }
+          tx.set(ref, { overrides: d.overrides, originals: d.originals, displays: d.displays, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        });
+        await rrNamesReadDoc();
+        try { if (window.rrNameOverrides && window.rrNameOverrides.set) window.rrNameOverrides.set(rrNamesData); } catch (_) {}
+        renderAdminNamesResults();
+        renderAdminNamesCurrent();
+        rrNamesStatus(clear ? 'Override cleared. The original name shows again.' : 'Saved. The new name shows on the map within a few minutes.');
+      } catch (err) {
+        console.warn('[names] save failed', err);
+        rrNamesStatus('Could not save. ' + (err && err.code === 'permission-denied' ? 'Admin access required.' : 'Try again.'), true);
+      }
+    }
+    function rrNamesWire() {
+      if (rrNamesWired) return;
+      rrNamesWired = true;
+      const input = document.getElementById('admin-names-search');
+      ['admin-names-rr', 'admin-names-type'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', renderAdminNamesResults);
+      });
+      if (input) input.addEventListener('input', renderAdminNamesResults);
+      const pane = document.getElementById('admin-pane-names');
+      if (!pane) return;
+      pane.addEventListener('click', function(ev) {
+        const save = ev.target.closest('[data-names-save]');
+        const clr = ev.target.closest('[data-names-clear]');
+        if (!save && !clr) return;
+        const tr = ev.target.closest('tr');
+        const field = tr && tr.querySelector('.rr-names-input');
+        if (save) rrNamesSave(save.getAttribute('data-names-save'), field ? field.value : '', false);
+        else rrNamesSave(clr.getAttribute('data-names-clear'), '', true);
+      });
+      pane.addEventListener('keydown', function(ev) {
+        if (ev.key !== 'Enter' || !ev.target.classList || !ev.target.classList.contains('rr-names-input')) return;
+        ev.preventDefault();
+        const tr = ev.target.closest('tr');
+        const key = tr && tr.getAttribute('data-names-key');
+        if (key) rrNamesSave(key, ev.target.value, false);
+      });
+    }
+
     let editorSearchSeq = 0;
     let editorSearchTimer = null;
     function queueRosterEditorSearch(value) {
