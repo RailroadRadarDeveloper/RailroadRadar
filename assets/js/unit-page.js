@@ -9,6 +9,13 @@
    then this file keeps the ones that list the unit. */
 (function (root) {
   'use strict';
+  // Old roster records and saved reports can still point at the previous P42 picture.
+  // Show the new P42 icon for those, without changing anything stored.
+  function rrLegacyP42Icon(url) {
+    if (typeof url !== 'string' || url.indexOf('amtrak-p42-front.jpg') === -1) return url;
+    return /^(?:(?:https?:)?\/\/(?:www\.)?railroadradar\.com)?\/?assets\/amtrak-p42-front\.jpg(?:[?#].*)?$/i.test(url.trim())
+      ? '/assets/amtrak-p42.svg' : url;
+  }
 
   var AGENCY_NAMES = {
     mbta: 'MBTA', amtrak: 'Amtrak', mnr: 'Metro-North', lirr: 'LIRR',
@@ -460,7 +467,7 @@
       note = '<p class="unit-note">This number is not on the equipment roster, and there are no reports for it in the loaded window.</p>';
     }
     var icon = who.icon
-      ? '<img class="unit-icon" src="' + esc(who.icon) + '" alt="">'
+      ? '<img class="unit-icon" src="' + esc(rrLegacyP42IconForUnit(agency, id, who.icon)) + '" alt="">'
       : '<span class="unit-icon unit-icon-empty" aria-hidden="true"></span>';
     mount.innerHTML =
       '<section class="roster-hero" aria-labelledby="unit-title">' +
@@ -558,6 +565,14 @@
   ];
   var REQUEST_NEW_ICON = '__request_new__';
 
+  // Special and heritage P42 units keep their current icons, so the old-path rule skips them.
+  function rrLegacyP42IconForUnit(agency, id, url) {
+    try {
+      if (agencyOf(agency) === 'amtrak' && typeof root.rrAmtrakSpecialP42 === 'function' && root.rrAmtrakSpecialP42(id)) return url;
+    } catch (_) {}
+    return rrLegacyP42Icon(url);
+  }
+
   function rosterIconLabel(src) {
     var f = String(src || '').split('/').pop().replace(/\.[a-z0-9]+$/i, '');
     if (src.indexOf('/assets/special-icons/') === 0) f = f.replace(/-[0-9a-f]{8}$/, '');
@@ -640,7 +655,7 @@
       b.textContent = '+';
     } else if (imgSrc) {
       var img = document.createElement('img');
-      img.src = imgSrc;
+      img.src = rrLegacyP42Icon(imgSrc);
       img.alt = '';
       img.loading = 'lazy';
       img.decoding = 'async';
@@ -690,7 +705,7 @@
 
   // Icon grid: Keep Current first, existing icons, Request New Icon last (optional).
   // The chosen value is kept on the grid's data-value: '' = keep current, an /assets/ path, or REQUEST_NEW_ICON.
-  function fillRosterIconGrid(grid, curIcon, choices, withRequestNew) {
+  function fillRosterIconGrid(grid, curIcon, choices, withRequestNew, agency, unitId) {
     ensureIconGridCss(grid.ownerDocument);
     wireIconGrid(grid);
     grid.innerHTML = '';
@@ -698,7 +713,7 @@
     grid.setAttribute('role', 'radiogroup');
     var cur = String(curIcon || '').trim();
     var curOk = /^\/assets\/.+[.]png$/.test(cur);
-    grid.appendChild(makeIconTile('', 'Keep Current', curOk ? cur : '', 'keep'));
+    grid.appendChild(makeIconTile('', 'Keep Current', curOk ? cur : rrLegacyP42IconForUnit(agency, unitId, cur) === '/assets/amtrak-p42.svg' ? '/assets/amtrak-p42.svg' : (rrLegacyP42IconForUnit(agency, unitId, cur) === cur && rrLegacyP42Icon(cur) !== cur ? cur : ''), 'keep'));
     var selected = null;
     choices.forEach(function (p) {
       var tile = makeIconTile(p[0], p[1] || 'Icon', p[0], '');
@@ -765,7 +780,7 @@
     document.getElementById('rr-edit-name').value = cur.name || '';
     document.getElementById('rr-edit-type').value = cur.type || '';
     var curIcon = String(cur.iconUrl || '');
-    fillRosterIconGrid(document.getElementById('rr-edit-icon'), curIcon, rosterIconChoices(curIcon), true);
+    fillRosterIconGrid(document.getElementById('rr-edit-icon'), curIcon, rosterIconChoices(curIcon), true, wrap.dataset.agency, wrap.dataset.unit);
     document.getElementById('rr-edit-notes').value = '';
     document.getElementById('rr-edit-reason').value = '';
     document.getElementById('rr-edit-error').textContent = '';

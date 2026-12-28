@@ -12,7 +12,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
   <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-  <script src="/assets/js/mbta-locomotives.js?v=b095ee65db"></script>
+  <script src="/assets/js/mbta-locomotives.js?v=5da25e486f"></script>
   <link rel="stylesheet" href="/assets/fonts/roboto.css">
   <style>
     :root {
@@ -1122,6 +1122,18 @@
     const AUDIT_LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
     const AUDIT_LOG_TZ = 'America/New_York';
 
+    // Old roster records and saved reports can still point at the previous P42 picture.
+    // Show the new P42 icon for those, without changing anything stored.
+    function rrLegacyP42Icon(url) {
+      if (typeof url !== 'string' || url.indexOf('amtrak-p42-front.jpg') === -1) return url;
+      return /^(?:(?:https?:)?\/\/(?:www\.)?railroadradar\.com)?\/?assets\/amtrak-p42-front\.jpg(?:[?#].*)?$/i.test(url.trim())
+        ? '/assets/amtrak-p42.svg' : url;
+    }
+    // Special and heritage P42 units keep their current icons, so the old-path rule skips them.
+    function rrAdminLegacyP42IconForUnit(agency, number, url) {
+      if (typeof window.rrLegacyP42IconForUnit === 'function') return window.rrLegacyP42IconForUnit(agency, number, url);
+      return rrLegacyP42Icon(url);
+    }
     function rrAssetUrl(url) {
       const u = String(url == null ? '' : url).trim();
       if (!u) return u;
@@ -1746,10 +1758,10 @@
       const cur = String((row.current && row.current.iconUrl) || '');
       add(cur);
       const curOk = /^\/assets\/.+[.]png$/.test(cur);
-      const tile = (value, label, img, kind, on) => '<button type="button" class="rr-icon-tile' + (kind ? ' rr-icon-' + kind : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + escapeHtmlLite(label) + '" data-value="' + escapeHtmlLite(value) + '" tabindex="' + (on ? '0' : '-1') + '">' + (img ? '<img src="' + escapeHtmlLite(img) + '" alt="" loading="lazy" decoding="async">' : '') + (kind === 'keep' ? (img ? '<span aria-hidden="true">Keep Current</span>' : 'Keep Current') : '') + '</button>';
+      const tile = (value, label, img, kind, on) => '<button type="button" class="rr-icon-tile' + (kind ? ' rr-icon-' + kind : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + escapeHtmlLite(label) + '" data-value="' + escapeHtmlLite(value) + '" tabindex="' + (on ? '0' : '-1') + '">' + (img ? '<img src="' + escapeHtmlLite(rrLegacyP42Icon(img)) + '" alt="" loading="lazy" decoding="async">' : '') + (kind === 'keep' ? (img ? '<span aria-hidden="true">Keep Current</span>' : 'Keep Current') : '') + '</button>';
       const entries = Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1]));
       const curInList = curOk && m.has(cur);
-      return tile('', 'Keep Current', curOk ? cur : '', 'keep', !curInList) + entries.map(p => tile(p[0], p[1], p[0], '', curInList && p[0] === cur)).join('');
+      return tile('', 'Keep Current', curOk ? cur : rrAdminLegacyP42IconForUnit(row.agency, row.unitId, cur) === '/assets/amtrak-p42.svg' ? '/assets/amtrak-p42.svg' : (rrAdminLegacyP42IconForUnit(row.agency, row.unitId, cur) === cur && rrLegacyP42Icon(cur) !== cur ? cur : ''), 'keep', !curInList) + entries.map(p => tile(p[0], p[1], p[0], '', curInList && p[0] === cur)).join('');
     }
     function rosterDiff(current, proposed) {
       const cur = current || {};
@@ -3048,7 +3060,7 @@
       img.hidden = false;
       img.style.display = 'block';
       img.alt = 'Icon Preview';
-      img.src = url;
+      img.src = rrLegacyP42Icon(url);
     }
     function adminRosterSyncIconSelect(url) {
       const sel = document.getElementById('admin-roster-icon-select');
@@ -3279,7 +3291,7 @@
     let adminEquipmentRosterLoaded=false;
     const ADMIN_EQUIPMENT_TYPES={locomotive:'Locomotive',passenger_car:'Passenger Car / Coach',cab_car:'Cab Car',freight_car:'Freight Car',dmu:'DMU',emu:'EMU',trainset:'Trainset',maintenance:'Maintenance of Way',other:'Other Equipment'};
     function adminEquipmentPopulateIconChoices(selected){const sel=document.getElementById('admin-equipment-icon-select');if(!sel)return;const cur=selected!=null?String(selected):String(sel.value||''),m=new Map(),legacy=document.getElementById('admin-roster-icon-select');if(legacy)Array.from(legacy.options).forEach(o=>{if(o.value)m.set(o.value,o.textContent||o.value);});adminEquipmentRows.forEach(x=>{const u=String(x.iconUrl||'').trim();if(u)m.set(u,x.name||x.id||u.split('/').pop());});(adminMasterLocoRows||[]).forEach(x=>{const u=typeof window.rrMbtaLocoIconFor==='function'?window.rrMbtaLocoIconFor(x.number):'';if(u)m.set(u,x.paint||x.type||('MBTA '+x.number));});if(typeof window.getSpecialUnitsRoster==='function')(window.getSpecialUnitsRoster()||[]).forEach(x=>{const u=String(x.iconUrl||'').trim();if(u)m.set(u,x.name||x.id||u.split('/').pop());});if(cur)m.set(cur,cur.split('/').pop());sel.innerHTML='<option value="">No icon</option>'+Array.from(m.entries()).sort((a,b)=>a[1].localeCompare(b[1])).map(p=>'<option value="'+escapeHtmlLite(p[0])+'">'+escapeHtmlLite(p[1])+'</option>').join('');sel.value=cur;}
-    function adminEquipmentIconPreview(){const img=document.getElementById('admin-equipment-icon-preview'),sel=document.getElementById('admin-equipment-icon-select'),u=String((sel&&sel.value)||'').trim();if(!img)return;if(!u){img.hidden=true;img.style.display='none';img.removeAttribute('src');return;}img.hidden=false;img.style.display='block';img.src=u;}
+    function adminEquipmentIconPreview(){const img=document.getElementById('admin-equipment-icon-preview'),sel=document.getElementById('admin-equipment-icon-select'),u=String((sel&&sel.value)||'').trim();if(!img)return;if(!u){img.hidden=true;img.style.display='none';img.removeAttribute('src');return;}img.hidden=false;img.style.display='block';img.src=rrLegacyP42Icon(u);}
     function adminEquipmentUpdateTypeFields(){const type=document.getElementById('admin-equipment-type'),wrap=document.getElementById('admin-equipment-locomotive-fields'),tsWrap=document.getElementById('admin-equipment-trainset-fields');if(wrap)wrap.hidden=!(type&&type.value==='locomotive');if(tsWrap)tsWrap.hidden=!(type&&type.value==='trainset');}
     function clearAdminEquipmentForm(){['admin-equipment-railroad','admin-equipment-id','admin-equipment-name','admin-equipment-loco-type','admin-equipment-paint','admin-equipment-ts-family','admin-equipment-ts-setnum','admin-equipment-ts-enda','admin-equipment-ts-endb','admin-equipment-ts-coaches'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});const tsSt=document.getElementById('admin-equipment-ts-status');if(tsSt)tsSt.value='active';const t=document.getElementById('admin-equipment-type');if(t)t.value='locomotive';adminEquipmentUpdateTypeFields();const f=document.getElementById('admin-equipment-icon-file');if(f)f.value='';const s=document.getElementById('admin-equipment-icon-upload-status');if(s){s.textContent='PNG only, maximum 1.5 MB. Upload opens a GitHub pull request; merge it before the icon is publicly available.';s.style.color='';}adminEquipmentPopulateIconChoices('');adminEquipmentIconPreview();const b=document.getElementById('admin-equipment-save');if(b)b.textContent='Add Equipment';const sec=document.getElementById('admin-equipment-editor');if(sec){sec.removeAttribute('data-edit-id');sec.removeAttribute('data-legacy-special');}}
     let adminRailroadDefaultIconCurrent='';
@@ -3297,7 +3309,7 @@
         const snap=await db.collection('railroadDefaults').doc(adminRailroadDefaultIconDocId(name)).get();
         if(snap.exists)adminRailroadDefaultIconCurrent=String((snap.data()||{}).iconUrl||'');
         sel.value=adminRailroadDefaultIconCurrent;
-        if(preview){preview.hidden=!adminRailroadDefaultIconCurrent;if(adminRailroadDefaultIconCurrent)preview.src=adminRailroadDefaultIconCurrent;else preview.removeAttribute('src');}
+        if(preview){preview.hidden=!adminRailroadDefaultIconCurrent;if(adminRailroadDefaultIconCurrent)preview.src=rrLegacyP42Icon(adminRailroadDefaultIconCurrent);else preview.removeAttribute('src');}
         if(status)status.textContent=adminRailroadDefaultIconCurrent?'Current default icon loaded.':'No default icon set for this railroad.';
       }catch(e){if(status)status.textContent='Could not load default icon: '+((e&&e.message)||e);}
     }
@@ -3309,7 +3321,7 @@
         const iconUrl=String((sel&&sel.value)||'').trim();
         await db.collection('railroadDefaults').doc(adminRailroadDefaultIconDocId(name)).set({railroad:name,iconUrl:iconUrl||null,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedByUid:user.uid},{merge:true});
         adminRailroadDefaultIconCurrent=iconUrl;
-        const preview=document.getElementById('admin-railroad-default-icon-preview');if(preview){preview.hidden=!iconUrl;if(iconUrl)preview.src=iconUrl;else preview.removeAttribute('src');}
+        const preview=document.getElementById('admin-railroad-default-icon-preview');if(preview){preview.hidden=!iconUrl;if(iconUrl)preview.src=rrLegacyP42Icon(iconUrl);else preview.removeAttribute('src');}
         if(status)status.textContent=iconUrl?'Default icon saved.':'Default icon cleared.';
         showNotification('Default icon saved for '+name+'.');
         try{await logUserAction('admin_save_railroad_default_icon','Updated default icon for '+name);}catch(_){}
@@ -3344,7 +3356,7 @@
       const rows=displayRows.filter(x=>(String(x.railroad||'Other / Unspecified').trim()||'Other / Unspecified')===selected).sort((a,b)=>String(a.type||'').localeCompare(String(b.type||''))||String(a.id||'').localeCompare(String(b.id||''),undefined,{numeric:true}));
       const q=String((search&&search.value)||'').trim().toLowerCase();
       const filteredRows=q?rows.filter(x=>[x.railroad,x.id,x.name,x.type,ADMIN_EQUIPMENT_TYPES[x.type],x.locoType,x.equipmentSubtype,x.paint,x.notes].map(v=>String(v||'').toLowerCase()).join(' ').includes(q)):rows;
-      root.innerHTML=filteredRows.length?'<div class="rr-admin-table-wrap"><table class="rr-admin-table"><thead><tr><th>Type</th><th>Number</th><th>Name / Description</th><th>Icon</th><th>Actions</th></tr></thead><tbody>'+filteredRows.map(x=>'<tr><td>'+escapeHtmlLite(ADMIN_EQUIPMENT_TYPES[x.type]||x.type||'Other Equipment')+'</td><td><strong>'+escapeHtmlLite(x.id||'')+'</strong></td><td>'+escapeHtmlLite(x.name||'—')+'</td><td>'+(x.iconUrl?'<img src="'+escapeHtmlLite(x.iconUrl)+'" alt="'+escapeHtmlLite((x.name||x.id||"Equipment")+' icon')+'" loading="lazy" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:contain;background:#f4f6f9;border-radius:4px;" onerror="this.replaceWith(document.createTextNode(\'Icon unavailable\'))">':'No icon')+'</td><td style="white-space:nowrap;">'+(x.docId?'<button type="button" class="rr-btn secondary" data-equipment-edit="'+escapeHtmlLite(x.docId)+'">Edit icon / details</button> <button type="button" class="rr-btn secondary" data-equipment-suspend="'+escapeHtmlLite(x.docId)+'">'+(x.reportingSuspended?'Unsuspend reporting':'Suspend reporting')+'</button> <button type="button" class="rr-btn danger secondary" data-equipment-delete="'+escapeHtmlLite(x.docId)+'">Delete</button>':(x._legacyMbta?'<button type="button" class="rr-btn secondary" data-mbta-icon-edit="'+escapeHtmlLite(x.id)+'">Edit icon</button>':'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p class="rr-admin-empty">'+(q?'No matching equipment found for “'+escapeHtmlLite(q)+'”.':'No equipment listed for '+escapeHtmlLite(selected)+'.')+'</p>';
+      root.innerHTML=filteredRows.length?'<div class="rr-admin-table-wrap"><table class="rr-admin-table"><thead><tr><th>Type</th><th>Number</th><th>Name / Description</th><th>Icon</th><th>Actions</th></tr></thead><tbody>'+filteredRows.map(x=>'<tr><td>'+escapeHtmlLite(ADMIN_EQUIPMENT_TYPES[x.type]||x.type||'Other Equipment')+'</td><td><strong>'+escapeHtmlLite(x.id||'')+'</strong></td><td>'+escapeHtmlLite(x.name||'—')+'</td><td>'+(x.iconUrl?'<img src="'+escapeHtmlLite(rrAdminLegacyP42IconForUnit(x.railroad||x.agency, x.id, x.iconUrl))+'" alt="'+escapeHtmlLite((x.name||x.id||"Equipment")+' icon')+'" loading="lazy" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:contain;background:#f4f6f9;border-radius:4px;" onerror="this.replaceWith(document.createTextNode(\'Icon unavailable\'))">':'No icon')+'</td><td style="white-space:nowrap;">'+(x.docId?'<button type="button" class="rr-btn secondary" data-equipment-edit="'+escapeHtmlLite(x.docId)+'">Edit icon / details</button> <button type="button" class="rr-btn secondary" data-equipment-suspend="'+escapeHtmlLite(x.docId)+'">'+(x.reportingSuspended?'Unsuspend reporting':'Suspend reporting')+'</button> <button type="button" class="rr-btn danger secondary" data-equipment-delete="'+escapeHtmlLite(x.docId)+'">Delete</button>':(x._legacyMbta?'<button type="button" class="rr-btn secondary" data-mbta-icon-edit="'+escapeHtmlLite(x.id)+'">Edit icon</button>':'—'))+'</td></tr>').join('')+'</tbody></table></div>':'<p class="rr-admin-empty">'+(q?'No matching equipment found for “'+escapeHtmlLite(q)+'”.':'No equipment listed for '+escapeHtmlLite(selected)+'.')+'</p>';
       if(status)status.textContent=q?filteredRows.length+' of '+rows.length+' item(s) matching “'+q+'” for '+selected:rows.length+' item(s) for '+selected;
       adminEquipmentPopulateIconChoices();
     }
@@ -3437,7 +3449,7 @@
         });
         const builtinRows=[];
         try{
-          const response=await fetch('/assets/data/amtrak-locomotives.json?v=20261112');
+          const response=await fetch('/assets/data/amtrak-locomotives.json?v=65a74ed7ac');
           if(!response.ok)throw new Error('HTTP '+response.status);
           const roster=await response.json(),specialById=new Map((roster.specialUnits||[]).map(x=>[String(x.id),x]));
           function addAmtrakUnit(id,series){

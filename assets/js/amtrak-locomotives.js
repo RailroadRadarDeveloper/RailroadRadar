@@ -4,7 +4,7 @@
    so trainsets never fall back to GE P42DC or collide with Caltrans units on Acela trains. */
 (function(root){
   'use strict';
-  var URL='/assets/data/amtrak-locomotives.json?v=20261115a';
+  var URL='/assets/data/amtrak-locomotives.json?v=65a74ed7ac';
   var byKey=Object.create(null),list=[];
   function keys(raw){
     var s=String(raw==null?'':raw).trim().toUpperCase().replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();
@@ -14,9 +14,18 @@
     if(/^\d+$/.test(compact)){var n=String(parseInt(compact,10));if(out.indexOf(n)===-1)out.push(n);}
     return out;
   }
+  // Old roster records and saved reports can still point at the previous P42 picture.
+  // Show the new P42 icon for those, without changing anything stored.
+  function rrLegacyP42Icon(url) {
+    if (typeof url !== 'string' || url.indexOf('amtrak-p42-front.jpg') === -1) return url;
+    return /^(?:(?:https?:)?\/\/(?:www\.)?railroadradar\.com)?\/?assets\/amtrak-p42-front\.jpg(?:[?#].*)?$/i.test(url.trim())
+      ? '/assets/amtrak-p42.svg' : url;
+  }
   function add(row){
     if(!row||row.number==null)return;
-    var entry={number:String(row.number).trim(),type:String(row.type||'').trim(),paint:String(row.paint||'').trim(),iconUrl:String(row.iconUrl||'').trim(),special:!!row.special};
+    // Special and heritage P42 units keep the previous P42 picture, so the old-path rule skips them.
+    var keepOld=!!row.special&&/P42/i.test(String(row.type||''));
+    var entry={number:String(row.number).trim(),type:String(row.type||'').trim(),paint:String(row.paint||'').trim(),iconUrl:keepOld?String(row.iconUrl||'').trim():rrLegacyP42Icon(String(row.iconUrl||'').trim()),special:!!row.special};
     if(!entry.number)return;
     var existing=list.find(function(x){return x.number===entry.number;});
     if(existing){Object.assign(existing,entry);return;}
@@ -129,6 +138,8 @@
   }
   root.rrAmtrakLocoByNumber=byNumber;
   root.rrAmtrakLocoIconFor=iconFor;
+  // Special and heritage P42 units keep their current icons.
+  root.rrAmtrakSpecialP42=function(raw){var row=byNumber(raw);return !!(row&&row.special&&/P42/i.test(String(row.type||'')));};
   root.rrAmtrakLocoSearch=search;
   root.rrAmtrakLocoRosterList=function(){return list.slice();};
   root.rrAmtrakLocoRosterReady=typeof fetch==='function'?fetch(URL,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(data){index(data);return list;}).catch(function(e){console.warn('[amtrak locomotives] roster load failed',e);return list;}):Promise.resolve(list);
