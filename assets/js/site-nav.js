@@ -423,6 +423,16 @@
     ensureStyle();
     var footer = document.querySelector('.footer-inner') || document.querySelector('.footer');
     if (footer && !footer.querySelector('a[href^="/report-issue/"]')) { var issue = document.createElement('a'); issue.href = '/report-issue/'; issue.textContent = 'Report an Issue'; footer.appendChild(issue); }
+    // Data Sources link on every footer, including the rr-foot and map footer layouts.
+    var dsFooter = footer || document.querySelector('.rr-foot') || document.querySelector('footer');
+    if (dsFooter && dsFooter.classList.contains('footer') && dsFooter.querySelector('.footer-left')) dsFooter = dsFooter.querySelector('.footer-left');
+    if (dsFooter && !dsFooter.querySelector('a[href^="/data-sources"]')) {
+      var ds = document.createElement('a');
+      ds.href = '/data-sources/';
+      ds.textContent = 'Data Sources';
+      var cookies = dsFooter.querySelector('#footer-cookie-settings');
+      if (cookies) dsFooter.insertBefore(ds, cookies); else dsFooter.appendChild(ds);
+    }
     ensureNotificationsButton();
     ensureGlobalAccountActions();
     applyTheme(getTheme());
