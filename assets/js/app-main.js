@@ -19237,10 +19237,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                   <span class="info-value">${escapeHtmlLite(vid)}</span>
                 </div>
                 <div class="info-item">
-                  <span class="info-label">Track</span>
-                  <span class="info-value">${escapeHtmlLite(trk)}</span>
-                </div>
-                <div class="info-item">
                   <span class="info-label">Speed</span>
                   <span class="info-value">${spd} mph</span>
                 </div>
