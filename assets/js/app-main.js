@@ -114,6 +114,22 @@
       if (/^assets\//i.test(u)) return '/' + u.replace(/^\/+/, '');
       return u;
     }
+    // Old roster records and saved reports can still point at the previous P42 picture.
+    // Show the new P42 icon for those, without changing anything stored.
+    function rrLegacyP42Icon(url) {
+      if (typeof url !== 'string' || url.indexOf('amtrak-p42-front.jpg') === -1) return url;
+      return /^(?:(?:https?:)?\/\/(?:www\.)?railroadradar\.com)?\/?assets\/amtrak-p42-front\.jpg(?:[?#].*)?$/i.test(url.trim())
+        ? '/assets/amtrak-p42.svg' : url;
+    }
+    // Old roster records and saved reports can still point at the previous P42 picture.
+    // Show the new P42 icon for those, without changing anything stored.
+    // Special and heritage P42 units keep their current icons, so their old picture is left alone.
+    function rrLegacyP42IconForUnit(url, agency, locoId) {
+      try {
+        if (normalizeAgency(agency) === 'amtrak' && locoId && typeof window.rrAmtrakSpecialP42 === 'function' && window.rrAmtrakSpecialP42(locoId)) return url;
+      } catch (_) {}
+      return rrLegacyP42Icon(url);
+    }
     function rrAssetUrl(url) {
       const u = String(url == null ? '' : url).trim();
       if (!u || /^data:/i.test(u) || /^https?:\/\//i.test(u)) return u;
@@ -10505,7 +10521,27 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       if (window.rrAmtrakLocoRosterReady && typeof window.rrAmtrakLocoRosterReady.then === 'function') {
         window.rrAmtrakLocoRosterReady.then(function () { try { rrReapplyReportIcons(); } catch (_) {} });
       }
+      function rrReportedLocoId(agency, vehicleId, trainNumber) {
+        try {
+          const spec = (typeof getSpecialForVehicle === 'function') ? getSpecialForVehicle(agency, vehicleId, trainNumber) : null;
+          const rep = spec && spec.report || null;
+          const reportLocos = rep ? normalizeReportLocomotives(rep) : [];
+          return String(spec && spec.locomotiveId || (reportLocos[0] && reportLocos[0].locomotiveId) || '').trim();
+        } catch (_) { return ''; }
+      }
       function rrReportIconUrl(agency, vehicleId, trainNumber) {
+        const url = rrReportIconUrlRaw(agency, vehicleId, trainNumber);
+        if (!url) return url;
+        let locoId = '';
+        try {
+          const spec = (typeof getSpecialForVehicle === 'function') ? getSpecialForVehicle(agency, vehicleId, trainNumber) : null;
+          const rep = spec && spec.report || null;
+          const reportLocos = rep ? normalizeReportLocomotives(rep) : [];
+          locoId = String(spec && spec.locomotiveId || (reportLocos[0] && reportLocos[0].locomotiveId) || '').trim();
+        } catch (_) {}
+        return rrLegacyP42IconForUnit(url, agency, locoId);
+      }
+      function rrReportIconUrlRaw(agency, vehicleId, trainNumber) {
         try {
           const spec = (typeof getSpecialForVehicle === 'function')
             ? getSpecialForVehicle(agency, vehicleId, trainNumber)
@@ -10542,8 +10578,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         } catch (_) {}
         return null;
       }
-      function rrIconFromUrl(url, className) {
-        let iconUrl = String(url || '').trim();
+      function rrIconFromUrl(url, className, agency, locoId) {
+        let iconUrl = String(rrLegacyP42IconForUnit(url, agency, locoId) || '').trim();
         if (!iconUrl) return null;
         if (/^assets\//i.test(iconUrl)) iconUrl = '/' + iconUrl.replace(/^\/+/, '');
         return L.icon({
@@ -10588,6 +10624,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (!url && !locoIsSpecial(agency, loco, spec && spec.report)) url = rrAgencyDefaultIconUrl(a);
             if (!url) url = baseUrl || '';
             if (url) {
+              url = rrLegacyP42IconForUnit(url, a, id);
               if (/^assets\//i.test(url)) url = '/' + url.replace(/^\/+/, '');
               if (typeof rrAssetUrl === 'function') url = rrAssetUrl(url);
               return '<img class="rr-multi-loco-marker__unit-icon" src="' + escapeHtmlLite(url) + '" alt="" loading="eager">';
@@ -13279,15 +13316,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const locoId = String(opts.locoId || (rep.locomotiveId) || '').trim();
           const locos = (typeof normalizeReportLocomotives === 'function') ? normalizeReportLocomotives(rep) : [];
           const L = locos.filter(function(x) { return locoId && String(x.locomotiveId || '') === locoId; })[0] || locos[0] || null;
-          const stored = boardIconOk(L && L.locoIconUrl) || boardIconOk(rep.locoIconUrl);
+          const stored = boardIconOk(rrLegacyP42IconForUnit(L && L.locoIconUrl, agency, locoId)) || boardIconOk(rrLegacyP42IconForUnit(rep.locoIconUrl, agency, locoId));
           if (stored) return stored;
           if (locoId && typeof specialIcons !== 'undefined' && specialIcons[locoId] && specialIcons[locoId].iconUrl) {
-            const s = boardIconOk(specialIcons[locoId].iconUrl);
+            const s = boardIconOk(rrLegacyP42IconForUnit(specialIcons[locoId].iconUrl, agency, locoId));
             if (s) return s;
           }
           const re = locoId && typeof rosterEntry === 'function' ? rosterEntry(agency, locoId) : null;
           if (re && re.iconUrl) {
-            const s = boardIconOk(re.iconUrl);
+            const s = boardIconOk(rrLegacyP42IconForUnit(re.iconUrl, agency, locoId));
             if (s) return s;
           }
           if (agency === 'mbta' && locoId && typeof mbtaResolvedIcon === 'function') {
@@ -15917,7 +15954,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // WAS↔BOS for normal NEC trains; WAS↔NHV if the train uses the Springfield Line.
       // Acela never uses this icon. Off-corridor (e.g. Silver Meteor in FL, Keystone west of PHL) → default marker.
       const AMTRAK_NEC_ICON_URL = '/assets/amtrak-acs64.png';
-      const AMTRAK_DEFAULT_ICON_URL = '/assets/amtrak.png';
+      const AMTRAK_DEFAULT_ICON_URL = '/assets/amtrak-p42.svg';
       const AMTRAK_NEC_WAS_TO_NHV = [
         [38.8969, -77.0062], // WAS
         [39.1924, -76.6944], // BWI
@@ -16083,7 +16120,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           });
         }
         const reported = rrReportIconUrl('amtrak', null, trainNum);
-        if (reported) return rrIconFromUrl(reported, 'amtrak-nec-icon');
+        if (reported) return rrIconFromUrl(reported, 'amtrak-nec-icon', 'amtrak', rrReportedLocoId('amtrak', null, trainNum));
         // Empire Service / Maple Leaf / Lake Shore Limited on the Hudson Line between NYP and ALB
         if (isOnEmpireNypAlbNow(trainObj)) {
           return L.icon({
