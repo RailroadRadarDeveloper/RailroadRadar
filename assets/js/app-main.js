@@ -14931,9 +14931,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }, 400);
       }
       startLoadingTips();
-      setLoadingProgress(8, 'Loading...');
+      setLoadingProgress(8, 'Loading Trains');
       loadSpecialIcons();
-      setLoadingProgress(18, 'Ready for reports...');
+      setLoadingProgress(18, 'Getting Reports Ready');
       wireAuthUI();
       wireReportTrainUI();
       // Deep link from Railside Live: open the equipment reporting form on the map.
@@ -24430,7 +24430,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             // Light page: stations for the trip form. No route-shape waterfall.
             // Live vehicle polls start only for railroads on an in-progress trip.
             // /* MyTrips live feeds for in-progress cards */
-            setLoadingProgress(40, 'Preparing trip log...');
+            setLoadingProgress(40, 'Preparing Trip Log');
             window.rrEnsureMyTripsLiveFeeds = function rrEnsureMyTripsLiveFeeds() {
               if (typeof rrIsMyTripsPage === 'function' && !rrIsMyTripsPage()) return;
               const need = Object.create(null);
@@ -24485,9 +24485,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               if (typeof RR_MAP_RAIL_IDS !== 'undefined') RR_MAP_RAIL_IDS.forEach(function(id) { emptyPrefs[id] = false; });
               applyMapRailPrefs(emptyPrefs);
             } catch (_) {}
-            setLoadingProgress(70, 'Loading stations for trip form...');
+            setLoadingProgress(70, 'Loading Stations');
             await withTimeout(fetchStations(), 12000, 'fetchStations');
-            setLoadingProgress(90, 'Trip log ready');
+            setLoadingProgress(90, 'Trip Log Ready');
             try { setupSearch(); } catch (_) {}
             try { window.rrEnsureMyTripsLiveFeeds(); } catch (_) {}
           } else {
@@ -24496,7 +24496,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             startEnabledRailPolls();
             // First paint: live trains (+ MBTA stations) in parallel. Route shapes load in background
             // so splash is not blocked on the MBTA shapes waterfall / large amtrak.json.
-            setLoadingProgress(35, 'Loading live trains...');
+            setLoadingProgress(35, 'Loading Live Trains');
             // Route shapes start now (not after first paint) so trains can glide from their first report.
             window.__rrShapesP = withTimeout(fetchRouteShapes(), 60000, 'fetchRouteShapes');
             const firstPaint = [];
@@ -24511,7 +24511,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             // own timeout before dismissing the loading screen. Late live updates still continue
             // through the normal polling cycle after the first paint.
             if (firstPaint.length) await Promise.allSettled(firstPaint);
-            setLoadingProgress(85, 'Map ready — loading route lines...');
+            setLoadingProgress(85, 'Loading Route Lines');
             setupSearch();
           }
         } catch (loadErr) {
