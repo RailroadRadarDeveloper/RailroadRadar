@@ -38,7 +38,12 @@
   }
   function parseDoc(doc) {
     var f = (doc && doc.fields) || {};
-    return { overrides: strMap(f.overrides), originals: strMap(f.originals), displays: strMap(f.displays) };
+    var alts = {}, af = f.alts && f.alts.mapValue && f.alts.mapValue.fields;
+    if (af) Object.keys(af).forEach(function (k) {
+      var vals = af[k].arrayValue && af[k].arrayValue.values;
+      if (Array.isArray(vals)) alts[k] = vals.map(function (v) { return v && v.stringValue; }).filter(function (v) { return typeof v === 'string'; });
+    });
+    return { overrides: strMap(f.overrides), originals: strMap(f.originals), displays: strMap(f.displays), alts: alts };
   }
   function fetchDoc() {
     return fetch(restBase() + DOC, { credentials: 'omit' }).then(function (r) {
@@ -62,7 +67,7 @@
 
   function buildPairs(data) {
     var list = [], seen = {};
-    var ov = (data && data.overrides) || {}, orig = (data && data.originals) || {}, disp = (data && data.displays) || {};
+    var ov = (data && data.overrides) || {}, orig = (data && data.originals) || {}, disp = (data && data.displays) || {}, alts = (data && data.alts) || {};
     function add(from, to) {
       from = String(from || '').replace(/\s+/g, ' ').trim();
       to = String(to || '').replace(/\s+/g, ' ').trim();
@@ -76,6 +81,8 @@
       var o = orig[k];
       if (o) add(o, to);
       if (disp[k]) add(disp[k], to);
+      var al = alts[k];
+      if (Array.isArray(al)) al.forEach(function (a) { add(a, to); });
       if (!o && !disp[k]) {
         var m = /^[a-z]+:[a-z]+:name:(.+)$/.exec(k);
         if (m) add(m[1], to);

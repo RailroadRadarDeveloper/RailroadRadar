@@ -13,6 +13,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
   <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
   <script src="/assets/js/mbta-locomotives.js?v=5da25e486f"></script>
+  <script src="/assets/js/rr-popup-names.js?v=f9d776d235" defer></script>
   <link rel="stylesheet" href="/assets/fonts/roboto.css">
   <style>
     :root {
@@ -649,6 +650,7 @@
     .rr-names-filters select { min-height:36px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; font:inherit; color:var(--navy); background:var(--surface); }
     #admin-pane-names .rr-names-input { width:100%; min-width:140px; min-height:32px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; font:inherit; }
     #admin-pane-names .rr-names-actions { display:flex; gap:6px; white-space:nowrap; }
+    #admin-pane-names .rr-names-live { display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; font-size:11px; font-weight:700; background:#e3f6e3; color:#067a00; }
     #admin-pane-names .rr-names-set { color:#067a00; font-weight:700; }
     #admin-pane-names .rr-btn.rr-names-save { background:#0ac700; border-color:#0ac700; color:#07093e; }
 </style>
@@ -1101,14 +1103,14 @@
           <p class="rr-modal-hint" id="admin-names-status" aria-live="polite"></p>
           <div class="rr-admin-table-wrap" id="admin-names-results-wrap" hidden>
             <table class="rr-admin-table" id="admin-names-results">
-              <thead><tr><th>Railroad</th><th>Type</th><th>Original Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
+              <thead><tr><th>Railroad</th><th>Type</th><th>Popup Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
           <h3 style="margin-top:18px;">Current Overrides</h3>
           <div class="rr-admin-table-wrap">
             <table class="rr-admin-table" id="admin-names-current">
-              <thead><tr><th>Railroad</th><th>Type</th><th>Original Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
+              <thead><tr><th>Railroad</th><th>Type</th><th>Popup Name</th><th>Current Override</th><th>New Name</th><th></th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -1638,8 +1640,9 @@
     const RR_NAMES_RAILROADS = { amtrak: 'Amtrak', mbta: 'MBTA', lirr: 'LIRR', mnr: 'Metro-North', njt: 'NJ Transit', marc: 'MARC', ctrail: 'CTrail', via: 'VIA Rail', brightline: 'Brightline' };
     let rrNamesCatalog = null;
     let rrNamesCatalogPromise = null;
-    let rrNamesData = { overrides: {}, originals: {}, displays: {} };
+    let rrNamesData = { overrides: {}, originals: {}, displays: {}, alts: {} };
     let rrNamesWired = false;
+    let rrNamesLiveFeeds = null;
 
     function rrNamesRailroadLabel(rr) { return RR_NAMES_RAILROADS[rr] || String(rr || '').toUpperCase(); }
     function rrNamesStatus(msg, bad) {
@@ -1660,7 +1663,13 @@
           return r.json();
         }).then(function(j) {
           rrNamesCatalog = (j.stations || []).concat(j.services || []);
-          return rrNamesCatalog;
+          // Show the names the map popups display, from the railroad feeds the map reads. Once per tab open.
+          if (!window.rrPopupNames) return rrNamesCatalog;
+          return window.rrPopupNames.merge(rrNamesCatalog).then(function(res) {
+            rrNamesCatalog = res.rows;
+            rrNamesLiveFeeds = res.feeds || [];
+            return rrNamesCatalog;
+          }, function() { return rrNamesCatalog; });
         }).catch(function(err) { rrNamesCatalogPromise = null; throw err; });
       }
       return rrNamesCatalogPromise;
@@ -1672,7 +1681,12 @@
         if (m && typeof m === 'object') Object.keys(m).forEach(function(k) { if (typeof m[k] === 'string') out[k] = m[k]; });
         return out;
       };
-      return { overrides: pick(d.overrides), originals: pick(d.originals), displays: pick(d.displays) };
+      const pickAlts = function(m) {
+        const out = {};
+        if (m && typeof m === 'object') Object.keys(m).forEach(function(k) { if (Array.isArray(m[k])) out[k] = m[k].filter(function(a) { return typeof a === 'string'; }); });
+        return out;
+      };
+      return { overrides: pick(d.overrides), originals: pick(d.originals), displays: pick(d.displays), alts: pickAlts(d.alts) };
     }
     async function rrNamesReadDoc() {
       const snap = await db.collection('railroadDefaults').doc(RR_NAMES_DOC).get();
@@ -1696,12 +1710,16 @@
       const cur = rrNamesCurrent(row);
       const ids = rrNamesKeys(row).map(function(k) { return rrNamesKeyParts(k).id; }).filter(function(id) { return id && id.indexOf('name:') !== 0; });
       const detail = row.x ? ' (' + escapeAdminHtml(row.x) + ')' : '';
-      const shown = row.d && row.d !== row.n ? '<div class="meta">Shown as ' + escapeAdminHtml(row.d) + detail + '</div>' : '';
+      const also = [];
+      if (row.d && row.d !== row.n) also.push(row.d);
+      (Array.isArray(row.alts) ? row.alts : []).forEach(function(a) { if (a && a !== row.n && also.indexOf(a) === -1) also.push(a); });
+      const shown = also.length ? '<div class="meta">Also shown as ' + escapeAdminHtml(also.join(', ')) + detail + '</div>' : '';
+      const liveTag = row.live ? ' <span class="rr-names-live">Live</span>' : '';
       const idPart = ids.length ? '<div class="meta">' + escapeAdminHtml(ids.join(', ')) + '</div>' : (row.x && !(row.d && row.d !== row.n) ? '<div class="meta">' + escapeAdminHtml(row.x) + '</div>' : '');
       return '<tr data-names-key="' + escapeAdminHtml(key) + '">' +
         '<td>' + escapeAdminHtml(rrNamesRailroadLabel(row.r)) + '</td>' +
         '<td>' + (row.t === 'service' ? 'Service' : 'Station') + '</td>' +
-        '<td>' + escapeAdminHtml(row.n) + (!(row.d && row.d !== row.n) ? detail : '') + shown + idPart + '</td>' +
+        '<td>' + escapeAdminHtml(row.n) + liveTag + (!also.length ? detail : '') + shown + idPart + '</td>' +
         '<td>' + (cur ? '<span class="rr-names-set">' + escapeAdminHtml(cur) + '</span>' : '<span class="meta">None</span>') + '</td>' +
         '<td><input type="text" class="rr-names-input" maxlength="' + RR_NAMES_MAX + '" value="' + escapeAdminHtml(cur) + '" placeholder="Display Name" aria-label="New name for ' + escapeAdminHtml(row.n) + '"></td>' +
         '<td><div class="rr-names-actions"><button type="button" class="rr-btn rr-names-save" data-names-save="' + escapeAdminHtml(key) + '">' + (cur ? 'Update' : 'Set') + '</button>' +
@@ -1725,7 +1743,7 @@
         if (rr && x.r !== rr) return false;
         if (type && x.t !== type) return false;
         if (!words.length) return true;
-        const hay = rrNamesNorm(x.n + ' ' + (x.d || '') + ' ' + (x.x || '') + ' ' + rrNamesKeys(x).join(' ') + ' ' + rrNamesCurrent(x) + ' ' + rrNamesRailroadLabel(x.r));
+        const hay = rrNamesNorm(x.n + ' ' + (x.d || '') + ' ' + (Array.isArray(x.alts) ? x.alts.join(' ') : '') + ' ' + (x.x || '') + ' ' + rrNamesKeys(x).join(' ') + ' ' + rrNamesCurrent(x) + ' ' + rrNamesRailroadLabel(x.r));
         return words.every(function(w) { return hay.indexOf(w) !== -1; });
       });
       hits.sort(function(a, b) {
@@ -1796,12 +1814,14 @@
           const keys = row ? rrNamesKeys(row) : [key];
           keys.forEach(function(k) {
             if (clear) {
-              delete d.overrides[k]; delete d.originals[k]; delete d.displays[k];
+              delete d.overrides[k]; delete d.originals[k]; delete d.displays[k]; if (d.alts) delete d.alts[k];
             } else {
               d.overrides[k] = name;
               const orig = row ? row.n : (d.originals[k] || rrNamesKeyParts(k).id.replace(/^name:/, ''));
               d.originals[k] = orig;
               if (row && row.d && row.d !== row.n) d.displays[k] = row.d; else delete d.displays[k];
+              const alts = row && Array.isArray(row.alts) ? row.alts.filter(function(a) { return a && a !== row.n && a !== row.d; }) : [];
+              if (alts.length) d.alts[k] = alts; else delete d.alts[k];
             }
           });
           tx.set(ref, { overrides: d.overrides, originals: d.originals, displays: d.displays, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
