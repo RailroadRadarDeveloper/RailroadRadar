@@ -1130,6 +1130,34 @@ describe('yard reports', () => {
     await ok(as('bob').doc('pendingYardReports/move1').set(move));
     await no(as('bob').doc('pendingYardReports/move2').set({ ...move, arrivalAt: hoursFromNow(0) }));
   });
+  it('lets a signed-in user submit a Back In Service / Not There Anymore removal report for review', async () => {
+    const removal = (uid, extra) => {
+      const d = yardPending(uid, { reportType: 'removal', location: 'Boston Engine Terminal', reason: 'Back In Service', ...extra });
+      delete d.facility;
+      return d;
+    };
+    await ok(as('bob').doc('pendingYardReports/removal1').set(removal('bob')));
+    await ok(as('bob').doc('pendingYardReports/removal2').set(removal('bob', { reason: 'Not There Anymore', agency: 'amtrak', location: 'Southampton Street Yard' })));
+    await no(as('bob').doc('pendingYardReports/removal3').set(removal('bob', { reason: 'Gone' })));
+    await no(as('bob').doc('pendingYardReports/removal4').set(removal('bob', { location: '' })));
+    await no(as('bob').doc('pendingYardReports/removal5').set(removal('bob', { status: 'approved' })));
+    await no(as('bob').doc('pendingYardReports/removal6').set(removal('alice')));
+    await no(anon().doc('pendingYardReports/removal7').set(removal('bob')));
+    await no(as('unverified').doc('pendingYardReports/removal8').set(removal('unverified')));
+    await no(as('banned').doc('pendingYardReports/removal9').set(removal('banned')));
+    await no(as('bob').doc('yardReports/removal10').set(removal('bob')));
+    await ok(as('viewer').doc('pendingYardReports/removal1').get());
+    await no(as('alice').doc('pendingYardReports/removal1').get());
+  });
+  it('lets admins soft-remove a unit from an approved yard report', async () => {
+    const published = { ...yardPending('bob'), reportType: 'shopped', location: 'Boston Engine Terminal', approvedAt: now(), approvedByUid: 'viewer' };
+    delete published.facility;
+    await ok(as('viewer').doc('yardReports/soft1').set(published));
+    const removed = { removedUnits: { 1036: { removedAt: now(), removedByUid: 'viewer', removedVia: 'admin' } } };
+    await ok(as('viewer').doc('yardReports/soft1').update(removed));
+    await no(as('bob').doc('yardReports/soft1').update(removed));
+    await no(anon().doc('yardReports/soft1').update(removed));
+  });
   it('allows admins to publish reports and makes approved reports public', async () => {
     const published = {
       ...yardPending('bob'),

@@ -112,18 +112,43 @@
     return v === facility.name || (facility.id && v === facility.id);
   }
   function atFacility(r, facility) {
-    if (!r || r.status === 'pending') return false;
+    if (!r || r.status === 'pending' || r.status === 'removed' || r.reportType === 'removal') return false;
     if (r.reportType === 'facility') return samePlace(r.facility, facility);
     if (r.reportType === 'shopped') return samePlace(r.location, facility);
     return false;
+  }
+  // Units an admin (or an approved Back In Service / Not There Anymore report) removed stay
+  // on the document for audit, in removedUnits, but are no longer listed.
+  function unitRemoved(r, n) {
+    if (!r) return false;
+    if (r.status === 'removed') return true;
+    var m = r.removedUnits;
+    return !!(m && typeof m === 'object' && m[n]);
   }
   function unitsOf(r) {
     var out = [];
     (Array.isArray(r.locomotives) ? r.locomotives : []).forEach(function (id) {
       var n = String(id || '').trim();
-      if (n && out.indexOf(n) < 0) out.push(n);
+      if (n && out.indexOf(n) < 0 && !unitRemoved(r, n)) out.push(n);
     });
     return out;
+  }
+  function isAdminViewer() {
+    try { return typeof window.rrWrappedIsAdmin === 'function' && !!window.rrWrappedIsAdmin(); } catch (_) { return false; }
+  }
+  var viewerCanReportRemoval = false;
+  function actionsHtml(facility, number) {
+    var attrs = ' data-facility="' + esc(facility.name) + '" data-facility-id="' + esc(facility.id || '') +
+      '" data-agency="' + esc(facility.agency) + '" data-unit="' + esc(number) + '"';
+    if (isAdminViewer()) {
+      return '<span class="rr-facility-actions"><button type="button" class="rr-facility-remove" title="Remove ' + esc(number) +
+        '" aria-label="Remove ' + esc(number) + '"' + attrs + ' onclick="window.__rrFacilityRemoveUnit(this)">Remove</button></span>';
+    }
+    if (viewerCanReportRemoval) {
+      return '<span class="rr-facility-actions"><button type="button" class="rr-facility-gone" title="Back In Service / Not There Anymore"' +
+        attrs + ' onclick="window.__rrFacilityGoneUnit(this)">Not There?</button></span>';
+    }
+    return '';
   }
   function iconFor(facility, number) {
     if (facility.agency !== 'mbta' || typeof window.rrMbtaLocoIconFor !== 'function') return '';
@@ -160,7 +185,7 @@
     return '<li class="rr-sp-row" style="--rr-sp-line:' + facility.color + '"><span class="rr-sp-time">' + iconHtml + '</span>' +
       '<span class="rr-sp-main"><span class="rr-sp-dest">' + esc(number) + '</span>' +
       '<span class="rr-sp-track"><span class="rr-sp-status">' + statusOf(r) + '</span><span class="rr-facility-who">' + reporterHtml(r) + '</span></span></span>' +
-      '<span class="rr-sp-chip">' + esc(ago(r.approvedAt || r.createdAt)) + '</span></li>';
+      '<span class="rr-facility-side"><span class="rr-sp-chip">' + esc(ago(r.approvedAt || r.createdAt)) + '</span>' + actionsHtml(facility, number) + '</span></li>';
   }
   function listHtml(facility, rows) {
     if (!rows.length) return shell(facility, '<div class="rr-sp-empty">No Equipment Reported Here</div>');
@@ -180,14 +205,19 @@
       popup.setContent(shell(facility, '<div class="rr-sp-empty">Equipment Reports Are Temporarily Unavailable</div>'));
       return;
     }
+    var roleReady = Promise.resolve(false);
+    if (!isAdminViewer() && typeof window.rrCanReportFacilityRemoval === 'function') {
+      try { roleReady = Promise.resolve(window.rrCanReportFacilityRemoval()).catch(function () { return false; }); } catch (_) {}
+    }
     var yardRead = (window.rrFsCache && rrFsCache.query)
       ? rrFsCache.query('yardReports', rrFsCache.PUBLIC_TTL, function () { return db.collection('yardReports').get(); })
       : db.collection('yardReports').get();
     // Only current, undated train-set reports count. Historical trip reports must
     // not remove equipment from a facility's active listing.
     var trainRead = db.collection('trainReports').where('agency', '==', facility.agency).get();
-    Promise.all([yardRead, trainRead]).then(function (results) {
+    Promise.all([yardRead, trainRead, roleReady]).then(function (results) {
       if (!marker.isPopupOpen()) return;
+      viewerCanReportRemoval = results[2] === true;
       var paired = Object.create(null);
       results[1].docs.forEach(function (doc) {
         var report = doc.data() || {};
@@ -220,6 +250,52 @@
       if (marker.__rrFacility && marker.__rrFacility.name === name) loadPopup(marker, marker.__rrFacility);
     });
   };
+  function facilityFromButton(btn) {
+    var name = btn && btn.getAttribute('data-facility');
+    var id = btn && btn.getAttribute('data-facility-id');
+    var agency = btn && btn.getAttribute('data-agency');
+    var facility = null;
+    facilityMarkers.forEach(function (marker) {
+      if (marker.__rrFacility && marker.__rrFacility.name === name) facility = marker.__rrFacility;
+    });
+    return facility || { id: id || '', name: name, agency: agency || 'mbta' };
+  }
+  function refreshFacility(name) {
+    facilityMarkers.forEach(function (marker) {
+      if (marker.__rrFacility && marker.__rrFacility.name === name && marker.isPopupOpen()) loadPopup(marker, marker.__rrFacility);
+    });
+  }
+  window.__rrFacilityRemoveUnit = function (btn) {
+    var unit = btn && btn.getAttribute('data-unit');
+    var facility = facilityFromButton(btn);
+    if (!unit || !facility.name || !isAdminViewer() || typeof window.rrAdminRemoveFacilityUnit !== 'function') return;
+    if (!window.confirm('Remove ' + unit + ' from ' + facility.name + '?')) return;
+    btn.disabled = true;
+    window.rrAdminRemoveFacilityUnit(facility, unit).then(function () {
+      refreshFacility(facility.name);
+    }).catch(function (err) {
+      btn.disabled = false;
+      console.warn('[facility markers] remove failed', err);
+      window.alert('Could not remove this unit: ' + ((err && err.message) || err));
+    });
+  };
+  window.__rrFacilityGoneUnit = function (btn) {
+    var unit = btn && btn.getAttribute('data-unit');
+    var facility = facilityFromButton(btn);
+    if (!unit || !facility.name || typeof window.rrReportFacilityRemoval !== 'function') return;
+    btn.disabled = true;
+    window.rrReportFacilityRemoval(facility, unit).then(function () {
+      btn.disabled = false;
+    }).catch(function (err) {
+      btn.disabled = false;
+      window.alert((err && err.message) || 'Could not submit this report.');
+    });
+  };
+  window.addEventListener('rr-yard-reports-changed', function () {
+    facilityMarkers.forEach(function (marker) {
+      if (marker.isPopupOpen && marker.isPopupOpen()) loadPopup(marker, marker.__rrFacility);
+    });
+  });
   window.__rrFacilityReport = function (btn) {
     var name = btn && btn.getAttribute('data-facility');
     var agency = btn && btn.getAttribute('data-agency');
