@@ -170,7 +170,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <link rel="stylesheet" href="/assets/css/app.css?v=c98ebc3495">
+  <link rel="stylesheet" href="/assets/css/app.css?v=7f7abbf12b">
   <!-- Load fonts and feature-panel styles without blocking the map's first paint. -->
   <link rel="stylesheet" href="/assets/fonts/roboto.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/assets/css/google-signin.css?v=dbf59b629e" media="print" onload="this.media='all'">
@@ -361,6 +361,34 @@
       <p class="rr-loading-status"><span id="loading-text" role="status" aria-live="polite">Loading Trains</span><span id="loading-percent" class="rr-loading-percent">0%</span></p>
     </div>
   </div>
+  <script>
+  (function () {
+    var cl = document.documentElement.classList;
+    var params = new URLSearchParams(location.search);
+    if (cl.contains('rr-train-page') || cl.contains('rr-mytrips-page') || cl.contains('rr-map-clean') || params.get('train') || params.get('t')) return;
+    var pct = document.getElementById('loading-percent');
+    var bar = document.getElementById('loading-progress');
+    if (!pct || !bar) return;
+    var started = Date.now();
+    var shown = 0;
+    var timer = null;
+    window.__rrStopEarlyLoadingProgress = function () {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+      window.__rrStopEarlyLoadingProgress = null;
+    };
+    function tick() {
+      var elapsed = Date.now() - started;
+      var next = Math.max(shown, 1 + Math.floor(7 * (1 - Math.exp(-elapsed / 1500))));
+      shown = next;
+      if (pct.textContent !== next + '%') pct.textContent = next + '%';
+      bar.setAttribute('aria-valuenow', String(next));
+      if (elapsed >= 35000 && window.__rrStopEarlyLoadingProgress) window.__rrStopEarlyLoadingProgress();
+    }
+    tick();
+    timer = setInterval(tick, 150);
+  })();
+  </script>
   <!-- Pre-load railroad picker -->
   <div id="rr-rail-picker" hidden aria-hidden="true">
     <div class="rr-rail-picker-backdrop" id="rr-rail-picker-backdrop"></div>
@@ -1139,7 +1167,7 @@
   <script src="/assets/js/free-light-map.js?v=378ffd0f51"></script>
   <script src="/assets/js/rr-shared-rails.js?v=7102cefb1d"></script>
   <script src="/assets/js/rr-osm-railway.js?v=fda7153294"></script>
-  <script src="/assets/js/app-main.js?v=b5b1cc64cb"></script>
+  <script src="/assets/js/app-main.js?v=0c01e3adaf"></script>
   <script src="/assets/js/trip-log-ux.js?v=6e929da1cf"></script>
   <script src="/assets/js/rr-wrapped.js?v=3228c5adef"></script>
   <script src="/assets/js/trip-detail-enhancements.js?v=2"></script>

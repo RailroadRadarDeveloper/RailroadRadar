@@ -9381,6 +9381,67 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         hideLoadingScreen();
       }
+
+      // Display-only progress weighted by the readiness gates that hide the loader.
+      // Pending gates receive only a fraction of their weight; 100% is set when hiding.
+      let rrMapProgress = null;
+      function rrWriteMapProgress(p) {
+        if (p < rrMapProgress.shown) return;
+        rrMapProgress.shown = p;
+        const progress = document.getElementById('loading-progress');
+        if (progress && progress.getAttribute('aria-valuenow') !== String(p)) progress.setAttribute('aria-valuenow', String(p));
+        const pct = document.getElementById('loading-percent');
+        if (pct && pct.textContent !== p + '%') pct.textContent = p + '%';
+      }
+      function rrStartMapProgress() {
+        if (rrMapProgress) return;
+        const cl = document.documentElement.classList;
+        const params = new URLSearchParams(location.search);
+        if (cl.contains('rr-train-page') || cl.contains('rr-mytrips-page') || cl.contains('rr-map-clean') ||
+            params.get('train') || params.get('t') || !document.getElementById('loading-screen')) return;
+        try { if (window.__rrStopEarlyLoadingProgress) window.__rrStopEarlyLoadingProgress(); } catch (_) {}
+        const pct = document.getElementById('loading-percent');
+        const initial = Math.min(96, Math.max(0, parseInt(pct && pct.textContent, 10) || 0));
+        const state = rrMapProgress = {
+          shown: initial, value: initial, started: Date.now(), last: Date.now(),
+          timer: null, feedsTotal: 0, feedsDone: 0, routesLoaded: false, chrome: false
+        };
+        const tick = function() {
+          if (loadingScreenHidden) {
+            clearInterval(state.timer);
+            return;
+          }
+          try {
+            const now = Date.now();
+            const dt = Math.max(0, now - state.last);
+            state.last = now;
+            const eased = 1 - Math.exp(-(now - state.started) / 3500);
+            if (!state.chrome && rrLoadingChromeReady()) state.chrome = true;
+            const feeds = state.feedsTotal ? state.feedsDone / state.feedsTotal : 0;
+            let target = 10; // app script running and startup initialized
+            target += rrLoadReady.base ? 30 : 12 * eased;
+            target += rrLoadReady.trains ? 30 : Math.max(6 * eased, 24 * feeds);
+            target += rrLoadReady.routes ? 20 : (state.routesLoaded ? 16 : 6 * eased);
+            target += state.chrome ? 6 : 0;
+            target = Math.min(96, target);
+            if (target > state.value) {
+              state.value += (target - state.value) * (1 - Math.exp(-dt / 250));
+              if (target - state.value < 0.2) state.value = target;
+            }
+            rrWriteMapProgress(Math.min(96, Math.floor(state.value)));
+          } catch (_) {}
+        };
+        state.timer = setInterval(tick, 80);
+      }
+      function rrFinishMapProgress() {
+        try { if (window.__rrStopEarlyLoadingProgress) window.__rrStopEarlyLoadingProgress(); } catch (_) {}
+        if (rrMapProgress) {
+          clearInterval(rrMapProgress.timer);
+          rrWriteMapProgress(100);
+        }
+      }
+
+      try { rrStartMapProgress(); } catch (_) {}
       function rrWatchBasemapReady(layer) {
         if (!layer || typeof layer.on !== 'function') return;
         const done = function() { rrMarkLoadReady('base'); };
@@ -14917,6 +14978,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       // ---- Loading progress helper ----
       let rrLoadingProgressValue = 0;
       function setLoadingProgress(percent, message) {
+        if (rrMapProgress) {
+          const text = document.getElementById('loading-text');
+          if (text && message) text.textContent = message;
+          return;
+        }
         const requested = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)));
         // Background route-shape loading can report its milestone after the
         // live-feed startup milestones. Never let an older milestone move
@@ -14938,12 +15004,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!loadingScreen) return;
         const skipWait = document.documentElement.classList.contains('rr-train-page') || document.documentElement.classList.contains('rr-mytrips-page') || !!(new URLSearchParams(location.search).get('train') || new URLSearchParams(location.search).get('t'));
         if (skipWait) {
+          rrFinishMapProgress();
           loadingScreen.setAttribute('aria-hidden', 'true');
           loadingScreen.style.display = 'none';
         try { rrRefreshMapTiles(); } catch (_) {}
           loadingScreen.style.opacity = '0';
           return;
         }
+        rrFinishMapProgress();
         setLoadingProgress(100, 'Ready');
         loadingScreen.setAttribute('aria-hidden', 'true');
         loadingScreen.style.opacity = '0';
@@ -24521,6 +24589,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             setLoadingProgress(35, 'Loading Live Trains');
             // Route shapes start now (not after first paint) so trains can glide from their first report.
             window.__rrShapesP = withTimeout(fetchRouteShapes(), 60000, 'fetchRouteShapes');
+            if (rrMapProgress) {
+              const markShapes = function() { rrMapProgress.routesLoaded = true; };
+              Promise.resolve(window.__rrShapesP).then(markShapes, markShapes);
+            }
             const firstPaint = [];
             firstPaint.push(withTimeout(fetchStations(), 8000, 'fetchStations'));
             if (showMbta) firstPaint.push(withTimeout(fetchTrains(), 12000, 'fetchTrains'));
@@ -24533,6 +24605,11 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             // Wait for each enabled railroad's initial feed request to finish or reach its
             // own timeout before dismissing the loading screen. Late live updates still continue
             // through the normal polling cycle after the first paint.
+            if (rrMapProgress) {
+              rrMapProgress.feedsTotal = firstPaint.length;
+              const feedDone = function() { rrMapProgress.feedsDone++; };
+              firstPaint.forEach(function(p) { Promise.resolve(p).then(feedDone, feedDone); });
+            }
             if (firstPaint.length) await Promise.allSettled(firstPaint);
             setLoadingProgress(85, 'Loading Route Lines');
             setupSearch();

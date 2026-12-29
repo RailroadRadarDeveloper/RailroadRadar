@@ -5895,8 +5895,10 @@
     .rr-loading-logo { width: min(230px, 62vw); height: auto; margin-bottom: 34px; }
     /* Circular spinner: a green arc that rotates under the logo; the rest of the ring is transparent. */
     .rr-loading-spinner { width: 44px; height: 44px; margin: 0 auto; box-sizing: border-box; border-radius: 50%; border: 6px solid transparent; border-top-color: #0ac700; animation: rr-loading-spin 0.9s linear infinite; }
-    /* Status text stays available to screen readers but is not shown. */
-    .rr-loading-status { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+    /* Only the percentage is visible; status text stays available to screen readers. */
+    #loading-screen .rr-loading-status { margin: 14px 0 0; padding: 0; width: 100%; text-align: center; line-height: 20px; white-space: nowrap; }
+    #loading-screen #loading-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+    #loading-screen .rr-loading-percent { display: block; color: rgba(255, 255, 255, 0.88); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; text-align: center; }
     @keyframes rr-loading-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @keyframes rr-loading-spin { to { transform: rotate(360deg); } }
     @keyframes rr-loading-fade { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
