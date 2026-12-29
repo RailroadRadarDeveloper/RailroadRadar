@@ -150,7 +150,9 @@
     } else if (sum) {
       var main = sum.tie ? 'NextGen or Legacy' : TYPES[sum.type];
       body = '<div class="acela-equip-pop-label">Reported Equipment</div>' +
-        '<div class="acela-equip-pop-type" data-type="' + (sum.tie ? 'split' : sum.type) + '">' + esc(main) + '</div>' +
+        '<div class="acela-equip-pop-type" data-type="' + (sum.tie ? 'split' : sum.type) + '">' +
+          (!sum.tie && sum.type === 'legacy' && !(ts && ts.family === 'acela-legacy') && window.rrAmtrakTrainsets && window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg({ family: 'acela-legacy' }) : '') +
+          esc(main) + '</div>' +
         '<div class="acela-equip-pop-src">' + sourceHtml(sum) + '</div>' +
         (splitText(sum) ? '<div class="acela-equip-pop-split">' + esc(splitText(sum)) + '</div>' : '');
     } else if (ts && ts.familyLabel) {
@@ -347,12 +349,12 @@
       var lead = chosenLeadingEnd === 'endB' ? { num: set.endB, role: set.endBRole, label: set.endBLabel } : { num: set.endA, role: set.endARole, label: set.endALabel };
       var trail = chosenLeadingEnd === 'endB' ? { num: set.endA, role: set.endARole, label: set.endALabel } : { num: set.endB, role: set.endBRole, label: set.endBLabel };
       preview.hidden = false;
-      preview.innerHTML = '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong><br>' +
+      preview.innerHTML = (window.rrAmtrakTrainsets && window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg(set) : '') + '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong><br>' +
         'Leading: <strong>' + esc(lead.role + ' ' + lead.num) + '</strong> (' + esc(lead.label) + ')' +
         (trail.num ? (' · Trailing: <strong>' + esc(trail.role + ' ' + trail.num) + '</strong>') : '');
     } else {
       preview.hidden = false;
-      preview.innerHTML = '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong> — Pick which end is leading above.';
+      preview.innerHTML = (window.rrAmtrakTrainsets && window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg(set) : '') + '<strong>' + esc(set.familyLabel + ' · Set ' + set.setNumber) + '</strong> — Pick which end is leading above.';
     }
   }
 
@@ -698,10 +700,11 @@
     var ends = [];
     if (set.endA) ends.push({ key: 'endA', num: set.endA, role: set.endARole, label: set.endALabel, partner: set.endB });
     if (set.endB) ends.push({ key: 'endB', num: set.endB, role: set.endBRole, label: set.endBLabel, partner: set.endA });
+    var legacyTripImg = window.rrAmtrakTrainsets && window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg(set) : '';
     box.innerHTML = ends.map(function (e) {
       var on = tripLeadEnd === e.key;
       return '<button type="button" class="rr-headend-btn' + (on ? ' is-on' : '') + '" data-end="' + e.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        '<span class="rr-headend-btn-main">' + esc(e.role + ' ' + e.num + ' Leading') + '</span>' +
+        '<span class="rr-headend-btn-main">' + legacyTripImg + esc(e.role + ' ' + e.num + ' Leading') + '</span>' +
         '<span class="rr-headend-btn-sub">' + esc(e.label + (e.partner ? (' · Trailing: ' + e.partner) : '')) + '</span></button>';
     }).join('');
     box.querySelectorAll('.rr-headend-btn').forEach(function (btn) {
