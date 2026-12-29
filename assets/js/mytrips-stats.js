@@ -661,7 +661,30 @@
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   } catch (_) {}
   window.rrMoreStatsCompute = compute;
-  window.rrMoreStatsForTracked = function (trips) { return withOrder(compute(trips || [])); };
+  window.rrMoreStatsForTracked = function (trips) {
+    var yearTrips = (trips || []).filter(function (t) {
+      var start = tripStartMs(t);
+      return start && new Date(start).getFullYear() === 2026;
+    });
+    var s = compute(yearTrips);
+    // Tracked 2026 always covers the twelve months of 2026.
+    s.months = MON.map(function (label, i) {
+      return {
+        label: label, year: 2026,
+        n: s.ridden.filter(function (t) { return new Date(tripStartMs(t)).getMonth() === i; }).length
+      };
+    });
+    // Looking Ahead still includes trips in later years.
+    var now = Date.now();
+    var upcoming = (trips || []).filter(function (t) {
+      var start = tripStartMs(t);
+      return start && start > now && !t.cancelled;
+    }).sort(function (a, b) { return tripStartMs(a) - tripStartMs(b); });
+    s.upcoming = upcoming.length;
+    s.nextTrip = upcoming.length ? upcoming[0] : null;
+    s.nextTripStart = upcoming.length ? tripStartMs(upcoming[0]) : 0;
+    return withOrder(s);
+  };
   window.rrMoreStatsAmtrakElectricShare = electricShareOf;
   window.rrMoreStatsMount = mount;
   mount();
