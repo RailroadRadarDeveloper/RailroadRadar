@@ -453,9 +453,9 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
   </div>
 </div>
 <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-<script src="/assets/js/unit-page.js?v=faaee6a09e"></script>
+<script src="/assets/js/unit-page.js?v=fce6e7e95a"></script>
 <script src="/assets/js/mbta-locomotives.js?v=5da25e486f"></script>
-<script src="/assets/js/amtrak-trainsets.js?v=831dcacbcd"></script>
+<script src="/assets/js/amtrak-trainsets.js?v=0702df62f5"></script>
 <script src="/assets/js/amtrak-locomotives.js?v=5aecbe9c32"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
@@ -850,7 +850,7 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
     grid.innerHTML = sets.map(function (s) {
       var st = String(s.status || 'active').replace(/_/g, ' ');
       return '<li class="ts-card" data-fam="' + esc(s.family) + '">' +
-        '<div class="ts-card-top"><span class="ts-card-title">' + esc(s.familyLabel + ' · Set ' + s.setNumber) + '</span>' +
+        '<div class="ts-card-top"><span class="ts-card-title">' + (window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg(s, s.iconUrl) : '') + esc(s.familyLabel + ' · Set ' + s.setNumber) + '</span>' +
         '<span class="ts-badge' + (s.status === 'active' ? '' : ' is-other') + '">' + esc(st) + '</span></div>' +
         '<div class="ts-ends"><span>' + unitLink(s.endA, s.endARole) + '</span><span>↔</span><span>' + unitLink(s.endB, s.endBRole) + '</span></div>' +
         '<div class="ts-meta">' + esc((s.service ? (s.service + ' · ') : '') + (s.coaches.length ? (s.coaches.length + ' coaches') : (s.note || 'Consist pending'))) + '</div>' +

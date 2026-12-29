@@ -237,6 +237,9 @@
     var type = (row && row.type) || (mbta && mbta.type) || (tsMatch && tsMatch.familyLabel) || (amtrak && amtrak.type) || '';
     var paint = (row && (row.name || row.paint)) || (mbta && mbta.paint) || (tsMatch ? ('Set ' + tsMatch.setNumber + ' · ' + tsMatch.endRole) : '') || (amtrak && amtrak.paint) || '';
     var icon = (row && row.iconUrl) || (tsMatch && tsMatch.iconUrl) || '';
+    if (tsMatch && tsMatch.family === 'acela-legacy' && root.rrAmtrakTrainsets && typeof root.rrAmtrakTrainsets.legacyAcelaIcon === 'function') {
+      icon = root.rrAmtrakTrainsets.legacyAcelaIcon(tsMatch.set, icon, id) || icon;
+    }
     if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoIconFor === 'function') icon = root.rrMbtaLocoIconFor(id) || '';
     if (!icon && agency === 'amtrak' && typeof root.rrAmtrakLocoIconFor === 'function') icon = root.rrAmtrakLocoIconFor(id) || '';
     if (!icon && agency === 'mbta' && typeof root.rrMbtaLocoTypeIcon === 'function') icon = root.rrMbtaLocoTypeIcon(type) || '';

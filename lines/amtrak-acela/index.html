@@ -343,7 +343,7 @@ html.rr-theme-dark .lp-pill.late{background:#5a1a26;color:#ffd6dc}html.rr-theme-
 <script src="/assets/js/site-nav.js?v=b2bfe1e104" defer></script>
 <script src="/assets/js/survey-prompt.js?v=3daacf7dd8" defer></script>
 <script src="/assets/js/line-pages.js?v=e8f8451098" defer></script>
-<script src="/assets/js/amtrak-trainsets.js?v=831dcacbcd"></script>
+<script src="/assets/js/amtrak-trainsets.js?v=0702df62f5"></script>
 <script>
 (function () {
   var grid = document.getElementById('acela-ts-grid');
@@ -360,7 +360,7 @@ html.rr-theme-dark .lp-pill.late{background:#5a1a26;color:#ffd6dc}html.rr-theme-
     grid.innerHTML = sets.map(function (s) {
       var st = String(s.status || 'active').replace(/_/g, ' ');
       return '<li class="acela-ts-card">' +
-        '<div class="acela-ts-top"><span class="acela-ts-title">Set ' + esc(s.setNumber) + '</span>' +
+        '<div class="acela-ts-top"><span class="acela-ts-title">' + (window.rrAmtrakTrainsets.legacyAcelaImg ? window.rrAmtrakTrainsets.legacyAcelaImg(s, s.iconUrl) : '') + 'Set ' + esc(s.setNumber) + '</span>' +
         '<span class="acela-ts-badge' + (s.status === 'active' ? '' : ' is-other') + '">' + esc(st) + '</span></div>' +
         '<div class="acela-ts-ends"><span>' + endLink(s.endA) + '</span><span>↔</span><span>' + endLink(s.endB) + '</span></div>' +
         '<div class="acela-ts-meta">' + esc(s.coaches.length ? (s.coaches.length + ' passenger cars') : (s.note || 'Consist pending')) + '</div>' +
