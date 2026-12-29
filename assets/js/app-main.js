@@ -10302,6 +10302,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       let trainReportsById = {};
       let activeReportVehicleIds = new Set();
       let activeTrainNumberReports = { amtrak: {}, mnr: {}, lirr: {}, mbta: {}, njt: {}, ctrail: {}, marc: {} }; // agency -> reports
+      // Dated non-MBTA reports from the few days before today, so an overnight train that
+      // started on an earlier day can keep the report filed for it (matched per train instance below).
+      let trainReportsPriorRows = [];
+      const RR_PRIOR_REPORT_DAYS = 3;
       let trainReportsLoadFailed = false;
       let reportTrainExtraMode = false;
       let reportTrainSubmitting = false;
@@ -10489,7 +10493,125 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         return null;
       }
-      function getSpecialForVehicle(agency, vehicleId, trainNumber) {
+      // ---- Amtrak report-to-instance matching ----------------------------------------------
+      // Reports are saved with the calendar date they were filed, and long-distance trains keep
+      // running past midnight, so a report is tied to the run (train number + origin date) that was
+      // current when it was filed. A run owns reports from its origin departure until the next run of
+      // the same train number departs its origin. While the previous run is still due to be on the
+      // road, reports filed before this run departs belong to that previous run.
+      function rrAmtrakInstanceTimes(t) {
+        const sts = (t && Array.isArray(t.stations)) ? t.stations : [];
+        if (!sts.length) return null;
+        const first = sts[0] || {};
+        const last = sts[sts.length - 1] || {};
+        const dep = Date.parse(first.schDep || first.schArr || '');
+        if (!isFinite(dep)) return null;
+        let arr = Date.parse(last.schArr || last.schDep || '');
+        if (!isFinite(arr) || arr < dep) arr = dep;
+        return { dep: dep, arr: arr };
+      }
+      function rrAmtrakInstancesForTrainNumber(trainNumber) {
+        const wanted = String(trainNumber || '').replace(/^0+/, '').trim();
+        const out = [];
+        if (!wanted) return out;
+        const pools = [];
+        if (typeof amtrakFeedInstances !== 'undefined' && Array.isArray(amtrakFeedInstances)) pools.push(amtrakFeedInstances);
+        if (typeof amtrakAllTrains !== 'undefined' && Array.isArray(amtrakAllTrains)) pools.push(amtrakAllTrains);
+        const seen = {};
+        pools.forEach(function(list) {
+          list.forEach(function(t) {
+            if (!t) return;
+            const n = String(t.trainNum || t.trainNumRaw || '').replace(/^0+/, '').trim();
+            if (n !== wanted) return;
+            const id = String(t.trainID || n);
+            if (seen[id]) return;
+            seen[id] = true;
+            out.push(t);
+          });
+        });
+        return out;
+      }
+      function rrAmtrakDisplayedInstance(trainNumber) {
+        const tn = String(trainNumber || '').trim();
+        try {
+          if (typeof amtrakTrainInfo !== 'undefined' && amtrakTrainInfo) {
+            const hit = amtrakTrainInfo['amtrak-' + tn] || amtrakTrainInfo['amtrak-' + (tn.replace(/^0+/, '') || tn)];
+            if (hit && !hit.isVia) return hit;
+          }
+        } catch (_) {}
+        const list = rrAmtrakInstancesForTrainNumber(tn);
+        return list.length ? list[0] : null;
+      }
+      function rrAmtrakReportWindow(t, trainNumber) {
+        const me = rrAmtrakInstanceTimes(t);
+        if (!me) return null;
+        const DAY = 24 * 60 * 60 * 1000;
+        const myId = String((t && t.trainID) || '');
+        let prev = null, next = null;
+        rrAmtrakInstancesForTrainNumber(trainNumber || (t && (t.trainNum || t.trainNumRaw))).forEach(function(o) {
+          if (!o || o === t) return;
+          if (myId && String(o.trainID || '') === myId) return;
+          const ot = rrAmtrakInstanceTimes(o);
+          if (!ot) return;
+          if (ot.dep < me.dep - 60 * 60 * 1000) {
+            if (!prev || ot.dep > prev.dep) prev = ot;
+          } else if (ot.dep > me.dep + 60 * 60 * 1000) {
+            if (!next || ot.dep < next.dep) next = ot;
+          }
+        });
+        // Previous run's scheduled finish; assume a daily run when it is no longer in the feed.
+        const prevArr = prev ? prev.arr : me.arr - DAY;
+        const start = prevArr > me.dep ? me.dep : prevArr;
+        const end = next ? next.dep : me.dep + DAY;
+        return { start: start, end: end };
+      }
+      // When the report was filed. The later reportTimeMs() in this file ignores Firestore Timestamps,
+      // so read createdAt/updatedAt through parseReportTimestamp and contributor times directly.
+      function rrReportFiledMs(rep) {
+        if (!rep) return 0;
+        let ms = 0;
+        const c0 = Array.isArray(rep.contributors) && rep.contributors[0] ? Number(rep.contributors[0].at) : 0;
+        if (isFinite(c0) && c0 > 0) return c0;
+        const d = (typeof parseReportTimestamp === 'function') ? (parseReportTimestamp(rep.createdAt) || parseReportTimestamp(rep.updatedAt)) : null;
+        return d ? d.getTime() : 0;
+      }
+      function rrAmtrakReportBelongsToInstance(rep, t, trainNumber) {
+        if (!rep || !t) return false;
+        const sd = String(rep.serviceDate || '').trim();
+        const today = nyServiceDateToday();
+        if (sd && sd > today) return false;
+        const win = rrAmtrakReportWindow(t, trainNumber);
+        const rt = rrReportFiledMs(rep);
+        if (!win || !rt) return !sd || sd === today;
+        return rt >= win.start && rt < win.end;
+      }
+      function rrAmtrakReportForInstance(trainNumber, instance) {
+        const tn = String(trainNumber || '').trim();
+        if (!tn) return null;
+        const tnAlt = tn.replace(/^0+/, '') || tn;
+        const t = instance || rrAmtrakDisplayedInstance(tn);
+        const today = nyServiceDateToday();
+        const cands = [];
+        const seen = {};
+        (trainReports || []).concat(trainReportsPriorRows || []).forEach(function(rep) {
+          if (!rep || normalizeAgency(rep.agency) !== 'amtrak') return;
+          const rtn = String(rep.trainNumber || '').trim();
+          if (!rtn || (rtn !== tn && (rtn.replace(/^0+/, '') || rtn) !== tnAlt)) return;
+          const key = rep.id || (rtn + '|' + rep.serviceDate);
+          if (seen[key]) return;
+          seen[key] = true;
+          cands.push(rep);
+        });
+        let best = null;
+        cands.forEach(function(rep) {
+          const sd = String(rep.serviceDate || '').trim();
+          const ok = t ? rrAmtrakReportBelongsToInstance(rep, t, tn) : (!sd || sd === today);
+          if (!ok) return;
+          best = keepNewerReport(best, rep);
+        });
+        return best;
+      }
+      function getSpecialForVehicle(agency, vehicleId, trainNumber, instance) {
         const a = normalizeAgency(agency);
         const vid = String(vehicleId || '').trim();
         const tn = String(trainNumber || '').trim();
@@ -10543,7 +10665,9 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         if (a === 'amtrak' || a === 'mnr' || a === 'lirr' || a === 'njt' || a === 'marc') {
           let rep = null;
-          if (tn && activeTrainNumberReports[a]) {
+          if (a === 'amtrak') {
+            rep = tn ? rrAmtrakReportForInstance(tn, instance || null) : null;
+          } else if (tn && activeTrainNumberReports[a]) {
             rep = activeTrainNumberReports[a][tn] || activeTrainNumberReports[a][tnAlt] || null;
           }
           if (a === 'amtrak') {
@@ -11380,6 +11504,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             rep = opts.report;
           } else if (opts.special && opts.special.fromReport && opts.special.report) {
             rep = opts.special.report;
+          } else if (a === 'amtrak' && trainNumber) {
+            rep = rrAmtrakReportForInstance(trainNumber, opts.instance || null);
           } else if (trainNumber && activeTrainNumberReports[a]) {
             const tnAlt = trainNumber.replace(/^0+/, '') || trainNumber;
             rep = activeTrainNumberReports[a][trainNumber] || activeTrainNumberReports[a][tnAlt] || null;
@@ -11549,6 +11675,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let rep = null;
           if (a === 'mbta') {
             rep = rrMbtaDisplayReport(vid, tn);
+          } else if (a === 'amtrak' && tn) {
+            rep = rrAmtrakReportForInstance(tn, null);
           } else if (tn && activeTrainNumberReports[a]) {
             const tnAlt = tn.replace(/^0+/, '') || tn;
             rep = activeTrainNumberReports[a][tn] || activeTrainNumberReports[a][tnAlt] || null;
@@ -11631,6 +11759,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           ]);
           trainReportsBaseRows = trainReportRows(snaps);
           rebuildAllTrainReports();
+          try {
+            const priorFrom = nyServiceDatePlusDays(-RR_PRIOR_REPORT_DAYS);
+            const priorSnap = await rrFsQuery('trainReports:prior:' + today, RR_FS_REPORTS_TTL, function() {
+              return col.where('serviceDate', '>=', priorFrom).where('serviceDate', '<', today).get();
+            }, !!force);
+            trainReportsPriorRows = trainReportRows([priorSnap]).filter(function(rep) { return rep && normalizeAgency(rep.agency) !== 'mbta'; });
+          } catch (priorErr) {
+            trainReportsPriorRows = [];
+            console.warn('[trainReports] Earlier-day reports unavailable', priorErr && priorErr.message);
+          }
           // Map / live pairing index: today (and undated MBTA live docs); future kept only in allTrainReports
           trainReports = trainReportsBaseRows.filter(function(rep) { return reportIsMapActive(rep); });
           rebuildTrainReportIndexes();
@@ -11648,6 +11786,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         } catch (e) {
           allTrainReports = [];
           trainReports = [];
+          trainReportsPriorRows = [];
           trainReportsBaseRows = [];
           trainReportsHistoryRows = [];
           trainReportsFullRows = [];
@@ -16502,8 +16641,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const ctrailBadge = onHartfordLine
           ? '<span class="cape-badge" style="background:#EA0D2A;">CTrail Hartford Line</span>'
           : '';
-        const amtrakSpecial = isViaPopup ? null : (getSpecialForVehicle('amtrak', (t.specialUnit && t.specialUnit.vehicleId) || null, num) || t.specialUnit || null);
-        let amtrakPairingBlock = isViaPopup ? '' : buildLocoReportPairingBlockHtml('amtrak', { trainNumber: num, special: amtrakSpecial });
+        const amtrakSpecial = isViaPopup ? null : (getSpecialForVehicle('amtrak', (t.specialUnit && t.specialUnit.vehicleId) || null, num, t) || (t.specialUnit && !t.specialUnit.fromReport ? t.specialUnit : null) || null);
+        let amtrakPairingBlock = isViaPopup ? '' : buildLocoReportPairingBlockHtml('amtrak', { trainNumber: num, special: amtrakSpecial, instance: t });
         const refreshBtn = `<button class="popup-action-btn refresh-btn" data-vid="${escapeHtmlLite(vid)}" onclick="refreshAmtrakTrain(this.dataset.vid)">Refresh</button>`;
         const shareBtn = rrShareTrainBtnHtml('amtrak', vid, num);
         const logTripBtn = isViaPopup ? '' : rrLogTripBtnHtml('amtrak', vid, num);
@@ -16669,6 +16808,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           let created = 0, updated = 0, skipped = 0, filtered = 0;
           const seen = new Set();
           const seenServices = new Set();
+          amtrakFeedInstances = [];
           // Top-level object keyed by train number; each value is an array of train objects.
           // Deduplicate by railroad + service number: upstream trainID values can change or
           // appear more than once for the same active train, leaving ghost markers behind.
@@ -16683,6 +16823,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               const trainNum = t.trainNum || t.trainNumRaw || k;
               const family = isVia ? 'via' : (rrIsBrightlineTrain(t) ? 'brightline' : 'amtrak');
               const serviceKey = family + ':' + String(trainNum || t.trainID || k).trim().toUpperCase();
+              if (!isVia) amtrakFeedInstances.push(t);
               if (seenServices.has(serviceKey)) { skipped++; return; }
               seenServices.add(serviceKey);
               // VIA trains stay out of Amtrak lookups (My Trips, station dots, actuals).
@@ -16693,7 +16834,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               const lng = parseFloat(t.lon);
               if (isNaN(lat) || isNaN(lng)) { skipped++; return; }
               seen.add(vid);
-              const specialUnit = isVia ? null : getSpecialForVehicle('amtrak', null, trainNum);
+              const specialUnit = isVia ? null : getSpecialForVehicle('amtrak', null, trainNum, t);
               const officialMsg = isVia ? '' : ((officialAlerts && (officialAlerts[amtrakTrainNumKey(trainNum)] || officialAlerts[String(trainNum)])) || '');
               const amtrakAlert = amtrakAlertFromTrain(t, officialMsg);
               const info = Object.assign({}, t, {
@@ -18814,6 +18955,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         plotStaticAgencyStationDots();
       }
       let amtrakAllTrains = [];
+      let amtrakFeedInstances = []; // every Amtrak feed instance, including same-number runs from different origin dates
       window.stationDepartureClick = function(agency, tripId, rname, dest, svcDate) {
         const feedMarkers = { amtrak: amtrakMarkers, mnr: mnrMarkers, lirr: lirrMarkers, marc: marcMarkers }[agency];
         if (feedMarkers) {
