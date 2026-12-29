@@ -539,6 +539,11 @@
   }
 
   function buildWrapped(trips, api, stats, reportStats) {
+    trips = Array.isArray(trips) ? trips.filter(function (t) {
+      if (!t) return false;
+      var start = tripTimeMs(t);
+      return (start && new Date(start).getFullYear() === 2026) || tripIsUpcoming(t, Date.now());
+    }) : [];
     api = api || {};
     var railOf = api.rail || function (id) { return String(id || ''); };
     var cards = [{ id: 'welcome', tone: 'cover', welcome: true, title: 'Welcome to RailroadRadar Tracked', lines: ["Let’s take a look back at your year on the rails…"] }, { id: 'share-stats', tone: 'cover', title: 'Share your stats!', lines: ['Download any of the following slides using the download button at the bottom of each slide.'], shareCard: true, shareGraphic: 'https://i.postimg.cc/7hDSB0V7/Follow-our-Facebook-Page.png' }];
@@ -559,6 +564,8 @@
       ].forEach(function (item) {
         cards.push({ id: item[0], tone: item[1], kicker: KICKER, title: item[2], big: item[3], lines: [item[4]] });
       });
+      var emptyNextTrip = nextScheduledTrip(trips, stats);
+      if (emptyNextTrip) cards.push(lookingAheadCard(emptyNextTrip, true));
       return { cards: cards, summary: stats };
     }
     function add(card) { if (card && card.title) cards.push(card); }
