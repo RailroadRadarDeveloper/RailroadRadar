@@ -13458,7 +13458,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           hint.id = 'report-train-already-reported';
           hint.setAttribute('role', 'status');
           hint.setAttribute('aria-live', 'polite');
-          hint.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid #0ac700;border-radius:8px;background:#f0fff0;color:#07093e;font-size:13px;line-height:1.4;';
+          hint.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid #ff0000;border-radius:0;background:#ff0000;color:#ffffff;font-size:13px;line-height:1.4;';
           const title = document.createElement('strong');
           title.textContent = 'Already Reported';
           title.style.display = 'block';
