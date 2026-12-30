@@ -16704,6 +16704,437 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         return null;
       }
+      // Lake Shore Limited 48/448 split at Albany-Rensselaer; 49/449 join there.
+      // Display only: train objects, markers and rider reports keep their own identities.
+      const RR_LSL_NAMES = {
+        CHI: 'Chicago Union', SOB: 'South Bend', EKH: 'Elkhart', WTI: 'Waterloo', BYN: 'Bryan',
+        TOL: 'Toledo', SKY: 'Sandusky', ELY: 'Elyria', CLE: 'Cleveland', ERI: 'Erie',
+        BUF: 'Buffalo-Depew', ROC: 'Rochester', SYR: 'Syracuse', UCA: 'Utica', SDY: 'Schenectady',
+        ALB: 'Albany-Rensselaer', RHI: 'Rhinecliff-Kingston', HUD: 'Hudson', POU: 'Poughkeepsie',
+        CRT: 'Croton-Harmon', NYP: 'New York Penn', PIT: 'Pittsfield', SPG: 'Springfield',
+        WOR: 'Worcester', FRA: 'Framingham', BBY: 'Boston Back Bay', BOS: 'Boston South'
+      };
+      let rrLslTimetable = null;
+      let rrLslTimetablePromise = null;
+      let rrLslTimetableFailedAt = 0;
+      const rrLslTimetableMemo = new Map();
+
+      function rrLslCode(s) {
+        if (!s) return '';
+        const c = String(s.code || s.stationCode || '').toUpperCase();
+        if (!c && /^albany-rensselaer/i.test(String(s.name || ''))) return 'ALB';
+        return c;
+      }
+      function rrLslNum(t) {
+        if (!t || rrIsViaTrain(t) || rrIsBrightlineTrain(t)) return '';
+        if (!/^lake\s*shore limited$/i.test(String(t.routeName || '').trim())) return '';
+        const n = String(t.trainNum || t.trainNumRaw || '').trim();
+        return ['48', '448', '49', '449'].indexOf(n) !== -1 ? n : '';
+      }
+      function rrLslStations(t) {
+        return t && Array.isArray(t.stations) ? t.stations : [];
+      }
+      function rrLslAlbIndex(t) {
+        return rrLslStations(t).findIndex(function(s) { return rrLslCode(s) === 'ALB'; });
+      }
+      function rrLslLeftAlbany(t) {
+        const st = rrLslStations(t);
+        const i = rrLslAlbIndex(t);
+        if (/^completed$/i.test(String(t.trainState || ''))) return true;
+        if (i >= 0) {
+          if (/^(departed|completed|left)$/i.test(String((st[i] && st[i].status) || ''))) return true;
+          return st.slice(i + 1).some(function(s) {
+            return /^(departed|completed|left|station|boarding)$/i.test(String((s && s.status) || ''));
+          });
+        }
+        // Without stop data, the next reported stop still identifies which side of Albany it is on.
+        const west = ['CHI','SOB','EKH','WTI','BYN','TOL','SKY','ELY','CLE','ERI','BUF','ROC','SYR','UCA','SDY','ALB'];
+        const next = String(t.eventCode || '').toUpperCase();
+        const n = rrLslNum(t);
+        if (n === '48') {
+          if (next && west.indexOf(next) !== -1) return false;
+          if (['RHI','HUD','POU','CRT','YNY','NYP'].indexOf(next) !== -1) return true;
+        }
+        return true;
+      }
+      function rrLslAnchor(t, west) {
+        const i = rrLslAlbIndex(t);
+        if (i < 0) return NaN;
+        const s = t.stations[i];
+        const v = west ? (s.schDep || s.schArr || s.dep || s.arr) : (s.schArr || s.schDep || s.arr || s.dep);
+        return v ? Date.parse(v) : NaN;
+      }
+      function rrLslCompanionNum(n) {
+        return { '48': '448', '448': '48', '49': '449', '449': '49' }[n] || '';
+      }
+      function rrLslFeed() {
+        return typeof amtrakFeedInstances !== 'undefined' && Array.isArray(amtrakFeedInstances) ? amtrakFeedInstances :
+          (typeof amtrakAllTrains !== 'undefined' && Array.isArray(amtrakAllTrains) ? amtrakAllTrains : []);
+      }
+      function rrLslLiveCompanion(t) {
+        const n = rrLslNum(t);
+        const want = rrLslCompanionNum(n);
+        if (!want) return null;
+        const west = n === '49' || n === '449';
+        const at = rrLslAnchor(t, west);
+        if (!isFinite(at)) return null;
+        let best = null, bestDiff = 4 * 3600000;
+        rrLslFeed().forEach(function(other) {
+          if (rrLslNum(other) !== want) return;
+          const oa = rrLslAnchor(other, west);
+          if (!isFinite(oa)) return;
+          const diff = Math.abs(oa - at);
+          if (diff <= bestDiff) { best = other; bestDiff = diff; }
+        });
+        return best;
+      }
+      function rrLslCombinedText(t, stationCode) {
+        const n = rrLslNum(t);
+        if (n !== '48' && n !== '49') return '';
+        const state = String(t.trainState || '');
+        if (/^(completed|cancelled|canceled)$/i.test(state)) return '';
+        const st = rrLslStations(t);
+        const ai = rrLslAlbIndex(t);
+        const westCodes = ['CHI','SOB','EKH','WTI','BYN','TOL','SKY','ELY','CLE','ERI','BUF','ROC','SYR','UCA','SDY','ALB'];
+        let combined = false;
+        if (n === '48') {
+          combined = !rrLslLeftAlbany(t);
+          if (combined && stationCode) {
+            const si = st.findIndex(function(s) { return rrLslCode(s) === stationCode; });
+            combined = ai >= 0 && si >= 0 ? si <= ai : westCodes.indexOf(stationCode) !== -1;
+          }
+        } else {
+          if (stationCode) {
+            const si = st.findIndex(function(s) { return rrLslCode(s) === stationCode; });
+            combined = ai >= 0 && si >= 0 ? (si >= ai && si < st.length - 1) :
+              (stationCode !== 'CHI' && westCodes.indexOf(stationCode) !== -1);
+          } else {
+            combined = ai >= 0 && rrLslLeftAlbany(t);
+          }
+        }
+        if (!combined) return '';
+        const companion = rrLslLiveCompanion(t);
+        if (companion && /^(cancelled|canceled)$/i.test(String(companion.trainState || ''))) return '';
+        const boston = (companion && (n === '49' ? companion.origName : companion.destName)) || 'Boston South';
+        return 'Lake Shore Limited ' + (n === '48' ? '448 to ' : '449 from ') + boston;
+      }
+      function rrLslStationText(d) {
+        if (!d || d.agency !== 'amtrak') return '';
+        let t = d.rrTrain || null;
+        if (t) {
+          const latest = rrLslFeed().find(function(x) {
+            return x === t || (x && t.trainID && x.trainID === t.trainID && rrLslNum(x) === rrLslNum(t));
+          });
+          if (latest) t = latest;
+        } else {
+          const trip = String(d.tripId || '');
+          t = rrLslFeed().find(function(x) {
+            return x && rrLslNum(x) && (trip === 'amtrak-' + x.trainID);
+          }) || null;
+        }
+        if (!t) return '';
+        return rrLslCombinedText(t, String(d.rrStopCode || '').toUpperCase());
+      }
+
+      function rrLslParts(ms) {
+        const out = {};
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(new Date(ms)).forEach(function(p) { out[p.type] = p.value; });
+        return { y: +out.year, m: +out.month, d: +out.day, h: (+out.hour) % 24, min: +out.minute };
+      }
+      function rrLslScheduledTime(dayUtc, minutes) {
+        // The saved timetable stores Eastern wall-clock minutes from the service date.
+        const wall = dayUtc + minutes * 60000;
+        let guess = wall + 5 * 3600000;
+        for (let i = 0; i < 3; i++) {
+          const p = rrLslParts(guess);
+          const diff = wall - Date.UTC(p.y, p.m - 1, p.d, p.h, p.min);
+          if (!diff) break;
+          guess += diff;
+        }
+        return new Date(guess).toISOString();
+      }
+      function rrLslLoadTimetable() {
+        if (rrLslTimetable) return Promise.resolve(rrLslTimetable);
+        if (rrLslTimetablePromise) return rrLslTimetablePromise;
+        if (rrLslTimetableFailedAt && Date.now() - rrLslTimetableFailedAt < 60000) return Promise.resolve(null);
+        rrLslTimetablePromise = fetch('/assets/data/timetables/amtrak.json?v=1').then(function(r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function(data) {
+          if (!data || !Array.isArray(data.trips) || !Array.isArray(data.pats) || !Array.isArray(data.stops) || !Array.isArray(data.svc)) {
+            throw new Error('Unexpected timetable');
+          }
+          rrLslTimetable = data;
+          rrLslTimetablePromise = null;
+          rrLslRefreshStops();
+          return data;
+        }).catch(function() {
+          rrLslTimetablePromise = null;
+          rrLslTimetableFailedAt = Date.now();
+          return null;
+        });
+        return rrLslTimetablePromise;
+      }
+      function rrLslRefreshStops() {
+        // Replace only the stop list, preserving anything the rider is writing in the popup.
+        document.querySelectorAll('.stops-wrapper[data-rr-lsl]').forEach(function(wrapper) {
+          try {
+            const vid = wrapper.getAttribute('data-rr-lsl');
+            let t = amtrakTrainInfo[vid];
+            const id = wrapper.getAttribute('data-rr-lsl-id');
+            if (id && (!t || String(t.trainID || '') !== id)) {
+              t = rrLslFeed().find(function(x) { return x && String(x.trainID || '') === id; }) || null;
+            }
+            if (!t) return;
+            const old = wrapper.querySelector('.stops-list');
+            const scroll = old ? old.scrollTop : 0;
+            wrapper.innerHTML = rrLslStopsHtml(vid, t);
+            const list = wrapper.querySelector('.stops-list');
+            if (list) list.scrollTop = scroll;
+          } catch (_) {}
+        });
+      }
+      function rrLslStationName(code, t) {
+        const lists = [rrLslStations(t)].concat(rrLslFeed().map(rrLslStations));
+        for (let i = 0; i < lists.length; i++) {
+          const hit = lists[i].find(function(s) { return rrLslCode(s) === code && s.name; });
+          if (hit) return hit.name;
+        }
+        if (RR_LSL_NAMES[code]) return RR_LSL_NAMES[code];
+        const dir = typeof AMTRAK_TRIP_STATIONS !== 'undefined' ? AMTRAK_TRIP_STATIONS : [];
+        const s = dir.find(function(x) { return x && x.id === code; });
+        return s ? rrCleanStationName('amtrak', s.name).replace(/\s+Amtrak$/i, '') : code;
+      }
+      function rrLslScheduleCompanion(t) {
+        if (!rrLslTimetable) {
+          rrLslLoadTimetable();
+          return null;
+        }
+        const n = rrLslNum(t);
+        const want = rrLslCompanionNum(n);
+        const west = n === '49' || n === '449';
+        const anchor = rrLslAnchor(t, west);
+        if (!want || !isFinite(anchor)) return null;
+        const key = n + '|' + anchor;
+        if (rrLslTimetableMemo.has(key)) return rrLslTimetableMemo.get(key);
+        const tt = rrLslTimetable;
+        const p = rrLslParts(anchor);
+        const albDay = Date.UTC(p.y, p.m - 1, p.d);
+        let best = null, bestDiff = Infinity;
+        [-2, -1, 0, 1, 2].forEach(function(offset) {
+          const day = albDay + offset * 86400000;
+          const date = new Date(day).toISOString().slice(0, 10).replace(/-/g, '');
+          tt.trips.forEach(function(tr) {
+            if (!tr || String(tr[2]) !== want) return;
+            const dates = tt.svc[tr[4]] || [];
+            if (dates.indexOf(date) === -1) return;
+            const route = tt.routes && tt.routeNames ? tt.routeNames[String(tt.routes[tr[5]])] : '';
+            if (route && !/^lake\s*shore limited$/i.test(route)) return;
+            const pat = tt.pats[tr[0]] || [];
+            let alb = -1;
+            for (let i = 0; i < pat.length; i += 4) {
+              if (String(tt.stops[pat[i]]) === 'ALB') { alb = i; break; }
+            }
+            if (alb < 0) return;
+            const aval = west ? (pat[alb + 1] != null ? pat[alb + 1] : pat[alb + 2]) :
+              (pat[alb + 2] != null ? pat[alb + 2] : pat[alb + 1]);
+            if (aval == null) return;
+            const time = Date.parse(rrLslScheduledTime(day, tr[1] + aval));
+            const diff = Math.abs(time - anchor);
+            if (diff <= 4 * 3600000 && diff < bestDiff) {
+              bestDiff = diff;
+              best = { tr: tr, day: day, pat: pat };
+            }
+          });
+        });
+        let result = null;
+        if (best) {
+          const stations = [];
+          for (let i = 0; i < best.pat.length; i += 4) {
+            const code = String(tt.stops[best.pat[i]]);
+            const dep = best.pat[i + 1], arr = best.pat[i + 2];
+            const av = arr != null ? arr : dep, dv = dep != null ? dep : arr;
+            stations.push({
+              code: code,
+              name: rrLslStationName(code, t),
+              schArr: av != null ? rrLslScheduledTime(best.day, best.tr[1] + av) : null,
+              schDep: dv != null ? rrLslScheduledTime(best.day, best.tr[1] + dv) : null,
+              status: 'Enroute'
+            });
+          }
+          result = {
+            trainNum: want, routeName: t.routeName, provider: 'Amtrak',
+            trainState: 'Scheduled', stations: stations, rrScheduled: true
+          };
+        }
+        if (rrLslTimetableMemo.size > 30) rrLslTimetableMemo.clear();
+        rrLslTimetableMemo.set(key, result);
+        return result;
+      }
+      function rrLslRenderedStops(stops, lat, lng) {
+        if (!stops.length) return '';
+        const html = buildStopsHtml(stops, lat, lng);
+        const start = html.indexOf('<ul class="stops-list">') + '<ul class="stops-list">'.length;
+        const end = html.lastIndexOf('</ul>');
+        return html.slice(start, end);
+      }
+      function rrLslMiles(list) {
+        let prev = null, miles = 0;
+        list.forEach(function(s, i) {
+          if (i > 0 && prev && prev.lat != null && prev.lng != null && s.lat != null && s.lng != null) {
+            miles += haversine(prev.lat, prev.lng, s.lat, s.lng);
+          }
+          s.cumulativeMiles = miles;
+          prev = s;
+        });
+      }
+      function rrLslStopsHtml(vid, t) {
+        const num = t.trainNum || t.trainNumRaw || String(vid).replace('amtrak-', '');
+        const amtrakLat = parseFloat(t.lat);
+        const amtrakLng = parseFloat(t.lon != null ? t.lon : t.lng);
+        const lat = isNaN(amtrakLat) ? null : amtrakLat;
+        const lng = isNaN(amtrakLng) ? null : amtrakLng;
+        const original = function() { return buildAmtrakStopsHtml(t.stations, lat, lng, num); };
+        const n = rrLslNum(t);
+        if (!n) return original();
+        try {
+          const ownRaw = rrLslStations(t);
+          const oi = rrLslAlbIndex(t);
+          if (oi < 0) return original();
+          let other = rrLslLiveCompanion(t);
+          if (other && /^(cancelled|canceled)$/i.test(String(other.trainState || ''))) return original();
+          if (!other) other = rrLslScheduleCompanion(t);
+          if (!other) return original();
+          const otherRaw = rrLslStations(other);
+          const ci = rrLslAlbIndex(other);
+          if (ci < 0) return original();
+
+          const own = amtrakStationsToStops(ownRaw);
+          try {
+            const svc = rrStopServiceDate();
+            const cached = rrStopActualMem[rrStopActualDocId('amtrak', String(num), svc)] || null;
+            if (cached) rrApplyStopActuals(own, cached);
+          } catch (_) {}
+          const comp = amtrakStationsToStops(otherRaw);
+          const west = n === '49' || n === '449';
+          const primary = n === '48' || n === '49';
+          const ny = primary ? own : comp;
+          const bos = primary ? comp : own;
+          const nyi = primary ? oi : ci;
+          const bosi = primary ? ci : oi;
+          const nyTrain = primary ? t : other;
+          const bosTrain = primary ? other : t;
+
+          const markDone = function(list, start, end) {
+            for (let i = start; i < end; i++) {
+              if (list[i] && !list[i].isCompleted) {
+                list[i].isCompleted = true;
+                list[i].predictedTime = null;
+              }
+            }
+          };
+          const left = rrLslLeftAlbany(t);
+
+          // Timetable fallback: mark only earlier stops that the viewed train has already passed.
+          if (other.rrScheduled && left) markDone(comp, 0, ci + 1);
+
+          let html = '';
+          const render = function(list) { return rrLslRenderedStops(list, lat, lng); };
+          const branch = function(trainNum, stops, label) {
+            const train = trainNum === '48' || trainNum === '49' ? nyTrain : bosTrain;
+            let destination = '';
+            if (trainNum === '48') destination = train.destName || 'New York Penn';
+            else if (trainNum === '448') destination = train.destName || 'Boston South';
+            else if (trainNum === '49') destination = train.origName || 'New York Penn';
+            else destination = train.origName || 'Boston South';
+            const title = 'Lake Shore Limited ' + trainNum + ' ' + label + ' ' + destination;
+            return '<li class="rr-lsl-branch" data-rr-lsl-branch="' + trainNum + '"><span>' + escapeHtmlLite(title) + '</span></li>' + render(stops);
+          };
+
+          if (!west) {
+            let shared;
+            let nyBranch = ny.slice(nyi + 1).map(function(s) { return Object.assign({}, s); });
+            let bosBranch = bos.slice(bosi + 1).map(function(s) { return Object.assign({}, s); });
+            if (primary) {
+              shared = own.slice(0, oi + 1);
+            } else {
+              shared = ny.slice(0, nyi).concat(own[oi]);
+              if (left) markDone(shared, 0, shared.length);
+              shared = shared.map(function(s) { return Object.assign({}, s); });
+              rrLslMiles(shared);
+            }
+            if (primary) {
+              // Boston branch starts from Albany on the viewed train; continue its journey mileage.
+              const base = shared[shared.length - 1];
+              let prev = base;
+              bosBranch.forEach(function(s) {
+                s.cumulativeMiles = (prev && prev.cumulativeMiles != null ? prev.cumulativeMiles : 0) +
+                  ((prev && prev.lat != null && prev.lng != null && s.lat != null && s.lng != null) ?
+                    haversine(prev.lat, prev.lng, s.lat, s.lng) : 0);
+                prev = s;
+              });
+            } else {
+              const extend = function(list) {
+                let prev = shared[shared.length - 1];
+                list.forEach(function(s) {
+                  s.cumulativeMiles = (prev && prev.cumulativeMiles != null ? prev.cumulativeMiles : 0) +
+                    ((prev && prev.lat != null && prev.lng != null && s.lat != null && s.lng != null) ?
+                      haversine(prev.lat, prev.lng, s.lat, s.lng) : 0);
+                  prev = s;
+                });
+              };
+              extend(nyBranch);
+              extend(bosBranch);
+            }
+            html = render(shared) +
+              branch('48', nyBranch, 'to') +
+              branch('448', bosBranch, 'to');
+          } else {
+            const nyBranch = ny.slice(0, nyi);
+            const bosBranch = bos.slice(0, bosi);
+            let shared;
+            if (primary) {
+              shared = own.slice(oi);
+            } else {
+              // 449's own Albany record, followed by the shared journey to Chicago.
+              shared = [own[oi]].concat(ownRaw.length > oi + 1 ? own.slice(oi + 1) : ny.slice(nyi + 1));
+              shared = shared.map(function(s) { return Object.assign({}, s); });
+              let prev = shared[0];
+              let miles = 0;
+              bosBranch.forEach(function(s, i) {
+                if (i > 0) {
+                  const a = bosBranch[i - 1];
+                  if (a.lat != null && a.lng != null && s.lat != null && s.lng != null) miles += haversine(a.lat, a.lng, s.lat, s.lng);
+                }
+              });
+              if (bosBranch.length && prev) {
+                const a = bosBranch[bosBranch.length - 1];
+                if (a.lat != null && a.lng != null && prev.lat != null && prev.lng != null) miles += haversine(a.lat, a.lng, prev.lat, prev.lng);
+              }
+              if (prev) prev.cumulativeMiles = miles;
+              for (let i = 1; i < shared.length; i++) {
+                const a = shared[i - 1], s = shared[i];
+                if (a.lat != null && a.lng != null && s.lat != null && s.lng != null) miles += haversine(a.lat, a.lng, s.lat, s.lng);
+                s.cumulativeMiles = miles;
+              }
+              if (left) markDone(shared, 0, 1);
+            }
+            html = branch('49', nyBranch, 'from') +
+              branch('449', bosBranch, 'from') +
+              '<li class="rr-lsl-branch" data-rr-lsl-branch="shared"><span>Combined to Chicago Union</span></li>' +
+              render(shared);
+          }
+          return '<div class="upcoming-stops"><h4>Stops</h4><ul class="stops-list rr-lsl-stops">' + html + '</ul>' +
+            (rrHalloweenStopsHaveSalem(own) ? '<span class="rr-salem-stop" hidden></span>' : '') + '</div>';
+        } catch (e) {
+          console.warn('[Lake Shore] stop list', e);
+          return original();
+        }
+      }
+
       function createAmtrakPopupContent(vid, t) {
         const isViaPopup = rrIsViaTrain(t);
         const num = t.trainNum || t.trainNumRaw || String(vid).replace('amtrak-', '');
@@ -16758,12 +17189,15 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const amtrakLng = parseFloat(t.lon != null ? t.lon : t.lng);
         const commentAgency = isViaPopup ? 'via' : (/brightline/i.test(String(t.provider || '') + ' ' + String(t.routeName || '') + ' ' + String(route || '')) ? 'brightline' : (onHartfordLine ? 'ctrail' : 'amtrak'));
         const commentsBlock = rrTrainCommentsHtml(commentAgency, route, String(dispNum));
-        const stopsHtml = buildAmtrakStopsHtml(
+        const lslNum = rrLslNum(t);
+        const stopsHtml = lslNum ? rrLslStopsHtml(vid, t) : buildAmtrakStopsHtml(
           t.stations,
           isNaN(amtrakLat) ? null : amtrakLat,
           isNaN(amtrakLng) ? null : amtrakLng,
           num
         );
+        const lslText = lslNum ? rrLslCombinedText(t) : '';
+        const lslLine = lslText ? '<div class="rr-lsl-combined">' + escapeHtmlLite(lslText) + '</div>' : '';
         const acelaHeader = !isViaPopup && !onHartfordLine && isAcelaTrain(t);
         // Rider-reported Acela equipment (NextGen or Legacy) for this train today. assets/js/acela-equipment.js
         let acelaEquipBlock = '';
@@ -16788,7 +17222,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
                 <span style="color:#ffffff; font-weight:500; font-style:italic;">to</span>
                 <span style="font-weight:700; color:#ffffff; font-style:italic;">${escapeHtmlLite(isViaPopup ? dest : rrAmtrakCityDest(dest, t.destCode))}</span>
                 ${amtrakAlertIcon}
-              </div>
+              </div>${lslLine}
             </div>
             <div class="train-popup-body">
               <div class="quick-status" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #eee;">
@@ -16812,7 +17246,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               ${acelaEquipBlock}
               ${amtrakPairingBlock}
               ${commentsBlock}
-              <div class="stops-wrapper">
+              <div class="stops-wrapper"${lslNum ? ' data-rr-lsl="' + escapeHtmlLite(vid) + '" data-rr-lsl-id="' + escapeHtmlLite(t.trainID || '') + '"' : ''}>
                 ${stopsHtml}
               </div>
             </div>
@@ -19362,6 +19796,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const r = rrSpInfo(d);
           const routeLabel = rrSpRouteLabel(d);
           const sub = (routeLabel ? '<span class="rr-sp-route">' + escapeHtmlLite(routeLabel).replace(/ (\S+)$/, '&nbsp;$1').replace(/\//g, '/<wbr>') + '</span>' : '') +
+            (rrLslStationText(d) ? '<span class="rr-lsl-station">' + escapeHtmlLite(rrLslStationText(d)) + '</span>' : '') +
             (r.track ? '<span>' + r.track + '</span>' : '') + '<span class="rr-sp-status rr-sp-st-' + r.tone + '">' + r.label + '</span>';
           return '<li data-rr-departure="' + rrRenderId + ':' + rrRowIndex + '"' + rrSpRowAttrs(d, r.color) + '><span class="rr-sp-time">' + r.clock + '</span>' +
             '<span class="rr-sp-main"><span class="rr-sp-dest">' + escapeHtmlLite(d.destination || d.routeName) + '</span>' +
@@ -19864,7 +20299,24 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const list = popup._contentNode.querySelector('.stops-list');
         if (!list) return;
         // Find the first non-completed stop and scroll *only* the inner stops list
-        const nextStopLi = list.querySelector('li:not(.completed)');
+        let nextStopLi = list.querySelector('li:not(.completed)');
+        if (list.classList.contains('rr-lsl-stops')) {
+          const wrapper = list.closest('.stops-wrapper');
+          const popupVid = wrapper ? wrapper.getAttribute('data-rr-lsl') : '';
+          const selfNum = String(popupVid || '').replace('amtrak-', '');
+          let section = '';
+          nextStopLi = null;
+          const items = list.querySelectorAll('li');
+          for (let i = 0; i < items.length; i++) {
+            const li = items[i];
+            if (li.classList.contains('rr-lsl-branch')) {
+              section = li.getAttribute('data-rr-lsl-branch') || '';
+              continue;
+            }
+            if (section && section !== 'shared' && section !== selfNum) continue;
+            if (!li.classList.contains('completed')) { nextStopLi = li; break; }
+          }
+        }
         if (nextStopLi) {
           const listRect = list.getBoundingClientRect();
           const liRect = nextStopLi.getBoundingClientRect();
