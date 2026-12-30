@@ -125,14 +125,62 @@
   } catch (_) { ready(); return; }
 
   var busy = false;
+  var errorBox = null;
+  function showSignInError(err) {
+    console.error('[Auth] Sign-in failed', err);
+    if (!errorBox) {
+      errorBox = document.createElement('div');
+      errorBox.id = 'home-signin-error';
+      errorBox.setAttribute('role', 'alert');
+      errorBox.style.cssText = 'position:fixed;top:72px;right:12px;left:12px;margin-left:auto;max-width:360px;z-index:10000;padding:12px 14px;background:#fff;color:#202124;border:1px solid #b3261e;font:14px/1.4 sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2)';
+      document.body.appendChild(errorBox);
+    }
+    errorBox.textContent = 'Sign-in failed. Please try again. ';
+    var link = document.createElement('a');
+    link.href = '/mytrips/';
+    link.textContent = 'Go to MyTrips';
+    link.style.color = '#1a2390';
+    errorBox.appendChild(link);
+  }
+  function startRedirect(provider) {
+    try { sessionStorage.setItem('rrHomeAuthRedirect', '1'); } catch (_) {}
+    return Promise.resolve().then(function () {
+      return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    }).catch(function () {}).then(function () {
+      return auth.signInWithRedirect(provider);
+    });
+  }
+  function resetBusy() { busy = false; }
+  /* Returning with the browser Back button can restore this page from memory. */
+  window.addEventListener('pageshow', function (e) { if (e.persisted) resetBusy(); });
+
   btn.addEventListener('click', function (e) {
     e.preventDefault();
     if (busy) return;
     busy = true;
-    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function (err) {
+    if (errorBox) { errorBox.remove(); errorBox = null; }
+    var provider = new firebase.auth.GoogleAuthProvider();
+    /* Mobile browsers and embedded webviews commonly block OAuth popups; use the same redirect flow as the map. */
+    var mobileBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    var flow;
+    try {
+      if (mobileBrowser) {
+        flow = startRedirect(provider);
+      } else {
+        flow = auth.signInWithPopup(provider).then(null, function (err) {
+          if (err && err.code === 'auth/popup-blocked') return startRedirect(provider);
+          throw err;
+        });
+      }
+    } catch (err) { flow = Promise.reject(err); }
+    Promise.resolve(flow).then(resetBusy, function (err) {
+      resetBusy();
+      try { sessionStorage.removeItem('rrHomeAuthRedirect'); } catch (_) {}
       var code = err && err.code;
-      if (code === 'auth/popup-blocked') location.href = '/mytrips/'; /* MyTrips has its own sign-in */
-    }).then(function () { busy = false; }, function () { busy = false; });
+      if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') return;
+      showSignInError(err);
+    });
   });
   if (userBtn) {
     userBtn.addEventListener('click', function (e) {
@@ -146,5 +194,24 @@
     try { localStorage.removeItem('rrHomeVerified'); } catch (_) {}
     auth.signOut().catch(function () {});
   });
-  auth.onAuthStateChanged(function (u) { render(u); });
+  var pendingRedirect = false;
+  try { pendingRedirect = sessionStorage.getItem('rrHomeAuthRedirect') === '1'; } catch (_) {}
+  if (pendingRedirect) {
+    Promise.resolve().then(function () {
+      return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    }).catch(function () {}).then(function () {
+      return auth.getRedirectResult();
+    }).then(function (cred) {
+      try { sessionStorage.removeItem('rrHomeAuthRedirect'); } catch (_) {}
+      var u = (cred && cred.user) || auth.currentUser;
+      if (u) render(u);
+    }).catch(function (err) {
+      try { sessionStorage.removeItem('rrHomeAuthRedirect'); } catch (_) {}
+      if (!auth.currentUser) showSignInError(err);
+    });
+  }
+  auth.onAuthStateChanged(function (u) {
+    if (u && errorBox) { errorBox.remove(); errorBox = null; }
+    render(u);
+  });
 })();
