@@ -53,6 +53,7 @@
 #control-panel select,
 #control-panel input[type="text"],
 #account-settings-modal .rr-lightbox-body input[type="text"],
+#account-settings-modal .rr-lightbox-body #account-home-state,
 #account-settings-modal .rr-interest-toggle {
   box-sizing: border-box;
   width: 100%;
@@ -67,6 +68,7 @@
   font: 400 15px/1.2 var(--s-font);
 }
 #control-panel select,
+#account-settings-modal .rr-lightbox-body #account-home-state,
 #account-settings-modal .rr-interest-toggle {
   appearance: none;
   -webkit-appearance: none;
@@ -79,6 +81,7 @@
 #control-panel select:focus,
 #control-panel input[type="text"]:focus,
 #account-settings-modal .rr-lightbox-body input[type="text"]:focus,
+#account-settings-modal .rr-lightbox-body #account-home-state:focus,
 #account-settings-modal .rr-interest-toggle:focus-visible {
   outline: none;
   border-color: var(--s-focus);
@@ -928,3 +931,6 @@ html.rr-mytrips-page.rr-theme-dark #account-settings-modal .rr-modal-error { bac
   #account-settings-modal,
   #account-settings-modal * { transition: none !important; animation: none !important; }
 }
+
+#account-home-state-section h3 label { font: inherit; color: inherit; }
+#account-settings-modal .rr-lightbox-body #account-home-state { display: block; }
