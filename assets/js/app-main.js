@@ -15456,6 +15456,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         codes.forEach(function(c) { want[String(c).toUpperCase()] = true; });
         const now = Date.now();
         const out = [];
+        const rrLiveIndex = rrStationLiveIndex();
         (amtrakAllTrains || []).forEach(function(t) {
           const st = t && t.stations;
           if (!Array.isArray(st) || /brightline/i.test(String(t.provider || ''))) return;
@@ -15466,11 +15467,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (String(s.status || '').toLowerCase() === 'departed') continue;
             const sch = new Date(s.schDep || s.schArr);
             const est = new Date(s.dep || s.arr || s.schDep || s.schArr);
-            if (isNaN(est.getTime()) || est.getTime() < now - 60000 || est.getTime() > now + 24 * 3600000) continue;
+            if (isNaN(est.getTime()) || est.getTime() > now + 24 * 3600000) continue;
             const vid = 'amtrak-' + (t.trainID || t.trainNum || t.trainNumRaw);
+            const rrMeta = { rrTrain: t, rrStopIndex: i, rrStopCode: String(s.code || '').toUpperCase() };
+            if (rrStationDepartureIsPast(Object.assign({ agency: 'amtrak', tripId: vid,
+              scheduledDeparture: isNaN(sch.getTime()) ? est : sch, predictedDeparture: est }, rrMeta), now, rrLiveIndex)) continue;
             const codesOnTrip = st.map(function(x) { return String((x && (x.code || x.stationCode)) || '').toUpperCase(); });
             const hartford = ['HFD', 'WFD', 'MDN', 'BER'].some(function(c) { return codesOnTrip.indexOf(c) !== -1; });
-            out.push(rrHubDeparture('amtrak', vid, rrAmtrakDestName(t), t.routeName || (hartford ? 'Hartford Line' : ''), isNaN(sch.getTime()) ? est : sch, est, s.platform, true, hartford ? CTRAIL_LINE_COLOR : (/acela/i.test(String(t.routeName || '')) ? ACELA_LINE_COLOR : AMTRAK_LINE_COLOR), t.trainNum || t.trainNumRaw));
+            out.push(Object.assign(rrHubDeparture('amtrak', vid, rrAmtrakDestName(t), t.routeName || (hartford ? 'Hartford Line' : ''), isNaN(sch.getTime()) ? est : sch, est, s.platform, true, hartford ? CTRAIL_LINE_COLOR : (/acela/i.test(String(t.routeName || '')) ? ACELA_LINE_COLOR : AMTRAK_LINE_COLOR), t.trainNum || t.trainNumRaw), rrMeta));
           }
         });
         return out;
@@ -15488,16 +15492,21 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         stopIds.forEach(function(id) { want[String(id)] = true; });
         const now = Date.now();
         const out = [];
+        const rrLiveIndex = rrStationLiveIndex();
         Object.keys(info).forEach(function(vid) {
           const t = info[vid];
           const st = (t && t.stops) || [];
           for (let i = 0; i < st.length - 1; i++) {
             const s = st[i];
-            if (!s || !want[String(s.stopId)] || s.isCompleted) continue;
+            if (!s || !want[String(s.stopId)]) continue;
             const pred = s.predictedTime instanceof Date ? s.predictedTime : (s.predictedTime ? new Date(s.predictedTime) : null);
-            if (!pred || isNaN(pred.getTime()) || pred.getTime() < now) continue;
+            if (!pred || isNaN(pred.getTime())) continue;
             const sched = (s.delayMinutes != null && isFinite(s.delayMinutes)) ? new Date(pred.getTime() - s.delayMinutes * 60000) : pred;
-            out.push(rrHubDeparture(agency, vid, t.destName || (st[st.length - 1] && st[st.length - 1].name), t.routeName, sched, pred, s.trackNumber, true, t.routeColor, t.trainNum));
+            if (s.isCompleted && pred.getTime() < now - 6 * 3600000) continue;
+            const row = rrHubDeparture(agency, vid, t.destName || (st[st.length - 1] && st[st.length - 1].name), t.routeName, sched, pred, s.trackNumber, true, t.routeColor, t.trainNum);
+            row.rrTrain = t; row.rrStopIndex = i; row.rrStopCode = String(s.stopId);
+            if (rrStationDepartureIsPast(row, now, rrLiveIndex)) continue;
+            out.push(row);
           }
         });
         return out;
@@ -15677,7 +15686,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               }
             }
             liveTrainTrips.add(tripId);
-            onTimeStatus[key] = { delayMinutes, status, isLive: true };
+            onTimeStatus[key] = { delayMinutes, status, isLive: true, tripId: tripId, stopId: stopId,
+              departureTime: p.attributes.departure_time || null };
           });
           return onTimeStatus;
         } catch (e) { return {}; }
@@ -16098,6 +16108,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           }
           const departures = [];
           const processed = new Set();
+          const rrPastPredictions = new Map();
           if (predData.data?.length) {
             predData.data.forEach(p => {
               if (!p.attributes.departure_time) return;
@@ -16105,7 +16116,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               const tripId = p.relationships.trip.data?.id;
               const stopId = p.relationships.stop.data?.id;
               const hubKeep = rrIsMbtaHubStop(stopId) && depTime < now && (now - depTime) <= RR_HUB_TRACK_KEEP_MS && !!rrHubTrack(tripId, stopId, null, depTime);
-              if ((depTime < now && !hubKeep) || depTime > horizon) return;
+              if ((depTime < now && !hubKeep) || depTime > horizon) {
+                if (depTime < now && tripId) {
+                  const k = tripId + '-' + rrMbtaStopBase(stopId);
+                  if (!rrPastPredictions.has(k)) rrPastPredictions.set(k, []);
+                  rrPastPredictions.get(k).push({ time: depTime, status: p.attributes.status || '' });
+                }
+                return;
+              }
               const tKey = `${tripId}-${rrMbtaStopBase(stopId)}`;
               if (!tripId || processed.has(tKey)) return;
               processed.add(tKey);
@@ -16126,6 +16144,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               if (mins > 0 && mins < 60) status = `in ${mins} min`;
               if (hubKeep) status = 'Departed';
               departures.push({
+                rrTimeBasedStatus: true,
+                rrStopSequence: p.attributes.stop_sequence != null ? p.attributes.stop_sequence : sched?.attributes?.stop_sequence,
+                rrPredictionStatus: p.attributes.status || '',
+                rrFetchedAt: now.getTime(),
                 tripId, routeId: p.relationships.route.data?.id, stopId,
                 stopName: stopInfo?.attributes.name || "Unknown",
                 trackNumber: track,
@@ -16162,6 +16184,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               const mins = Math.floor((depTime - now) / 60000);
               let status = recentlyDeparted ? 'Departed' : ((mins > 0 && mins < 60) ? `in ${mins} min` : "Scheduled");
               departures.push({
+                rrTimeBasedStatus: true,
+                rrStopSequence: s.attributes.stop_sequence,
+                rrPastPrediction: (rrPastPredictions.get(tKey) || []).find(function(x) { return Math.abs(x.time - depTime) < 12 * 3600000; }) || null,
+                rrFetchedAt: now.getTime(),
                 tripId, routeId: s.relationships.route.data?.id, stopId,
                 stopName: stopInfo?.attributes.name || "Unknown",
                 trackNumber: track,
@@ -17832,6 +17858,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           vehicleStatus: vehicleStatus,
           stopLLs: rrTuStopLLs(tu, mnrStopCoords),
           currentStopName: currentStopName,
+          currentStopId: v && v.stop_id != null && v.stop_id !== '' ? String(v.stop_id) : null,
           speedMph: speedMph,
           tripId: trip.trip_id || null,
           hasAlert: false,
@@ -18249,6 +18276,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           vehicleStatus: vehicleStatus,
           stopLLs: rrTuStopLLs(tu, lirrStopCoords),
           currentStopName: currentStopName,
+          currentStopId: v && v.stop_id != null && v.stop_id !== '' ? String(v.stop_id) : null,
           speedMph: speedMph,
           tripId: tripId || null,
           hasAlert: false,
@@ -18901,7 +18929,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           lat: lat, lng: lon, coordSource: 'gps', stops: stops, destName: destName, origName: origName,
           statusText: statusText, statusPillClass: statusPillClass, delayMinutes: maxDelay,
           vehicleStatus: (v.current_status != null) ? Number(v.current_status) : null,
-          stopLLs: rrTuStopLLs(tu, marcStopCoords), currentStopName: currentStopName, speedMph: speedMph, tripId: tripId || null,
+          stopLLs: rrTuStopLLs(tu, marcStopCoords), currentStopName: currentStopName,
+          currentStopId: v && v.stop_id != null && v.stop_id !== '' ? String(v.stop_id) : null, speedMph: speedMph, tripId: tripId || null,
           hasAlert: false, alertHeader: ''
         };
       }
@@ -19105,19 +19134,236 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       function rrSpLoadingHtml(name) {
         return '<div class="station-popup rr-sp">' + rrSpHeadHtml(name) + '<div class="rr-sp-empty"><span class="loading-spinner"></span> Loading Departures</div></div>';
       }
+      // Station departures: confirmed departures disappear immediately. Otherwise use actual time,
+      // then the estimate, then the schedule. Full timestamps make midnight and time zones irrelevant.
+      const RR_SP_GRACE_MS = 60 * 1000;
+      const RR_SP_LIVE_MS = 12 * 60 * 1000;
+      function rrSpMs(v) {
+        if (v == null || v === '') return NaN;
+        if (v instanceof Date) return v.getTime();
+        if (typeof v === 'number') return v;
+        return Date.parse(v);
+      }
+      function rrSpFirstTime() {
+        for (let i = 0; i < arguments.length; i++) {
+          const n = rrSpMs(arguments[i]);
+          if (isFinite(n)) return n;
+        }
+        return NaN;
+      }
+      function rrSpFresh(v, now) {
+        const n = rrSpMs(v);
+        return isFinite(n) && now - n <= RR_SP_LIVE_MS;
+      }
+      function rrSpDepartedStatus(v) {
+        return /^(departed|completed|left)$/i.test(String(v || '').trim());
+      }
+      function rrStationLiveIndex() {
+        const index = { amtrak: new Map(), mbta: new Map(), mbtaPredictions: new Map() };
+        (amtrakAllTrains || []).forEach(function(t) {
+          if (!t) return;
+          const vid = 'amtrak-' + (t.trainID || t.trainNum || t.trainNumRaw);
+          if (!index.amtrak.has(vid)) index.amtrak.set(vid, t);
+        });
+        if (typeof trainInfo !== 'undefined') {
+          Object.keys(trainInfo).forEach(function(k) {
+            const t = trainInfo[k];
+            if (!t || !t.tripId) return;
+            const key = String(t.tripId);
+            const old = index.mbta.get(key);
+            if (!old || rrSpMs(t.vehicleUpdatedAt) > rrSpMs(old.vehicleUpdatedAt)) index.mbta.set(key, t);
+          });
+        }
+        const side = window.__rrMbtaSide;
+        if (side && side.onTime && rrSpFresh(side.t, Date.now())) {
+          Object.keys(side.onTime).forEach(function(k) {
+            const x = side.onTime[k];
+            if (!x || !x.tripId || !x.stopId) return;
+            const key = x.tripId + '-' + rrMbtaStopBase(x.stopId);
+            if (!index.mbtaPredictions.has(key)) index.mbtaPredictions.set(key, []);
+            index.mbtaPredictions.get(key).push(x);
+          });
+        }
+        return index;
+      }
+      function rrStationDepartureIsPast(d, now, index) {
+        if (!d) return true;
+        if (now == null) now = Date.now();
+        const scheduled = rrSpMs(d.scheduledDeparture);
+        let predicted = rrSpMs(d.predictedDeparture);
+        const actual = rrSpMs(d.actualDeparture);
+        let departed = !!d.rrDeparted || (!d.rrTimeBasedStatus && rrSpDepartedStatus(d.status));
+        let atStation = false;
+        const agency = d.agency || 'mbta';
+
+        if (agency === 'amtrak' && d.rrTrain) {
+          let t = d.rrTrain;
+          const latest = index && index.amtrak.get(String(d.tripId));
+          if (latest && (latest === t || (latest.trainID && latest.trainID === t.trainID))) t = latest;
+          const stops = Array.isArray(t.stations) ? t.stations : [];
+          let i = d.rrStopIndex;
+          if (!stops[i] || String(stops[i].code || '').toUpperCase() !== d.rrStopCode) {
+            i = stops.findIndex(function(x) { return x && String(x.code || '').toUpperCase() === d.rrStopCode; });
+          }
+          const st = stops[i];
+          if (st) {
+            if (rrSpDepartedStatus(st.status) || rrSpDepartedStatus(t.trainState)) departed = true;
+            if (String(t.trainState || '').toLowerCase() === 'active') {
+              for (let j = i + 1; j < stops.length && !departed; j++) {
+                if (stops[j] && String(stops[j].status || '').toLowerCase() === 'departed') departed = true;
+              }
+            }
+            predicted = rrSpFirstTime(st.dep, st.schDep, st.arr, st.schArr, d.predictedDeparture);
+            atStation = String(t.trainState || '').toLowerCase() === 'active' &&
+              /^(station|boarding)$/i.test(String(st.status || '')) &&
+              String(t.eventCode || '').toUpperCase() === String(st.code || '').toUpperCase() &&
+              rrSpFresh(rrSpFirstTime(t.updatedAt, t.lastValTS), now);
+          }
+        } else if ((agency === 'mnr' || agency === 'lirr' || agency === 'marc') && d.rrTrain) {
+          const feeds = { mnr: mnrTrainInfo, lirr: lirrTrainInfo, marc: marcTrainInfo };
+          let t = d.rrTrain;
+          const latest = feeds[agency][d.tripId];
+          if (latest && latest !== t && latest.tripId === t.tripId) t = latest;
+          const stops = t.stops || [];
+          let i = d.rrStopIndex;
+          if (!stops[i] || String(stops[i].stopId) !== String(d.rrStopCode)) {
+            i = stops.findIndex(function(x) {
+              return x && String(x.stopId) === String(d.rrStopCode) &&
+                Math.abs(rrSpMs(x.predictedTime) - rrSpMs(d.predictedDeparture)) < 6 * 3600000;
+            });
+          }
+          if (i >= 0) {
+            const st = stops[i];
+            predicted = rrSpFirstTime(st.predictedTime, d.predictedDeparture);
+            if (rrSpDepartedStatus(st.status)) departed = true;
+            const seen = { mnr: mnrLastSeen, lirr: lirrLastSeen, marc: marcLastSeen }[agency];
+            const fresh = !seen || seen[d.tripId] == null || rrSpFresh(seen[d.tripId], now);
+            if (fresh && t.currentStopId) {
+              const matches = [];
+              stops.forEach(function(x, j) { if (x && String(x.stopId) === String(t.currentStopId)) matches.push(j); });
+              // A train that visits the same stop twice is ambiguous by stop ID alone.
+              if (matches.length === 1) {
+                const current = matches[0];
+                if (current > i) departed = true;
+                else if (current === i && t.vehicleStatus != null && Number(t.vehicleStatus) === 1) atStation = true;
+              }
+            }
+          }
+        } else if (agency === 'mbta') {
+          if (d.rrPastPrediction) predicted = rrSpFirstTime(d.rrPastPrediction.time, predicted);
+          if (rrSpDepartedStatus(d.rrPredictionStatus) ||
+              (d.rrPastPrediction && rrSpDepartedStatus(d.rrPastPrediction.status))) departed = true;
+          if (index && d.tripId && d.stopId) {
+            const key = d.tripId + '-' + rrMbtaStopBase(d.stopId);
+            const reference = rrSpFirstTime(d.scheduledDeparture, d.predictedDeparture);
+            const side = window.__rrMbtaSide;
+            // MBTA reuses trip IDs across service days: match only the same day's run.
+            if (side && side.t > (d.rrFetchedAt || 0)) {
+              (index.mbtaPredictions.get(key) || []).forEach(function(x) {
+                const n = rrSpMs(x.departureTime);
+                if (isFinite(n) && isFinite(reference) && Math.abs(n - reference) < 12 * 3600000) {
+                  predicted = n;
+                  if (rrSpDepartedStatus(x.status)) departed = true;
+                }
+              });
+            }
+            const v = index.mbta.get(String(d.tripId));
+            if (v && rrSpFresh(v.vehicleUpdatedAt, now) && isFinite(reference) &&
+                reference - rrSpMs(v.vehicleUpdatedAt) <= 4 * 3600000 &&
+                rrSpMs(v.vehicleUpdatedAt) - reference <= 10 * 3600000) {
+              const a = d.rrStopSequence, b = v.stopSequence;
+              const haveSeq = a != null && b != null && a !== '' && b !== '' && isFinite(Number(a)) && isFinite(Number(b));
+              const sameStop = v.stopId && rrMbtaStopBase(v.stopId) === rrMbtaStopBase(d.stopId);
+              const same = haveSeq ? Number(a) === Number(b) : !!sameStop;
+              const before = haveSeq && Number(b) < Number(a);
+              if (haveSeq && Number(b) > Number(a)) departed = true;
+              else if (same && v.status === 'STOPPED_AT') atStation = true;
+              if ((same || before) && !d.predictedDeparture && !d.rrPastPrediction &&
+                  v.delayMinutes != null && Number(v.delayMinutes) > 0 && isFinite(scheduled)) {
+                predicted = Math.max(isFinite(predicted) ? predicted : scheduled, scheduled + Number(v.delayMinutes) * 60000);
+              }
+            }
+          }
+        }
+
+        if (departed) return true;
+        if (isFinite(actual)) return actual <= now;
+        const effective = isFinite(predicted) ? predicted : scheduled;
+        if (!isFinite(effective)) return false;
+        if (now <= effective + RR_SP_GRACE_MS) return false;
+        return !atStation;
+      }
+
+      // Only departure rows carry this attribute; facility and survey popups reuse the same styling.
+      const rrSpRendered = new Map();
+      let rrSpRenderSeq = 0;
+      let rrSpTimer = null;
+      function rrSpPruneOpenPopups() {
+        const rows = document.querySelectorAll('.station-popup li[data-rr-departure]');
+        if (!rows.length) return;
+        const now = Date.now();
+        const index = rrStationLiveIndex();
+        const changed = new Set();
+        rows.forEach(function(row) {
+          const id = row.getAttribute('data-rr-departure').split(':');
+          const group = rrSpRendered.get(id[0]);
+          const d = group && group[Number(id[1])];
+          if (d && rrStationDepartureIsPast(d, now, index)) {
+            if (row.parentNode) changed.add(row.parentNode);
+            row.remove();
+          }
+        });
+        changed.forEach(function(list) {
+          const popupEl = list.closest('.leaflet-popup');
+          if (!list.querySelector('li[data-rr-departure]')) {
+            const empty = document.createElement('div');
+            empty.className = 'rr-sp-empty';
+            empty.textContent = 'No Upcoming Departures';
+            list.replaceWith(empty);
+          }
+          try {
+            if (typeof map !== 'undefined' && map) {
+              map.eachLayer(function(layer) {
+                if (layer instanceof L.Popup && popupEl && layer.getElement() === popupEl) {
+                  // Keep Leaflet's stored content in sync without replacing the remaining rows.
+                  const content = popupEl.querySelector('.leaflet-popup-content');
+                  if (content && typeof layer._content === 'string') layer._content = content.innerHTML;
+                  layer.update();
+                }
+              });
+            }
+          } catch (_) {}
+        });
+      }
+
+
       function createStationPopupContent(name, ids, deps, n, hubId) {
         const idsStr = Array.isArray(ids) ? ids.join(',') : String(ids || '');
         const refreshClick = hubId != null ? 'rrRefreshStationHub(this.dataset.hub)' : "refreshStationDepartures(this.dataset.ids, 'mbta')";
         const refresh = '<button type="button" class="rr-sp-refresh" title="Refresh" aria-label="Refresh" data-ids="' + escapeHtmlLite(idsStr) + '"' +
           (hubId != null ? ' data-hub="' + hubId + '"' : '') + ' onclick="' + refreshClick + '">' + RR_SP_REFRESH_SVG + '</button>';
         const head = rrSpHeadHtml(name, refresh);
+        const rrNow = Date.now();
+        const rrLiveIndex = rrStationLiveIndex();
+        deps = (deps || []).filter(function(d) { return !rrStationDepartureIsPast(d, rrNow, rrLiveIndex); });
         if (!deps.length) return '<div class="station-popup rr-sp">' + head + '<div class="rr-sp-empty">No Upcoming Departures</div></div>';
-        const rows = deps.map(function(d) {
+        const rrRenderId = String(++rrSpRenderSeq);
+        rrSpRendered.set(rrRenderId, deps);
+        if (rrSpRendered.size > 8) {
+          const active = new Set();
+          document.querySelectorAll('li[data-rr-departure]').forEach(function(row) { active.add(row.getAttribute('data-rr-departure').split(':')[0]); });
+          Array.from(rrSpRendered.keys()).slice(0, -4).forEach(function(k) { if (!active.has(k)) rrSpRendered.delete(k); });
+        }
+        if (!rrSpTimer) {
+          rrSpTimer = setInterval(rrSpPruneOpenPopups, 5000);
+          document.addEventListener('visibilitychange', function() { if (!document.hidden) rrSpPruneOpenPopups(); });
+        }
+        const rows = deps.map(function(d, rrRowIndex) {
           const r = rrSpInfo(d);
           const routeLabel = rrSpRouteLabel(d);
           const sub = (routeLabel ? '<span class="rr-sp-route">' + escapeHtmlLite(routeLabel).replace(/ (\S+)$/, '&nbsp;$1').replace(/\//g, '/<wbr>') + '</span>' : '') +
             (r.track ? '<span>' + r.track + '</span>' : '') + '<span class="rr-sp-status rr-sp-st-' + r.tone + '">' + r.label + '</span>';
-          return '<li' + rrSpRowAttrs(d, r.color) + '><span class="rr-sp-time">' + r.clock + '</span>' +
+          return '<li data-rr-departure="' + rrRenderId + ':' + rrRowIndex + '"' + rrSpRowAttrs(d, r.color) + '><span class="rr-sp-time">' + r.clock + '</span>' +
             '<span class="rr-sp-main"><span class="rr-sp-dest">' + escapeHtmlLite(d.destination || d.routeName) + '</span>' +
             '<span class="rr-sp-track">' + sub + '</span></span>' +
             '<span class="rr-sp-chip rr-sp-tone-' + r.tone + '">' + r.estClock + '</span></li>';
@@ -19435,7 +19681,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               lat, lng, stopName: sname, trackNumber: track, speedMph: mph, 
               hasAlert: al.hasAlert, alertHeader: al.shortHeader,
               isCapeFlyer,
-              label: vehicleLabel
+              label: vehicleLabel,
+              stopId: stopId || null,
+              stopSequence: v.attributes.current_stop_sequence,
+              vehicleUpdatedAt: v.attributes.updated_at || now
             };
             if (markers[vid]) {
               rrGlide.to(markers[vid], lat, lng, RR_MBTA_POLL_MS, { ts: rrSeenMs(v.attributes && v.attributes.updated_at, null), bearing: v.attributes ? v.attributes.bearing : null, status: status, next: status !== 'STOPPED_AT' ? (rrMbtaNextStopLL(data, stopId) || [])[0] : null, agency: 'mbta', routeId: routeId, mph: status === 'STOPPED_AT' ? 0 : (speedMps != null ? speedMps * 2.23694 : null), stops: rrMbtaNextStopLL(data, stopId) });
