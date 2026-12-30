@@ -17,7 +17,7 @@ full:[
 ]};
 var mode='quick',step=0,$=function(id){return document.getElementById(id)};
 function render(){var a=data[mode],s=a[step],n=a.length;
-$('gs-count').textContent='Step '+(step+1)+' of '+n;$('gs-label').textContent=s[7];
+$('gs-count').textContent='Step '+(step+1)+' of '+n;$('gs-label').textContent=s[6];
 $('gs-fill').style.width=((step+1)/n*100)+'%';$('gs-kicker').textContent=s[0];$('gs-title').textContent=s[1];$('gs-copy').textContent=s[2];$('gs-tip').textContent=s[3];$('gs-link').href=s[4];$('gs-link').innerHTML=s[5]+' <span aria-hidden="true">→</span>';
 $('gs-back').disabled=step===0;$('gs-next').textContent=step===n-1?'Finish':'Next';$('gs-dots').textContent='';
 for(var i=0;i<n;i++){var d=document.createElement('i');if(i===step)d.className='active';$('gs-dots').appendChild(d)}
