@@ -136,7 +136,7 @@
 
   // Section headings are fixed labels, not station names.
   function fixedSectionLabel(el) {
-    return !!(el && el.closest && el.closest('.rr-lsl-toggle, #account-home-state-section, #admin-accounts-filter-home-state, #admin-accounts-states, .rr-accounts-home-state'));
+    return !!(el && el.closest && el.closest('.rr-lsl-toggle'));
   }
   function fixText(node) {
     var v = node.nodeValue;
