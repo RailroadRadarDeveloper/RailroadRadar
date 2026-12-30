@@ -94,7 +94,7 @@
   }
 
   var toList = [];
-  function replaceIn(text) {
+  function replaceIn(text, lslCombined) {
     if (!text || !re) return text;
     re.lastIndex = 0;
     if (!re.test(text)) return text;
@@ -109,6 +109,9 @@
     while ((m = re.exec(text))) {
       var s = m.index, e = s + m[0].length;
       if (wordish(text.charAt(s - 1)) || wordish(text.charAt(e))) continue;
+      // Boston on the Lake Shore Limited means Boston South, not Boston North.
+      if (lslCombined && m[0] === 'Boston' && /^ (South|Back Bay)\b/.test(text.slice(e)) &&
+          froms.get(m[0]) && /Boston North/i.test(froms.get(m[0]))) continue;
       var inside = false;
       for (var q = 0; q < prot.length; q++) { if (s >= prot[q][0] && e <= prot[q][1]) { inside = true; break; } }
       if (inside) continue;
@@ -118,18 +121,23 @@
     return out + text.slice(i);
   }
 
+  // Section headings are fixed labels, not station names.
+  function fixedSectionLabel(el) {
+    return !!(el && el.closest && el.closest('.rr-lsl-toggle'));
+  }
   function fixText(node) {
     var v = node.nodeValue;
     if (!v || !v.trim()) return;
     if (applied && applied.get(node) === v) return;
     var p = node.parentNode;
-    if (!p || SKIP[p.nodeName]) return;
-    var nv = replaceIn(v);
+    if (!p || SKIP[p.nodeName] || fixedSectionLabel(p)) return;
+    var lslCombined = !!(p.closest && p.closest('.rr-lsl-combined, .rr-lsl-station'));
+    var nv = replaceIn(v, lslCombined);
     if (nv !== v) node.nodeValue = nv;
     if (applied) applied.set(node, node.nodeValue);
   }
   function fixAttrs(el) {
-    if (!el || el.nodeType !== 1 || !el.hasAttribute) return;
+    if (!el || el.nodeType !== 1 || !el.hasAttribute || fixedSectionLabel(el)) return;
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i];
       if (!el.hasAttribute(a)) continue;
