@@ -1236,64 +1236,6 @@
       }
     }
 
-    #admin-accounts-table .rr-accounts-home-state { margin-top: 7px; line-height: 1.35; }
-    #admin-accounts-table .rr-accounts-home-state > span {
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 600;
-    }
-    #admin-accounts-table .rr-accounts-home-state > div { color: var(--text); font-size: 13px; }
-    #admin-accounts-table .rr-accounts-home-state > div.rr-accounts-muted { color: var(--muted); }
-    #admin-pane-accounts .rr-accounts-states {
-      margin: 0 0 14px;
-      padding: 10px 14px 12px;
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: 4px;
-    }
-    #admin-pane-accounts .rr-accounts-states[hidden] { display: none; }
-    #admin-pane-accounts .rr-accounts-states-heading {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 4px 10px;
-      margin-bottom: 8px;
-    }
-    #admin-pane-accounts .rr-accounts-states-heading h3 { margin: 0; color: #07093e; font-size: 14px; font-weight: 700; }
-    #admin-pane-accounts #admin-accounts-states-total { color: var(--muted); font-size: 12px; }
-    #admin-pane-accounts .rr-accounts-states-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      max-height: 112px;
-      overflow-y: auto;
-    }
-    #admin-pane-accounts .rr-accounts-state {
-      appearance: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      max-width: 100%;
-      margin: 0;
-      padding: 4px 9px;
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      background: #f4f6fa;
-      color: #07093e;
-      font: 400 12px/1.4 var(--font);
-      text-align: left;
-      cursor: pointer;
-    }
-    #admin-pane-accounts .rr-accounts-state:hover { border-color: #07093e; }
-    #admin-pane-accounts .rr-accounts-state.is-active { background: #07093e; border-color: #07093e; color: #fff; }
-    #admin-pane-accounts .rr-accounts-state:focus-visible { outline: 2px solid #07093e; outline-offset: 1px; }
-    @media (min-width: 1181px) {
-      #admin-pane-accounts .rr-accounts-results { grid-column: span 2; gap: 8px; flex-wrap: wrap; }
-    }
-    @media (max-width: 720px) {
-      #admin-pane-accounts .rr-accounts-filter:last-of-type { grid-column: auto; }
-      #admin-pane-accounts .rr-accounts-states { padding: 10px; }
-    }
 </style>
   <script>
     !function(b,e,t,r){
@@ -1592,7 +1534,6 @@
                 <option value="verified">Verification</option>
                 <option value="railroads">Interested Railroads</option>
                 <option value="railroadCount">Railroad Count</option>
-                <option value="homeState">Home State</option>
                 <option value="legal">Terms / Privacy</option>
                 <option value="cookies">Cookies</option>
               </select>
@@ -1672,10 +1613,6 @@
                   <option value="__none">No Railroad Selected</option>
                 </select>
               </div>
-              <div class="rr-accounts-filter" id="admin-accounts-filter-home-state">
-                <label for="admin-accounts-filter-homeState">Home State</label>
-                <select id="admin-accounts-filter-homeState" data-account-filter="homeState"><option value="">All States</option><option value="__none">Not Set</option><optgroup label="United States"><option value="AL">Alabama</option><option value="AK">Alaska</option><option value="AZ">Arizona</option><option value="AR">Arkansas</option><option value="CA">California</option><option value="CO">Colorado</option><option value="CT">Connecticut</option><option value="DE">Delaware</option><option value="DC">District of Columbia</option><option value="FL">Florida</option><option value="GA">Georgia</option><option value="HI">Hawaii</option><option value="ID">Idaho</option><option value="IL">Illinois</option><option value="IN">Indiana</option><option value="IA">Iowa</option><option value="KS">Kansas</option><option value="KY">Kentucky</option><option value="LA">Louisiana</option><option value="ME">Maine</option><option value="MD">Maryland</option><option value="MA">Massachusetts</option><option value="MI">Michigan</option><option value="MN">Minnesota</option><option value="MS">Mississippi</option><option value="MO">Missouri</option><option value="MT">Montana</option><option value="NE">Nebraska</option><option value="NV">Nevada</option><option value="NH">New Hampshire</option><option value="NJ">New Jersey</option><option value="NM">New Mexico</option><option value="NY">New York</option><option value="NC">North Carolina</option><option value="ND">North Dakota</option><option value="OH">Ohio</option><option value="OK">Oklahoma</option><option value="OR">Oregon</option><option value="PA">Pennsylvania</option><option value="RI">Rhode Island</option><option value="SC">South Carolina</option><option value="SD">South Dakota</option><option value="TN">Tennessee</option><option value="TX">Texas</option><option value="UT">Utah</option><option value="VT">Vermont</option><option value="VA">Virginia</option><option value="WA">Washington</option><option value="WV">West Virginia</option><option value="WI">Wisconsin</option><option value="WY">Wyoming</option></optgroup><optgroup label="Canada"><option value="AB">Alberta</option><option value="BC">British Columbia</option><option value="MB">Manitoba</option><option value="NB">New Brunswick</option><option value="NS">Nova Scotia</option><option value="ON">Ontario</option><option value="QC">Quebec</option><option value="SK">Saskatchewan</option></optgroup><optgroup label="Other"><option value="OTHER">Outside US / Canada</option><option value="NA">Prefer Not To Say</option></optgroup></select>
-              </div>
               <div class="rr-accounts-filter">
                 <label for="admin-accounts-filter-legal">Terms / Privacy</label>
                 <select id="admin-accounts-filter-legal" data-account-filter="legal">
@@ -1701,20 +1638,13 @@
             </div>
           </div>
           </div>
-          <section class="rr-accounts-states" id="admin-accounts-states" aria-labelledby="admin-accounts-states-title" hidden>
-            <div class="rr-accounts-states-heading">
-              <h3 id="admin-accounts-states-title">Riders By State</h3>
-              <span id="admin-accounts-states-total"></span>
-            </div>
-            <div class="rr-accounts-states-list" id="admin-accounts-states-list"></div>
-          </section>
           <div class="rr-admin-table-wrap rr-accounts-wrap">
             <table class="rr-admin-table" id="admin-accounts-table" role="table" aria-label="Accounts">
               <thead role="rowgroup">
                 <tr role="row">
                   <th scope="col" role="columnheader" aria-sort="none"><div class="rr-accounts-sort-group"><button type="button" class="rr-accounts-sort-btn" data-account-sort="name" aria-label="Sort By Name"><span>Name</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="email" aria-label="Sort By Email"><span>Email</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="role" aria-label="Sort By Role"><span>Role</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="status" aria-label="Sort By Status"><span>Status</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="verified" aria-label="Sort By Verified"><span>Verified</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
                   <th scope="col" role="columnheader" aria-sort="descending"><div class="rr-accounts-sort-stack"><button type="button" class="rr-accounts-sort-btn" data-account-sort="login" aria-label="Sort By Last Login"><span>Last Login</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="created" aria-label="Sort By Created"><span>Created</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
-                  <th scope="col" role="columnheader" aria-sort="none"><div class="rr-accounts-sort-stack"><button type="button" class="rr-accounts-sort-btn" data-account-sort="railroads" aria-label="Sort By Interested Railroads"><span>Interested Railroads</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button><button type="button" class="rr-accounts-sort-btn" data-account-sort="homeState" aria-label="Sort By Home State"><span>Home State</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
+                  <th scope="col" role="columnheader" aria-sort="none"><div class="rr-accounts-sort-stack"><button type="button" class="rr-accounts-sort-btn" data-account-sort="railroads" aria-label="Sort By Interested Railroads"><span>Interested Railroads</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
                   <th scope="col" role="columnheader" aria-sort="none"><div class="rr-accounts-sort-stack"><button type="button" class="rr-accounts-sort-btn" data-account-sort="legal" aria-label="Sort By Terms / Privacy"><span>Terms / Privacy</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
                   <th scope="col" role="columnheader" aria-sort="none"><div class="rr-accounts-sort-stack"><button type="button" class="rr-accounts-sort-btn" data-account-sort="cookies" aria-label="Sort By Cookies"><span>Cookies</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button></div></th>
                   <th scope="col" role="columnheader" class="rr-accounts-actions-head">Actions</th>
@@ -5028,7 +4958,6 @@
         keep.interestedRailroads = drop.interestedRailroads;
         keep.interestedRailroadsSet = true;
       }
-      if (typeof keep.homeState !== 'string' && typeof drop.homeState === 'string') keep.homeState = drop.homeState;
       if (!keep.createdAt && drop.createdAt) keep.createdAt = drop.createdAt;
       if (!keep.displayName && drop.displayName) keep.displayName = drop.displayName;
       if (!keep.photoURL && drop.photoURL) keep.photoURL = drop.photoURL;
@@ -5147,7 +5076,7 @@
     var adminAccountEditorsTruncated = false;
     var adminAccountsViewLoaded = false;
     const ADMIN_ACCOUNTS_STORAGE = 'rr_admin_accounts_view_v1';
-    const adminAccountSortDefaults = {"login": "desc", "created": "desc", "name": "asc", "email": "asc", "role": "asc", "status": "asc", "verified": "asc", "railroads": "asc", "railroadCount": "desc", "legal": "asc", "cookies": "asc", "homeState": "asc"};
+    const adminAccountSortDefaults = {"login": "desc", "created": "desc", "name": "asc", "email": "asc", "role": "asc", "status": "asc", "verified": "asc", "railroads": "asc", "railroadCount": "desc", "legal": "asc", "cookies": "asc"};
     const adminAccountView = { sort: 'login', direction: 'desc', search: '', filters: {} };
     function adminAccountOwn(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
     function adminAccountFilterInputs() {
@@ -5175,6 +5104,27 @@
           }
         });
       }
+      // Discard saved sorts and filters that no longer exist, keeping the remaining choices.
+      let dropped = false;
+      if (typeof saved.sort === 'string' && !adminAccountOwn(adminAccountSortDefaults, saved.sort)) {
+        saved.sort = adminAccountView.sort;
+        saved.direction = adminAccountView.direction;
+        dropped = true;
+      }
+      if (saved.filters && typeof saved.filters === 'object' && !Array.isArray(saved.filters)) {
+        const known = new Set(adminAccountFilterInputs().map(function(el) { return el.getAttribute('data-account-filter'); }));
+        if (known.size) {
+          Object.keys(saved.filters).forEach(function(key) {
+            if (!known.has(key)) {
+              delete saved.filters[key];
+              dropped = true;
+            }
+          });
+        }
+      }
+      if (dropped) {
+        try { localStorage.setItem(ADMIN_ACCOUNTS_STORAGE, JSON.stringify(saved)); } catch (_) {}
+      }
     })();
     function saveAdminAccountsView() {
       try { localStorage.setItem(ADMIN_ACCOUNTS_STORAGE, JSON.stringify(adminAccountView)); } catch (_) {}
@@ -5186,56 +5136,6 @@
       if (adminAccountEditors && adminAccountEditors.has(uid)) return 'editor';
       return 'rider';
     }
-    const adminHomeStateLabels = {"AL":"Alabama","AK":"Alaska","AZ":"Arizona","AR":"Arkansas","CA":"California","CO":"Colorado","CT":"Connecticut","DE":"Delaware","DC":"District of Columbia","FL":"Florida","GA":"Georgia","HI":"Hawaii","ID":"Idaho","IL":"Illinois","IN":"Indiana","IA":"Iowa","KS":"Kansas","KY":"Kentucky","LA":"Louisiana","ME":"Maine","MD":"Maryland","MA":"Massachusetts","MI":"Michigan","MN":"Minnesota","MS":"Mississippi","MO":"Missouri","MT":"Montana","NE":"Nebraska","NV":"Nevada","NH":"New Hampshire","NJ":"New Jersey","NM":"New Mexico","NY":"New York","NC":"North Carolina","ND":"North Dakota","OH":"Ohio","OK":"Oklahoma","OR":"Oregon","PA":"Pennsylvania","RI":"Rhode Island","SC":"South Carolina","SD":"South Dakota","TN":"Tennessee","TX":"Texas","UT":"Utah","VT":"Vermont","VA":"Virginia","WA":"Washington","WV":"West Virginia","WI":"Wisconsin","WY":"Wyoming","AB":"Alberta","BC":"British Columbia","MB":"Manitoba","NB":"New Brunswick","NS":"Nova Scotia","ON":"Ontario","QC":"Quebec","SK":"Saskatchewan","OTHER":"Outside US / Canada","NA":"Prefer Not To Say"};
-    function adminHomeState(a) {
-      const v = a && a.homeState;
-      return typeof v === 'string' && Object.prototype.hasOwnProperty.call(adminHomeStateLabels, v) ? v : '';
-    }
-    function renderAdminHomeStates() {
-      const panel = document.getElementById('admin-accounts-states');
-      const list = document.getElementById('admin-accounts-states-list');
-      if (!panel || !list || !adminAccountsViewLoaded) return;
-      const counts = new Map();
-      adminAccountsCache.forEach(function(a) {
-        const key = adminHomeState(a) || '__none';
-        counts.set(key, (counts.get(key) || 0) + 1);
-      });
-      if (!counts.has('__none')) counts.set('__none', 0);
-      const tail = ['OTHER', 'NA', '__none'];
-      const keys = Array.from(counts.keys()).sort(function(a, b) {
-        const ta = tail.indexOf(a), tb = tail.indexOf(b);
-        if (ta !== -1 || tb !== -1) return (ta === -1 ? -1 : ta) - (tb === -1 ? -1 : tb);
-        return counts.get(b) - counts.get(a) || adminHomeStateLabels[a].localeCompare(adminHomeStateLabels[b]);
-      });
-      const focused = document.activeElement && list.contains(document.activeElement)
-        ? document.activeElement.getAttribute('data-home-state-filter') : null;
-      list.innerHTML = keys.map(function(k) {
-        const label = k === '__none' ? 'Not Set' : adminHomeStateLabels[k];
-        const active = adminAccountView.filters.homeState === k;
-        return '<button type="button" class="rr-accounts-state' + (active ? ' is-active' : '') + '" data-home-state-filter="' + k + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-          escapeHtmlLite(label) + ' <strong>' + counts.get(k) + '</strong></button>';
-      }).join('');
-      const total = document.getElementById('admin-accounts-states-total');
-      if (total) total.textContent = 'All Accounts: ' + adminAccountsCache.length;
-      panel.hidden = false;
-      if (focused) {
-        const again = Array.from(list.querySelectorAll('[data-home-state-filter]')).find(function(el) { return el.getAttribute('data-home-state-filter') === focused; });
-        if (again) again.focus({ preventScroll: true });
-      }
-    }
-    (function() {
-      const list = document.getElementById('admin-accounts-states-list');
-      if (!list) return;
-      list.addEventListener('click', function(e) {
-        const button = e.target.closest('[data-home-state-filter]');
-        if (!button) return;
-        const key = button.getAttribute('data-home-state-filter');
-        if (adminAccountView.filters.homeState === key) delete adminAccountView.filters.homeState;
-        else adminAccountView.filters.homeState = key;
-        saveAdminAccountsView();
-        renderAdminAccounts();
-      });
-    })();
     function adminAccountRailroads(a) {
       return Array.isArray(a.interestedRailroads) ? a.interestedRailroads.filter(function(x) { return !!interestRailroadLabel(x); }) : [];
     }
@@ -5274,7 +5174,6 @@
         const ids = adminAccountRailroads(a);
         if (f.railroad === '__none' ? ids.length > 0 : ids.indexOf(f.railroad) === -1) return false;
       }
-      if (f.homeState && (adminHomeState(a) || '__none') !== f.homeState) return false;
       if (f.legal && (!!a.legalAccepted) !== (f.legal === 'yes')) return false;
       if (f.cookies) {
         const c = ['accepted_all', 'custom', 'rejected_all'].indexOf(a.cookieConsent) !== -1 ? a.cookieConsent : 'none';
@@ -5294,7 +5193,6 @@
         case 'verified': return uid && isVerifiedReporterUid(uid) ? 0 : 1;
         case 'railroads': return adminAccountRailroads(a).map(interestRailroadLabel).join(', ') || null;
         case 'railroadCount': return adminAccountRailroads(a).length;
-        case 'homeState': return adminHomeState(a) ? adminHomeStateLabels[adminHomeState(a)] : null;
         case 'legal': return a.legalAccepted ? 0 : 1;
         case 'cookies': {
           const i = ['accepted_all', 'custom', 'rejected_all'].indexOf(a.cookieConsent);
@@ -5449,7 +5347,6 @@
         return sortName(a).localeCompare(sortName(b), undefined, { sensitivity: 'base' }) || accountRowUid(a).localeCompare(accountRowUid(b));
       });
       syncAdminAccountsControls();
-      renderAdminHomeStates();
       tbody.innerHTML = filtered.map(function(a) {
         const uid = String(a.uid || a.id || '');
         const email = normalizeEmail(a.email) || String(a.email || '');
@@ -5494,10 +5391,7 @@
             '<div><dt>Last Login</dt><dd>' + escapeHtmlLite(formatAdminWhen(a.lastLoginAt)) + '</dd></div>' +
             '<div><dt>Created</dt><dd class="rr-accounts-muted">' + escapeHtmlLite(formatAdminWhen(a.createdAt)) + '</dd></div>' +
           '</dl></td>' +
-          '<td class="rr-accounts-interests" role="cell"><span class="rr-accounts-mobile-label">Interested Railroads</span>' + railroadHtml +
-            '<div class="rr-accounts-home-state"><span>Home State</span><div' + (adminHomeState(a) ? '' : ' class="rr-accounts-muted"') + '>' +
-              escapeHtmlLite(adminHomeState(a) ? adminHomeStateLabels[adminHomeState(a)] : 'Not Set') + '</div></div>' +
-          '</td>' +
+          '<td class="rr-accounts-interests" role="cell"><span class="rr-accounts-mobile-label">Interested Railroads</span>' + railroadHtml + '</td>' +
           '<td class="rr-accounts-legal" role="cell"><span class="rr-accounts-mobile-label">Terms / Privacy</span>' + formatAdminLegalCell(a) + '</td>' +
           '<td class="rr-accounts-cookies" role="cell"><span class="rr-accounts-mobile-label">Cookies</span>' + formatAdminCookieCell(a) + '</td>' +
           '<td class="rr-accounts-actions" role="cell"><div class="rr-accounts-action-list">' + actions + '</div></td>' +
