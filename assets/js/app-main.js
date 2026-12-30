@@ -11035,7 +11035,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         return '';
       }
-      function formatReportByAttribution(rep) {
+      function formatReportByAttribution(rep, instance) {
         if (!rep) return '';
         // Attribute the displayed report to the latest submitter, not the first-ever contributor.
         let latest = formatReporterShortName(rep);
@@ -11046,7 +11046,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           isAdmin: !!(rep.reportedByEmail && isBootstrapAdmin(rep.reportedByEmail))
         };
         const contributors = Array.isArray(rep.contributors) ? rep.contributors : [];
-        let count = contributors.length;
         if (!latest && contributors.length) {
           const c0 = contributors[0] || {};
           latest = formatContributorShortName(c0);
@@ -11074,14 +11073,92 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             };
           }
         }
-        if (!count) count = latest ? 1 : 0;
         if (!latest) return '';
         const latestHtml = reporterNameWithBadgeHtml(latest, badgeOpts);
-        if (count >= 2) {
-          const n = count - 1;
+        const n = rrOtherContributorsForRun(rep, badgeOpts.uid, instance || null);
+        if (n >= 1) {
           return latestHtml + ' and ' + n + (n === 1 ? ' other' : ' others');
         }
         return latestHtml;
+      }
+
+      function rrReportDayOfMs(ms) {
+        if (!ms) return '';
+        try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(ms)); }
+        catch (_) { return new Date(ms).toISOString().slice(0, 10); }
+      }
+      function rrReportMs(ts) {
+        const d = parseReportTimestamp(ts);
+        return d ? d.getTime() : 0;
+      }
+      function rrSameTrainNumber(a, b) {
+        const x = String(a || '').trim(), y = String(b || '').trim();
+        return !!x && !!y && (x === y || (x.replace(/^0+/, '') || x) === (y.replace(/^0+/, '') || y));
+      }
+      // MBTA keeps one live pairing document per vehicle, and a calendar-day document can span
+      // two runs. Stored contributors remain for history; display only those for this run.
+      function rrOtherContributorsForRun(rep, displayedUid, instance) {
+        const agency = normalizeAgency(rep.agency);
+        const tn = String(rep.trainNumber || '').trim();
+        const rows = [rep];
+        let inRun;
+        const latestMs = rrReportMs(rep.updatedAt) || rrReportMs(rep.createdAt);
+        if (agency === 'amtrak' && tn && !isFutureServiceDate(rep.serviceDate)) {
+          let run = null;
+          if (instance && rrAmtrakReportBelongsToInstance(rep, instance, tn)) run = instance;
+          if (!run) {
+            const shown = rrAmtrakDisplayedInstance(tn);
+            if (shown && rrAmtrakReportBelongsToInstance(rep, shown, tn)) run = shown;
+          }
+          if (!run) run = rrAmtrakInstancesForTrainNumber(tn).find(function(t) {
+            return rrAmtrakReportWindow(t, tn) && rrAmtrakReportBelongsToInstance(rep, t, tn);
+          }) || null;
+          const win = run ? rrAmtrakReportWindow(run, tn) : null;
+          if (win) {
+            inRun = function(ms, row) { return ms ? (ms >= win.start && ms < win.end) : row === rep; };
+            const seen = new Set([rep.id || '']);
+            const pools = []
+              .concat(typeof allTrainReports !== 'undefined' ? (allTrainReports || []) : [])
+              .concat(typeof trainReports !== 'undefined' ? (trainReports || []) : [])
+              .concat(typeof trainReportsPriorRows !== 'undefined' ? (trainReportsPriorRows || []) : []);
+            pools.forEach(function(row) {
+              if (!row || !row.id || seen.has(row.id) || normalizeAgency(row.agency) !== 'amtrak') return;
+              if (!rrSameTrainNumber(row.trainNumber, tn)) return;
+              if (row.serviceDate && String(row.serviceDate) > nyServiceDateToday()) return;
+              seen.add(row.id);
+              rows.push(row);
+            });
+          }
+        }
+        if (!inRun) {
+          if (agency === 'mbta') {
+            const day = rrReportDayOfMs(latestMs) || String(rep.serviceDate || '') || nyServiceDateToday();
+            inRun = function(ms, row) { return ms ? rrReportDayOfMs(ms) === day : false; };
+          } else {
+            // Other dated reports use one document per agency, service date and train.
+            inRun = function() { return true; };
+          }
+        }
+        const others = new Set();
+        let latest = String(displayedUid || '').trim();
+        rows.forEach(function(row) {
+          const list = Array.isArray(row.contributors) ? row.contributors : [];
+          list.forEach(function(c) {
+            if (!c) return;
+            if (!inRun(rrReportMs(c.at), row)) return;
+            const uid = String(c.uid || '').trim();
+            const key = uid ? 'uid:' + uid : (c.label ? 'label:' + String(c.label).trim().toLowerCase() : '');
+            if (key) others.add(key);
+          });
+          // An earlier contributor who reports again keeps their first contributor timestamp.
+          // The document's latest reporter still records that later submission.
+          if (row.reportedByUid && (agency === 'amtrak' || agency === 'mbta')) {
+            const ms = rrReportMs(row.updatedAt) || rrReportMs(row.createdAt);
+            if (ms && inRun(ms, row)) others.add('uid:' + String(row.reportedByUid).trim());
+          }
+        });
+        if (latest) others.delete('uid:' + latest);
+        return others.size;
       }
       function formatOneLocoLabel(locoId, locoType, unitName, vehicleId) {
         locoId = String(locoId || '').trim();
@@ -11639,7 +11716,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const whenTs = rep.updatedAt || rep.createdAt;
           const day = formatReportDayNy(whenTs);
           const time = formatReportTimeNy(whenTs);
-          const byHtml = formatReportByAttribution(rep);
+          const byHtml = formatReportByAttribution(rep, a === 'amtrak' && rep && String(rep.trainNumber || '').trim() === trainNumber ? (opts.instance || null) : null);
           const when = [day, time].filter(Boolean).join(', ');
           let meta = when ? escFn(when) : '';
           if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
@@ -11685,7 +11762,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               ? window.rrAmtrakTrainsets.detectFromReport(rep) : null;
             const whenTs = rep.updatedAt || rep.createdAt;
             const when = [formatReportDayNy(whenTs), formatReportTimeNy(whenTs)].filter(Boolean).join(', ');
-            const byHtml = formatReportByAttribution(rep);
+            const byHtml = formatReportByAttribution(rep, a === 'amtrak' && rep && String(rep.trainNumber || '').trim() === trainNumber ? (opts.instance || null) : null);
             let meta = when ? escFn(when) : '';
             if (byHtml) meta = meta ? (meta + ' · ' + byHtml) : byHtml;
             const comment = String(rep.comment || '').trim();
@@ -11779,7 +11856,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             specialOverride: !!(first.specialOverride || rep.specialOverride),
             customLoco: !!(first.customLoco || rep.customLoco),
             locomotives: locos.length ? locos : undefined,
-            comment: rep.comment || ''
+            comment: rep.comment || '',
+            confirmStale: true
           });
           showNotification((saved && saved.pending) ? 'Confirmation sent for approval' : 'Locomotive confirmed');
           await loadTrainReports(true);
@@ -11936,6 +12014,141 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         RR_SECTION_FIELDS.forEach(function(k) { delete out[k]; });
         return out;
       }
+      const RR_ALREADY_REPORTED_MESSAGE = 'Already Reported: This equipment is already reported for this train.';
+      function rrEquipmentText(v) {
+        return v == null ? '' : String(v).trim();
+      }
+      function rrEquipmentUnits(rep, agency) {
+        if (!rep) return [];
+        let list = [];
+        if (Array.isArray(rep.locomotives) && rep.locomotives.length) {
+          list = rep.locomotives.filter(Boolean);
+        } else {
+          let primary = rrEquipmentText(rep.locomotiveId);
+          if (!primary && agency !== 'mbta') primary = rrEquipmentText(rep.vehicleId);
+          if (primary || rep.unitName || rep.locoType) {
+            list.push({ locomotiveId: primary, unitName: rep.unitName, locoType: rep.locoType, consistPosition: rep.consistPosition });
+          }
+          if (rrEquipmentText(rep.locomotiveId2) || rep.unitName2 || rep.locoType2) {
+            list.push({ locomotiveId: rrEquipmentText(rep.locomotiveId2), unitName: rep.unitName2, locoType: rep.locoType2 });
+          }
+        }
+        return list.slice(0, 5).map(function(L) {
+          const id = rrEquipmentText(L.locomotiveId || L.id).slice(0, 64);
+          const pos = rrEquipmentText(L.consistPosition).toLowerCase();
+          return {
+            id: id.toUpperCase(),
+            fallback: id ? '' : (rrEquipmentText(L.unitName) || rrEquipmentText(L.locoType)).toUpperCase(),
+            position: ['leading', 'middle', 'trailing', 'unknown'].indexOf(pos) >= 0 ? pos : 'unknown',
+            type: rrEquipmentText(L.locoType).toUpperCase()
+          };
+        }).filter(function(L) { return L.id || L.fallback; });
+      }
+      function rrSameReportedEquipment(previous, next, agency) {
+        if (!previous || !next) return false;
+        agency = normalizeAgency(agency || next.agency || previous.agency);
+        if (agency === 'amtrak' && window.rrAmtrakTrainsets && typeof window.rrAmtrakTrainsets.detectFromReport === 'function') {
+          const a = window.rrAmtrakTrainsets.detectFromReport(Object.assign({}, previous, { agency: 'amtrak' }));
+          const b = window.rrAmtrakTrainsets.detectFromReport(Object.assign({}, next, { agency: 'amtrak' }));
+          const isAcela = function(x) { return x && (x.family === 'acela-nextgen' || x.family === 'acela-legacy' || x.acelaEquipType); };
+          if (isAcela(a) && isAcela(b) && a.leadingEndKey && b.leadingEndKey) {
+            const onlyThisSet = function(rep, info) {
+              const units = rrEquipmentUnits(rep, agency);
+              const ends = [info.set && info.set.endA, info.set && info.set.endB].filter(Boolean).map(function(v) { return String(v).trim().toUpperCase(); });
+              return units.length > 0 && units.every(function(u) { return ends.indexOf(u.id) >= 0; });
+            };
+            if (onlyThisSet(previous, a) && onlyThisSet(next, b)) {
+              return String(a.set.id) === String(b.set.id) && a.leadingEndKey === b.leadingEndKey;
+            }
+          }
+        }
+        const prevUnits = rrEquipmentUnits(previous, agency);
+        const nextUnits = rrEquipmentUnits(next, agency);
+        if (!prevUnits.length || prevUnits.length !== nextUnits.length) return false;
+        return prevUnits.every(function(u, i) {
+          const v = nextUnits[i];
+          if (u.id !== v.id || u.fallback !== v.fallback || u.position !== v.position) return false;
+          // NJ Transit lets riders correct the locomotive type without changing its number.
+          if (agency === 'njt' && u.type !== v.type) return false;
+          return true;
+        });
+      }
+      function rrIsDuplicateEquipmentReport(previous, next, agency) {
+        if (!rrSameReportedEquipment(previous, next, agency)) return false;
+        // A newly specified split section is additional information. The form always opens with
+        // these fields blank, so a blank choice does not make the same equipment a correction.
+        const mode = rrEquipmentText(next.sectionMode);
+        if (mode === 'specific' || mode === 'not_sure') {
+          if (mode !== rrEquipmentText(previous.sectionMode)) return false;
+          if (mode === 'specific') {
+            return ['sectionTrainNumber', 'sectionDestination', 'sectionSplitPoint'].every(function(k) {
+              return rrEquipmentText(previous[k]) === rrEquipmentText(next[k]);
+            });
+          }
+        }
+        return true;
+      }
+      function rrAmtrakRunForNewReport(trainNumber) {
+        const now = Date.now();
+        const shown = rrAmtrakDisplayedInstance(trainNumber);
+        const candidates = (shown ? [shown] : []).concat(rrAmtrakInstancesForTrainNumber(trainNumber));
+        for (let i = 0; i < candidates.length; i++) {
+          const win = rrAmtrakReportWindow(candidates[i], trainNumber);
+          if (win && now >= win.start && now < win.end) return candidates[i];
+        }
+        return null;
+      }
+      async function rrReadReportFromServer(id) {
+        const ref = db.collection('trainReports').doc(id);
+        const snap = await ref.get({ source: 'server' });
+        return snap.exists ? Object.assign({ id: snap.id || id }, snap.data() || {}) : null;
+      }
+      // Find the current report for the same run as the new submission.
+      async function rrCurrentReportForSubmission(agency, trainNumber, vehicleId, serviceDate, direct) {
+        const docId = trainReportDocId(agency, trainNumber, vehicleId, serviceDate);
+        const today = nyServiceDateToday();
+        if (agency !== 'amtrak' || serviceDate !== today) return direct || null;
+        const run = rrAmtrakRunForNewReport(trainNumber);
+        if (!run) return direct || null;
+        const win = rrAmtrakReportWindow(run, trainNumber);
+        const ids = new Set();
+        const parts = today.split('-').map(Number);
+        const todayStart = rrEtMidnightMs(parts[0], parts[1], parts[2]);
+        const numbers = [String(trainNumber).trim()];
+        const alt = numbers[0].replace(/^0+/, '') || numbers[0];
+        if (alt !== numbers[0]) numbers.push(alt);
+        const priorFrom = nyServiceDatePlusDays(-RR_PRIOR_REPORT_DAYS);
+        if (win.start < todayStart) {
+          for (let i = 1; i <= RR_PRIOR_REPORT_DAYS; i++) {
+            const day = nyServiceDatePlusDays(-i);
+            ids.add('amtrak_' + day + '_' + numbers[0]);
+          }
+        }
+        const known = [].concat(allTrainReports || [], trainReports || [], trainReportsPriorRows || []);
+        known.forEach(function(row) {
+          if (!row || !row.id || normalizeAgency(row.agency) !== 'amtrak') return;
+          if (!rrSameTrainNumber(row.trainNumber, trainNumber)) return;
+          if (!row.serviceDate || row.serviceDate > today || row.serviceDate < priorFrom) return;
+          if (alt !== numbers[0] || String(row.trainNumber) !== numbers[0] || row.serviceDate < today) {
+            if (rrAmtrakReportBelongsToInstance(row, run, trainNumber)) ids.add(row.id);
+          }
+        });
+        ids.delete(docId);
+        const other = await Promise.all(Array.from(ids).map(rrReadReportFromServer));
+        const candidates = [direct].concat(other).filter(function(row) {
+          return row && normalizeAgency(row.agency) === 'amtrak' && rrAmtrakReportBelongsToInstance(row, run, trainNumber);
+        });
+        let best = null;
+        candidates.forEach(function(row) { best = keepNewerReport(best, row); });
+        return best;
+      }
+      function rrAlreadyReportedError(current) {
+        const e = new Error(RR_ALREADY_REPORTED_MESSAGE);
+        e.code = 'rr/already-reported';
+        e.currentReport = current;
+        return e;
+      }
+
       async function submitTrainReport(payload) {
         if (!auth || !auth.currentUser) throw new Error('Sign in required');
         if (!db) throw new Error('Firestore is not configured');
@@ -11966,7 +12179,32 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const unitName = String(payload.unitName || (rosterEntry(agency, agency === 'mbta' ? locomotiveId : vehicleId) || {}).name || (agency === 'mbta' ? (locomotiveId || vehicleId) : vehicleId) || '').slice(0, 120);
         const docId = trainReportDocId(agency, trainNumber, vehicleId, serviceDate);
         const ref = db.collection('trainReports').doc(docId);
-        const existing = await ref.get();
+        const existing = await ref.get({ source: 'server' });
+        const candidateReport = {
+          agency: agency,
+          trainNumber: trainNumber || null,
+          vehicleId: vehicleId || null,
+          locomotiveId: locomotiveId,
+          unitName: payload.unitName || '',
+          locoType: payload.locoType || '',
+          locomotives: Array.isArray(payload.locomotives) && payload.locomotives.length ? payload.locomotives : null,
+          sectionMode: payload.sectionMode || '',
+          sectionTrainNumber: payload.sectionTrainNumber || '',
+          sectionDestination: payload.sectionDestination || '',
+          sectionSplitPoint: payload.sectionSplitPoint || ''
+        };
+        const checkDuplicateReport = async function(snap) {
+          const direct = snap.exists ? Object.assign({ id: docId }, snap.data() || {}) : null;
+          const current = await rrCurrentReportForSubmission(agency, trainNumber, vehicleId, serviceDate, direct);
+          if (!current || !rrIsDuplicateEquipmentReport(current, candidateReport, agency)) return;
+          // The popup's explicit confirmation refreshes a report that is more than a week old.
+          if (payload.confirmStale) {
+            const when = parseReportTimestamp(current.updatedAt || current.createdAt);
+            if (!when || Date.now() - when.getTime() > 7 * 24 * 60 * 60 * 1000) return;
+          }
+          throw rrAlreadyReportedError(current);
+        };
+        await checkDuplicateReport(existing);
         if (existing.exists) {
           const prevUpdated = existing.data() && existing.data().updatedAt;
           const prevMs = prevUpdated && typeof prevUpdated.toMillis === 'function'
@@ -12134,6 +12372,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         }
         if (!existing.exists) data.createdAt = now;
         const needsHold = await userNeedsReportApproval(user.uid);
+        // Read again immediately before writing in case another rider reported the same equipment.
+        await checkDuplicateReport(await ref.get({ source: 'server' }));
         if (needsHold) {
           // A pending doc holds one person's whole submission, so a resubmission replaces it.
           const pendingData = Object.assign({}, data, {
@@ -13025,6 +13265,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           try { if (typeof updateNjtVisibility === 'function') updateNjtVisibility(); } catch(_){}
           try { if (typeof updateMarcVisibility === 'function') updateMarcVisibility(); } catch(_){}
         } catch (e) {
+          if (e && e.code === 'rr/already-reported') {
+            rrShowDuplicateReportHint(e.currentReport);
+            return;
+          }
           console.error('[trainReports] Submit failed', e);
           const code = (e && e.code) || '';
           let msg = (e && e.message) || String(e);
@@ -13039,7 +13283,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           showNotification(msg, 'error');
         } finally {
           reportTrainSubmitting = false;
-          if (submitButton) submitButton.disabled = false;
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Submit report';
+          }
+          rrDuplicateForm.disabledButton = false;
+          rrUpdateDuplicateReportForm();
         }
       }
       const reportLocoSuggestState = {};
@@ -13139,6 +13388,172 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         syncReportLocoSlotsFromDom();
         input.focus();
       }
+      // Live hint in Report a Train. Fetch once per selected train while the form is open.
+      const rrDuplicateForm = { key: '', open: false, loading: false, current: null, disabledButton: false, token: 0, loadedAt: 0 };
+      function rrReportFormValue(id) {
+        return String((document.getElementById(id) || {}).value || '').trim();
+      }
+      function rrReportFormTarget() {
+        const agency = normalizeAgency(rrReportFormValue('report-agency'));
+        if (!agency) return null;
+        const serviceDate = agency === 'mbta' ? null : (rrReportFormValue('report-service-date') || nyServiceDateToday());
+        const trainNumber = agency === 'mbta' ? '' : rrReportFormValue(reportTrainExtraMode ? 'report-train-number' : 'report-train-select');
+        const mbtaVehicle = agency === 'mbta' ? rrReportFormValue('report-mbta-vehicle-id') : '';
+        if (agency === 'mbta' ? !mbtaVehicle : !trainNumber) return null;
+        return {
+          agency: agency, serviceDate: serviceDate, trainNumber: trainNumber, vehicleId: mbtaVehicle,
+          id: trainReportDocId(agency, trainNumber, mbtaVehicle, serviceDate)
+        };
+      }
+      function rrReportFormCandidate(target) {
+        if (!target) return null;
+        const agency = target.agency;
+        const acelaOnly = agency === 'amtrak' && typeof window.rrAcelaEquipReportTrainIsAcela === 'function'
+          && !!window.rrAcelaEquipReportTrainIsAcela();
+        const pick = agency === 'amtrak' && typeof window.rrTrainsetGetFormLocomotives === 'function'
+          ? window.rrTrainsetGetFormLocomotives() : null;
+        if (pick && pick.error) return null;
+        const resolved = [];
+        if (pick && Array.isArray(pick.locomotives)) pick.locomotives.forEach(function(item) { resolved.push(Object.assign({}, item)); });
+        const slots = [];
+        const list = document.getElementById('report-locos-list');
+        if (list) list.querySelectorAll('.report-loco-row').forEach(function(row) {
+          const idx = row.getAttribute('data-idx');
+          slots.push({
+            rosterId: rrReportFormValue('report-unit-select-' + idx),
+            customId: rrReportFormValue('report-custom-vehicle-' + idx),
+            locoType: rrReportFormValue('report-loco-type-' + idx),
+            position: rrReportFormValue('report-loco-position-' + idx) || 'unknown'
+          });
+        });
+        for (let i = 0; !acelaOnly && i < slots.length; i++) {
+          const r = resolveSlotToLoco(agency, slots[i]);
+          if (!r) continue;
+          if (r.error) return null;
+          if (resolved.some(function(x) { return String(x.locomotiveId) === String(r.locomotiveId); })) continue;
+          resolved.push(Object.assign({}, r, { consistPosition: slots[i].position }));
+        }
+        if (!resolved.length) return null;
+        const first = resolved[0];
+        return {
+          agency: agency,
+          trainNumber: target.trainNumber || null,
+          vehicleId: target.vehicleId || first.locomotiveId || '',
+          locomotiveId: first.locomotiveId,
+          unitName: first.unitName,
+          locoType: first.locoType,
+          locomotives: resolved.slice(0, 5),
+          sectionMode: acelaOnly ? '' : rrReportFormValue('rr-train-section-mode'),
+          sectionTrainNumber: rrReportFormValue('rr-train-section-number'),
+          sectionDestination: rrReportFormValue('rr-train-section-destination'),
+          sectionSplitPoint: rrReportFormValue('rr-train-section-split-point')
+        };
+      }
+      function rrSetDuplicateReportHint(visible) {
+        const button = document.getElementById('report-train-submit');
+        if (!button || !button.parentNode) return;
+        let hint = document.getElementById('report-train-already-reported');
+        if (!hint && visible) {
+          hint = document.createElement('div');
+          hint.id = 'report-train-already-reported';
+          hint.setAttribute('role', 'status');
+          hint.setAttribute('aria-live', 'polite');
+          hint.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid #0ac700;border-radius:8px;background:#f0fff0;color:#07093e;font-size:13px;line-height:1.4;';
+          const title = document.createElement('strong');
+          title.textContent = 'Already Reported';
+          title.style.display = 'block';
+          hint.appendChild(title);
+          hint.appendChild(document.createTextNode('This equipment is already reported for this train. Choose different equipment if you need to correct it.'));
+          const disclaimer = document.getElementById('rr-yard-disclaimer');
+          const before = disclaimer && disclaimer.parentNode === button.parentNode ? disclaimer : button;
+          button.parentNode.insertBefore(hint, before);
+        }
+        if (hint && hint.hidden === visible) hint.hidden = !visible;
+        else if (hint && !hint.hasAttribute('hidden') && !visible) hint.hidden = true;
+        if (reportTrainSubmitting) return;
+        if (visible) {
+          if (!button.disabled) button.disabled = true;
+          if (button.textContent !== 'Already Reported') button.textContent = 'Already Reported';
+          rrDuplicateForm.disabledButton = true;
+        } else if (rrDuplicateForm.disabledButton) {
+          button.disabled = false;
+          button.textContent = 'Submit report';
+          rrDuplicateForm.disabledButton = false;
+        }
+      }
+      function rrShowDuplicateReportHint(current) {
+        const target = rrReportFormTarget();
+        rrDuplicateForm.token++;
+        rrDuplicateForm.key = target ? target.id : '';
+        rrDuplicateForm.current = current || null;
+        rrDuplicateForm.loading = false;
+        rrDuplicateForm.loadedAt = Date.now();
+        const err = document.getElementById('report-train-error');
+        if (err) { err.textContent = ''; err.classList.remove('visible'); }
+      }
+      function rrUpdateDuplicateReportForm() {
+        const modal = document.getElementById('report-train-modal');
+        if (!modal) return;
+        const open = modal.classList.contains('open');
+        if (!open) {
+          if (rrDuplicateForm.open) {
+            rrDuplicateForm.open = false;
+            rrDuplicateForm.key = '';
+            rrDuplicateForm.current = null;
+            rrDuplicateForm.token++;
+            rrDuplicateForm.loading = false;
+            rrSetDuplicateReportHint(false);
+          }
+          return;
+        }
+        rrDuplicateForm.open = true;
+        const yard = ['rr-report-shopped', 'rr-report-special-move'].some(function(id) {
+          const el = document.getElementById(id);
+          return !!(el && el.checked);
+        });
+        let target = null;
+        try { target = rrReportFormTarget(); } catch (_) { target = null; }
+        const key = target ? target.id : '';
+        if (key !== rrDuplicateForm.key) {
+          rrDuplicateForm.key = key;
+          rrDuplicateForm.token++;
+          rrDuplicateForm.current = null;
+          rrDuplicateForm.loading = false;
+          if (target && db && auth && auth.currentUser) {
+            const token = rrDuplicateForm.token;
+            rrDuplicateForm.loading = true;
+            // Debounce typed train and vehicle numbers.
+            setTimeout(function() {
+              if (token !== rrDuplicateForm.token || !rrDuplicateForm.open) return;
+              rrReadReportFromServer(target.id)
+                .then(function(direct) {
+                  return rrCurrentReportForSubmission(target.agency, target.trainNumber, target.vehicleId, target.serviceDate, direct);
+                })
+                .then(function(current) {
+                  if (token !== rrDuplicateForm.token) return;
+                  rrDuplicateForm.current = current;
+                  rrDuplicateForm.loading = false;
+                  rrDuplicateForm.loadedAt = Date.now();
+                  rrUpdateDuplicateReportForm();
+                })
+                .catch(function() {
+                  if (token !== rrDuplicateForm.token) return;
+                  // Submission still reads the server and blocks duplicates.
+                  rrDuplicateForm.loading = false;
+                });
+            }, 300);
+          }
+        }
+        let duplicate = false;
+        try {
+          if (!yard && target && rrDuplicateForm.current) {
+            const candidate = rrReportFormCandidate(target);
+            duplicate = !!candidate && rrIsDuplicateEquipmentReport(rrDuplicateForm.current, candidate, target.agency);
+          }
+        } catch (_) { duplicate = false; }
+        rrSetDuplicateReportHint(duplicate);
+      }
+
       function wireReportTrainUI() {
         const btnHeader = document.getElementById('btn-report-train-header');
         const btnMenu = document.getElementById('btn-report-train-menu');
@@ -13154,6 +13569,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (btnPanel) btnPanel.addEventListener('click', openReportTrainModal);
         if (btnClose) btnClose.addEventListener('click', closeReportTrainModal);
         if (btnSubmit) btnSubmit.addEventListener('click', handleReportTrainSubmit);
+        if (modal && !modal.__rrDuplicateWatch) {
+          modal.__rrDuplicateWatch = true;
+          ['input', 'change', 'click', 'keyup'].forEach(function(type) {
+            modal.addEventListener(type, function() { setTimeout(rrUpdateDuplicateReportForm, 0); });
+          });
+          // Some pickers set field values programmatically without firing an input event.
+          setInterval(function() {
+            if (modal.classList.contains('open') || rrDuplicateForm.open) rrUpdateDuplicateReportForm();
+          }, 350);
+        }
         const sightingMethodSel = document.getElementById('report-sighting-method');
         const sightingOtherWrap = document.getElementById('report-sighting-other-wrap');
         if (sightingMethodSel && sightingOtherWrap) sightingMethodSel.addEventListener('change', function() {
