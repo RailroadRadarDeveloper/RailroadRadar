@@ -385,6 +385,10 @@
           payload.cookiePreferences = currentUserSettings.cookiePreferences !== false;
           if (currentUserSettings.cookieDecidedAt) payload.cookieDecidedAt = currentUserSettings.cookieDecidedAt;
         }
+        if (currentUserSettings && !currentUserSettings.loadFailed && typeof currentUserSettings.homeState === 'string'
+            && (!auth || !auth.currentUser || auth.currentUser.uid === user.uid)) {
+          payload.homeState = rrNormalizeHomeState(currentUserSettings.homeState);
+        }
         let stored = null;
         // The mirror is re-checked at most every 6 hours per tab session instead of on every page load.
         // The remembered copy is dropped whenever this browser writes the accounts doc.
@@ -584,6 +588,7 @@
             publicProfile: d.publicProfile === true,
             username: d.username ? String(d.username) : ''
           };
+          if (d.homeState === '' || rrNormalizeHomeState(d.homeState)) settings.homeState = d.homeState;
           Object.assign(settings, rrReadLegalFields(d));
         }
         if (!rrLegalIsCurrent(settings)) {
@@ -598,6 +603,12 @@
       }
       return settings;
     }
+    // Private Home State: stored only in the rider's settings and the admin-visible account mirror.
+    const RR_HOME_STATE_LABELS = {"AL":"Alabama","AK":"Alaska","AZ":"Arizona","AR":"Arkansas","CA":"California","CO":"Colorado","CT":"Connecticut","DE":"Delaware","DC":"District of Columbia","FL":"Florida","GA":"Georgia","HI":"Hawaii","ID":"Idaho","IL":"Illinois","IN":"Indiana","IA":"Iowa","KS":"Kansas","KY":"Kentucky","LA":"Louisiana","ME":"Maine","MD":"Maryland","MA":"Massachusetts","MI":"Michigan","MN":"Minnesota","MS":"Mississippi","MO":"Missouri","MT":"Montana","NE":"Nebraska","NV":"Nevada","NH":"New Hampshire","NJ":"New Jersey","NM":"New Mexico","NY":"New York","NC":"North Carolina","ND":"North Dakota","OH":"Ohio","OK":"Oklahoma","OR":"Oregon","PA":"Pennsylvania","RI":"Rhode Island","SC":"South Carolina","SD":"South Dakota","TN":"Tennessee","TX":"Texas","UT":"Utah","VT":"Vermont","VA":"Virginia","WA":"Washington","WV":"West Virginia","WI":"Wisconsin","WY":"Wyoming","AB":"Alberta","BC":"British Columbia","MB":"Manitoba","NB":"New Brunswick","NS":"Nova Scotia","ON":"Ontario","QC":"Quebec","SK":"Saskatchewan","OTHER":"Outside US / Canada","NA":"Prefer Not To Say"};
+    function rrNormalizeHomeState(value) {
+      return typeof value === 'string' && Object.prototype.hasOwnProperty.call(RR_HOME_STATE_LABELS, value) ? value : '';
+    }
+
     let rrLiveTrainReports = [];
     function onTrainReportsUpdated(rows) {
       rrLiveTrainReports = Array.isArray(rows) ? rows : [];
@@ -1005,6 +1016,14 @@
       updateAccountPublicProfileUi();
       updateAccountPreview();
       paintAccountReportStats(settings && settings.reportStats);
+      const homeEl = document.getElementById('account-home-state');
+      if (homeEl) {
+        const home = rrNormalizeHomeState(settings && settings.homeState);
+        homeEl.value = home;
+        homeEl.dataset.initial = home;
+        homeEl.dataset.uid = (user && user.uid) || '';
+        homeEl.disabled = !!(settings && settings.loadFailed);
+      }
     }
     function openInterestRailroadsModal() {
       const modal = document.getElementById('interest-railroads-modal');
@@ -1373,6 +1392,15 @@
         return;
       }
       try {
+        const homeEl = document.getElementById('account-home-state');
+        const homeReady = !!(homeEl && !homeEl.disabled && homeEl.dataset.uid === user.uid);
+        const homeSelected = homeReady ? homeEl.value : '';
+        if (homeReady && homeSelected !== '' && !rrNormalizeHomeState(homeSelected)) {
+          setErr('Choose a valid Home State.');
+          return;
+        }
+        const writeHomeState = homeReady && homeSelected !== (homeEl.dataset.initial || '');
+        const homeValue = writeHomeState ? homeSelected : '';
         const interests = normalizeInterestIds(readInterestCheckboxes(document.getElementById('account-interest-menu')));
         if (!interests.length) {
           setErr('Select at least one railroad you use RailroadRadar for.');
@@ -1404,7 +1432,7 @@
           setErr(msg);
           return;
         }
-        await db.collection('userSettings').doc(user.uid).set({
+        const settingsPayload = {
           reportDisplayMode: mode,
           reportCustomLabel: custom,
           interestedRailroads: interests,
@@ -1414,17 +1442,34 @@
           publicProfile: wantPublic,
           username: usernameRaw || '',
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true });
-        rrFsDrop('userSettings:' + user.uid);
-        try { sessionStorage.removeItem('rrAcctMirror:' + user.uid); } catch (_) {} rrFsDrop('accounts:' + user.uid);
-        try {
-          await db.collection('accounts').doc(user.uid).set({
-            uid: user.uid,
-            email: normalizeEmail(user.email) || (user.email || null),
-            interestedRailroads: interests,
-            interestedRailroadsSet: true
-          }, { merge: true });
-        } catch (_) {}
+        };
+        const accountPayload = {
+          uid: user.uid,
+          email: normalizeEmail(user.email) || (user.email || null),
+          interestedRailroads: interests,
+          interestedRailroadsSet: true
+        };
+        if (writeHomeState) {
+          // Save the private setting and its admin-only mirror together, so they never disagree.
+          settingsPayload.homeState = homeValue;
+          accountPayload.homeState = homeValue;
+          const homeBatch = db.batch();
+          homeBatch.set(db.collection('userSettings').doc(user.uid), settingsPayload, { merge: true });
+          homeBatch.set(db.collection('accounts').doc(user.uid), accountPayload, { merge: true });
+          await homeBatch.commit();
+          rrFsDrop('userSettings:' + user.uid);
+          try { sessionStorage.removeItem('rrAcctMirror:' + user.uid); } catch (_) {} rrFsDrop('accounts:' + user.uid);
+        } else {
+          await db.collection('userSettings').doc(user.uid).set(settingsPayload, { merge: true });
+          rrFsDrop('userSettings:' + user.uid);
+          try { sessionStorage.removeItem('rrAcctMirror:' + user.uid); } catch (_) {} rrFsDrop('accounts:' + user.uid);
+          try {
+            await db.collection('accounts').doc(user.uid).set(accountPayload, { merge: true });
+          } catch (_) {}
+        }
+        if (writeHomeState && accountDocCache) accountDocCache = Object.assign({}, accountDocCache, { homeState: homeValue });
+        const savedHomeState = writeHomeState ? homeValue
+          : (currentUserSettings && typeof currentUserSettings.homeState === 'string' ? currentUserSettings.homeState : null);
         currentUserSettings = {
           reportDisplayMode: mode,
           reportCustomLabel: custom,
@@ -1438,6 +1483,8 @@
           publicProfile: wantPublic,
           username: usernameRaw || ''
         };
+        if (savedHomeState !== null) currentUserSettings.homeState = savedHomeState;
+        if (homeEl && homeEl.dataset.uid === user.uid) homeEl.dataset.initial = rrNormalizeHomeState(savedHomeState);
         updateAccountPublicProfileUi();
         updateInterestSummary(interests);
         if (err) { err.textContent = ''; err.classList.remove('visible'); }
@@ -9327,6 +9374,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             currentUserSettings = { reportDisplayMode: 'first_initial', reportCustomLabel: '', interestedRailroads: [], interestedRailroadsSet: false, reportStats: null, legalAccepted: false, termsVersion: null, privacyVersion: null };
             accountDocCache = null;
             currentAdminPerms = null;
+            const signedOutHome = document.getElementById('account-home-state');
+            if (signedOutHome) {
+              signedOutHome.value = '';
+              signedOutHome.dataset.initial = '';
+              signedOutHome.dataset.uid = '';
+            }
             clearTimeout(window._rrAuditPurgeTimer);
             closeAccountSettingsLightbox();
             closeLegalAcceptModal(true);
