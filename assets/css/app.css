@@ -8553,5 +8553,57 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
       font-size: 11px !important;
       font-weight: 700;
       white-space: normal;
-      border-bottom: 2px solid #0ac700;
+      border-bottom: none !important;
+    }
+    .stops-list li.rr-lsl-branch .rr-lsl-toggle {
+      appearance: none;
+      -webkit-appearance: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      min-height: 28px !important;
+      margin: 0;
+      padding: 2px 0 !important;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      box-shadow: none;
+      color: inherit;
+      font: inherit;
+      font-size: inherit !important;
+      line-height: 1.3 !important;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .stops-list li.rr-lsl-branch .rr-lsl-toggle:focus-visible {
+      outline: 2px solid #07093e;
+      outline-offset: 1px;
+    }
+    .stops-list .rr-lsl-chevron {
+      display: inline-block;
+      flex: 0 0 auto;
+      width: 6px;
+      height: 6px;
+      margin: -3px 3px 0 0;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      opacity: 0.55;
+      transform: rotate(45deg);
+    }
+    .stops-list .rr-lsl-toggle[aria-expanded="true"] .rr-lsl-chevron {
+      margin-top: 3px;
+      transform: rotate(225deg);
+    }
+    .stops-list.rr-lsl-stops li.rr-lsl-collapsed {
+      display: none !important;
+    }
+    @media (max-width: 700px) {
+      .train-popup .stops-list li.rr-lsl-branch .rr-lsl-toggle {
+        min-height: 36px !important;
+        font-size: 12px !important;
+      }
     }
