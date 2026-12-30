@@ -16718,6 +16718,30 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       let rrLslTimetablePromise = null;
       let rrLslTimetableFailedAt = 0;
       const rrLslTimetableMemo = new Map();
+      const rrLslSectionState = new Map();
+
+      document.addEventListener('click', function(e) {
+        const target = e.target;
+        const button = target && target.closest ? target.closest('.rr-lsl-toggle') : null;
+        if (!button) return;
+        const heading = button.closest('li.rr-lsl-branch');
+        if (!heading) return;
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        rrLslSectionState.set(button.getAttribute('data-rr-lsl-key'), open);
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        let item = heading.nextElementSibling;
+        while (item && item.hasAttribute('data-rr-lsl-stop')) {
+          item.hidden = !open;
+          item.classList.toggle('rr-lsl-collapsed', !open);
+          item = item.nextElementSibling;
+        }
+        try {
+          const el = button.closest('.leaflet-popup');
+          if (el && typeof map !== 'undefined' && map._popup && map._popup.getElement() === el) {
+            map._popup._adjustPan();
+          }
+        } catch (_) {}
+      });
 
       function rrLslCode(s) {
         if (!s) return '';
@@ -16891,9 +16915,17 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             if (!t) return;
             const old = wrapper.querySelector('.stops-list');
             const scroll = old ? old.scrollTop : 0;
+            const active = document.activeElement;
+            const focused = active && wrapper.contains(active) && active.classList.contains('rr-lsl-toggle') ?
+              active.getAttribute('data-rr-lsl-key') : null;
             wrapper.innerHTML = rrLslStopsHtml(vid, t);
             const list = wrapper.querySelector('.stops-list');
             if (list) list.scrollTop = scroll;
+            if (focused !== null) {
+              wrapper.querySelectorAll('.rr-lsl-toggle').forEach(function(button) {
+                if (button.getAttribute('data-rr-lsl-key') === focused) button.focus({ preventScroll: true });
+              });
+            }
           } catch (_) {}
         });
       }
@@ -17043,15 +17075,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
 
           let html = '';
           const render = function(list) { return rrLslRenderedStops(list, lat, lng); };
-          const branch = function(trainNum, stops, label) {
-            const train = trainNum === '48' || trainNum === '49' ? nyTrain : bosTrain;
-            let destination = '';
-            if (trainNum === '48') destination = train.destName || 'New York Penn';
-            else if (trainNum === '448') destination = train.destName || 'Boston South';
-            else if (trainNum === '49') destination = train.origName || 'New York Penn';
-            else destination = train.origName || 'Boston South';
-            const title = 'Lake Shore Limited ' + trainNum + ' ' + label + ' ' + destination;
-            return '<li class="rr-lsl-branch" data-rr-lsl-branch="' + trainNum + '"><span>' + escapeHtmlLite(title) + '</span></li>' + render(stops);
+          const branch = function(trainNum, stops) {
+            const isNewYork = trainNum === '48' || trainNum === '49';
+            const title = isNewYork ? 'New York Section' : 'Boston Section';
+            const key = n + '|' + String(t.trainID || rrLslAnchor(t, west)) + '|' + trainNum;
+            const open = rrLslSectionState.has(key) ? rrLslSectionState.get(key) : trainNum === n;
+            const rows = render(stops).replace(/<li class="([^"]*)">/g, function(_, cls) {
+              return '<li class="' + cls + (open ? '' : ' rr-lsl-collapsed') + '" data-rr-lsl-stop="' + trainNum + '"' +
+                (open ? '' : ' hidden') + '>';
+            });
+            return '<li class="rr-lsl-branch" data-rr-lsl-branch="' + trainNum + '">' +
+              '<button type="button" class="rr-lsl-toggle" data-rr-lsl-key="' + escapeHtmlLite(key) + '" aria-expanded="' +
+              (open ? 'true' : 'false') + '"><span>' + title + '</span>' +
+              '<span class="rr-lsl-chevron" aria-hidden="true"></span></button></li>' + rows;
           };
 
           if (!west) {
@@ -17090,8 +17126,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               extend(bosBranch);
             }
             html = render(shared) +
-              branch('48', nyBranch, 'to') +
-              branch('448', bosBranch, 'to');
+              branch('48', nyBranch) +
+              branch('448', bosBranch);
           } else {
             const nyBranch = ny.slice(0, nyi);
             const bosBranch = bos.slice(0, bosi);
@@ -17122,8 +17158,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               }
               if (left) markDone(shared, 0, 1);
             }
-            html = branch('49', nyBranch, 'from') +
-              branch('449', bosBranch, 'from') +
+            html = branch('49', nyBranch) +
+              branch('449', bosBranch) +
               '<li class="rr-lsl-branch" data-rr-lsl-branch="shared"><span>Combined to Chicago Union</span></li>' +
               render(shared);
           }
@@ -20314,6 +20350,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
               continue;
             }
             if (section && section !== 'shared' && section !== selfNum) continue;
+            if (li.classList.contains('rr-lsl-collapsed')) continue;
             if (!li.classList.contains('completed')) { nextStopLi = li; break; }
           }
         }
