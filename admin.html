@@ -653,6 +653,362 @@
     #admin-pane-names .rr-names-live { display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; font-size:11px; font-weight:700; background:#e3f6e3; color:#067a00; }
     #admin-pane-names .rr-names-set { color:#067a00; font-weight:700; }
     #admin-pane-names .rr-btn.rr-names-save { background:#0ac700; border-color:#0ac700; color:#07093e; }
+
+    /* Accounts: grouped, aligned columns on desktop and cards on smaller screens. */
+    #admin-pane-accounts .rr-accounts-heading {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0 0 14px;
+    }
+    #admin-pane-accounts .rr-accounts-heading h2 {
+      margin: 0;
+      color: #07093e;
+      font: 700 20px/1.2 var(--font);
+    }
+    #admin-pane-accounts #admin-accounts-status {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    #admin-pane-accounts .rr-accounts-toolbar { margin-bottom: 14px; }
+    #admin-pane-accounts .rr-accounts-toolbar input[type="search"] {
+      flex: 1 1 280px;
+      min-height: 40px;
+      padding: 8px 12px;
+      font-size: 14px;
+    }
+    #admin-pane-accounts .rr-accounts-sort {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #admin-pane-accounts .rr-accounts-sort label {
+      margin: 0;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .rr-lightbox-body #admin-pane-accounts #admin-accounts-sort {
+      width: 180px;
+      min-height: 40px;
+      padding: 8px 32px 8px 10px;
+      font-size: 14px;
+    }
+    #admin-pane-accounts .rr-accounts-wrap {
+      border-color: var(--line);
+      overflow-x: auto;
+    }
+    #admin-accounts-table {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      font-size: 13px;
+    }
+    #admin-accounts-table thead,
+    #admin-accounts-table tbody { display: block; }
+    #admin-accounts-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 2.4fr) minmax(132px, 1fr) minmax(0, 1.2fr) minmax(124px, .9fr) minmax(124px, .95fr) minmax(218px, 1.5fr);
+      column-gap: 4px;
+      align-items: center;
+    }
+    #admin-accounts-table thead tr {
+      background: #f4f6fa;
+      border-bottom: 1px solid var(--line);
+    }
+    #admin-accounts-table th,
+    #admin-accounts-table td {
+      min-width: 0;
+      padding: 12px 8px;
+      vertical-align: middle;
+      overflow-wrap: break-word;
+    }
+    #admin-accounts-table th:first-child,
+    #admin-accounts-table td:first-child { padding-left: 16px; }
+    #admin-accounts-table th:last-child,
+    #admin-accounts-table td:last-child { padding-right: 16px; }
+    #admin-accounts-table th {
+      position: static;
+      padding-top: 11px;
+      padding-bottom: 11px;
+      border-bottom: 0;
+      color: #07093e;
+      font-size: 13px;
+    }
+    #admin-accounts-table td {
+      border-bottom: 0;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    #admin-accounts-table tbody tr { border-bottom: 1px solid var(--line); }
+    #admin-accounts-table tbody tr:last-child { border-bottom: 0; }
+    #admin-accounts-table tbody tr.rr-accounts-row:hover { background: #f8f9fd; }
+    #admin-accounts-table th.rr-accounts-actions-head { text-align: right; }
+    .rr-accounts-identity {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .rr-admin-acct-photo {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 40px;
+      width: 40px;
+      height: 40px;
+      overflow: hidden;
+      border: 1px solid #d9dce6;
+      border-radius: 50%;
+      background: #eef1fa;
+      color: #07093e;
+      font: 600 14px/1 var(--font);
+      user-select: none;
+    }
+    .rr-admin-acct-photo > img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+    }
+    .rr-accounts-person { min-width: 0; flex: 1; }
+    .rr-accounts-name-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+    }
+    .rr-accounts-name {
+      color: #07093e;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+    .rr-accounts-name.is-unnamed { color: var(--muted); font-weight: 600; }
+    .rr-accounts-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+    #admin-accounts-table .rr-badge {
+      display: inline-block;
+      margin: 0;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 1.25;
+      font-weight: 700;
+      white-space: normal;
+    }
+    #admin-accounts-table .rr-badge.admin { background: #07093e; color: #fff; }
+    #admin-accounts-table .rr-badge.verified { background: #e7f6ee; color: #0d6b3a; }
+    #admin-accounts-table .rr-badge.banned { background: #fdecea; color: var(--danger); }
+    .rr-accounts-badges .rr-badge:not(.admin):not(.verified):not(.banned) {
+      background: #fff5dc;
+      color: #794e00;
+    }
+    #admin-accounts-table .rr-accounts-cookies .rr-badge.banned {
+      background: var(--bg);
+      color: var(--text);
+      border-color: var(--line);
+    }
+    .rr-accounts-email {
+      margin-top: 3px;
+      color: #454c60;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+    .rr-accounts-uid {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    #admin-accounts-table .rr-accounts-uid code {
+      font-size: 11px;
+      color: var(--muted);
+      background: transparent;
+      padding: 0;
+    }
+    .rr-accounts-times { margin: 0; display: grid; gap: 6px; }
+    .rr-accounts-times dt {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .rr-accounts-times dd {
+      margin: 1px 0 0;
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    #admin-accounts-table .rr-accounts-muted { color: var(--muted); }
+    .rr-accounts-railroads span { display: inline-block; max-width: 100%; }
+    .rr-accounts-railroads {
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    #admin-accounts-table .rr-accounts-legal,
+    #admin-accounts-table .rr-accounts-cookies { align-items: flex-start; }
+    #admin-accounts-table .rr-accounts-legal > div,
+    #admin-accounts-table .rr-accounts-cookies > div {
+      color: var(--muted);
+      opacity: 1 !important;
+      margin-top: 4px;
+    }
+    #admin-accounts-table .rr-accounts-cookies > div:empty { display: none; }
+    .rr-accounts-mobile-label { display: none; }
+    .rr-accounts-action-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    #admin-accounts-table .rr-accounts-action-list .rr-btn {
+      min-height: 30px;
+      margin: 0;
+      padding: 5px 7px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    #admin-accounts-table .rr-accounts-action-list .rr-btn:hover {
+      border-color: #07093e;
+      background: var(--tint);
+      color: #07093e;
+    }
+    #admin-accounts-table .rr-accounts-action-list .rr-btn.danger {
+      border-color: #e4b7b3;
+      color: var(--danger);
+    }
+    #admin-accounts-table .rr-accounts-action-list .rr-btn.danger:hover {
+      border-color: var(--danger);
+      background: #fdecea;
+      color: var(--danger);
+    }
+    #admin-accounts-table tr.rr-accounts-empty-row { display: block; }
+    #admin-accounts-table tr.rr-accounts-empty-row td {
+      padding: 32px 16px;
+      text-align: center;
+      align-items: center;
+    }
+
+    @media (min-width: 1181px) {
+      #admin-accounts-table tr.rr-accounts-row { min-height: 88px; }
+      #admin-accounts-table .rr-accounts-times dd,
+      #admin-accounts-table .rr-accounts-legal > div,
+      #admin-accounts-table .rr-accounts-cookies > div { white-space: nowrap; }
+    }
+    @media (min-width: 721px) and (max-width: 1180px) {
+      #admin-accounts-table .rr-accounts-times { grid-template-columns: 1fr; }
+      #admin-accounts-table .rr-accounts-activity,
+      #admin-accounts-table .rr-accounts-interests,
+      #admin-accounts-table .rr-accounts-legal,
+      #admin-accounts-table .rr-accounts-cookies { justify-content: flex-start; }
+    }
+
+    @media (max-width: 1180px) {
+      #admin-accounts-table thead { display: none; }
+      #admin-accounts-table tr.rr-accounts-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0 8px;
+        padding: 6px 0;
+      }
+      #admin-accounts-table .rr-accounts-identity-cell { grid-column: 1 / 3; }
+      #admin-accounts-table .rr-accounts-actions { grid-column: 3 / 5; }
+      #admin-accounts-table .rr-accounts-mobile-label {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      #admin-accounts-table .rr-accounts-activity,
+      #admin-accounts-table .rr-accounts-interests,
+      #admin-accounts-table .rr-accounts-legal,
+      #admin-accounts-table .rr-accounts-cookies {
+        padding-top: 8px;
+        padding-bottom: 10px;
+      }
+      #admin-accounts-table .rr-accounts-activity { grid-row: 2; grid-column: 1; }
+      #admin-accounts-table .rr-accounts-interests { grid-row: 2; grid-column: 2; }
+      #admin-accounts-table .rr-accounts-legal { grid-row: 2; grid-column: 3; }
+      #admin-accounts-table .rr-accounts-cookies { grid-row: 2; grid-column: 4; }
+      #admin-accounts-table .rr-accounts-identity-cell { grid-row: 1; grid-column: 1 / 3; }
+      #admin-accounts-table .rr-accounts-actions { grid-row: 1; grid-column: 3 / 5; }
+    }
+
+    @media (max-width: 720px) {
+      #admin-pane-accounts .rr-accounts-toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+      }
+      #admin-pane-accounts .rr-accounts-toolbar input[type="search"] {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-height: 44px;
+      }
+      #admin-pane-accounts .rr-accounts-sort { min-width: 0; }
+      .rr-lightbox-body #admin-pane-accounts #admin-accounts-sort {
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+      }
+      #admin-pane-accounts .rr-accounts-toolbar .rr-btn { width: auto; min-height: 44px; }
+      #admin-pane-accounts .rr-accounts-wrap {
+        overflow: visible;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+      }
+      #admin-accounts-table tbody { display: grid; gap: 10px; }
+      #admin-accounts-table tr.rr-accounts-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      #admin-accounts-table tbody tr.rr-accounts-row:hover { background: #fff; }
+      #admin-accounts-table td,
+      #admin-accounts-table td:first-child,
+      #admin-accounts-table td:last-child,
+      #admin-accounts-table .rr-accounts-activity,
+      #admin-accounts-table .rr-accounts-interests,
+      #admin-accounts-table .rr-accounts-legal,
+      #admin-accounts-table .rr-accounts-cookies { padding: 0; }
+      #admin-accounts-table .rr-accounts-identity-cell {
+        grid-row: 1;
+        grid-column: 1 / -1;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      #admin-accounts-table .rr-accounts-activity { grid-row: 2; grid-column: 1; }
+      #admin-accounts-table .rr-accounts-interests { grid-row: 2; grid-column: 2; }
+      #admin-accounts-table .rr-accounts-legal { grid-row: 3; grid-column: 1; }
+      #admin-accounts-table .rr-accounts-cookies { grid-row: 3; grid-column: 2; }
+      #admin-accounts-table .rr-accounts-actions {
+        grid-row: 4;
+        grid-column: 1 / -1;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .rr-accounts-action-list { justify-content: flex-start; }
+      #admin-accounts-table .rr-accounts-action-list .rr-btn { min-height: 36px; padding: 6px 10px; }
+      #admin-accounts-table tr.rr-accounts-empty-row {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+    }
 </style>
   <script>
     !function(b,e,t,r){
@@ -933,31 +1289,37 @@
         </div>
 
         <div class="rr-admin-pane" id="admin-pane-accounts" data-admin-pane="accounts">
-          <div class="rr-admin-toolbar">
+          <div class="rr-accounts-heading">
+            <h2>Accounts</h2>
+            <p class="rr-modal-hint" id="admin-accounts-status" aria-live="polite">Loading…</p>
+          </div>
+          <div class="rr-admin-toolbar rr-accounts-toolbar">
             <input type="search" id="admin-accounts-search" placeholder="Filter by Email, Name, UID…" aria-label="Filter Accounts">
+            <div class="rr-accounts-sort">
+              <label for="admin-accounts-sort">Sort By</label>
+              <select id="admin-accounts-sort">
+                <option value="login">Recent Sign-In</option>
+                <option value="created">Recently Created</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </div>
             <button type="button" class="rr-btn secondary" id="admin-accounts-refresh">Refresh</button>
           </div>
-          <div class="rr-admin-table-wrap">
-            <table class="rr-admin-table" id="admin-accounts-table">
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>UID</th>
-                  <th>Created</th>
-                  <th>Last Login</th>
-                  <th>Terms / Privacy</th>
-                  <th>Cookies</th>
-                  <th>Interested Railroads</th>
-                  <th>Badges</th>
-                  <th></th>
+          <div class="rr-admin-table-wrap rr-accounts-wrap">
+            <table class="rr-admin-table" id="admin-accounts-table" role="table" aria-label="Accounts">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">Account</th>
+                  <th scope="col" role="columnheader">Activity</th>
+                  <th scope="col" role="columnheader">Interested Railroads</th>
+                  <th scope="col" role="columnheader">Terms / Privacy</th>
+                  <th scope="col" role="columnheader">Cookies</th>
+                  <th scope="col" role="columnheader" class="rr-accounts-actions-head">Actions</th>
                 </tr>
               </thead>
-              <tbody id="admin-accounts-tbody"></tbody>
+              <tbody id="admin-accounts-tbody" role="rowgroup"></tbody>
             </table>
           </div>
-          <p class="rr-modal-hint" id="admin-accounts-status">Loading…</p>
           <p class="rr-modal-hint">Only users who have signed in since the Accounts mirror shipped appear here (Auth cannot be listed from the client).</p>
         </div>
 
@@ -4405,6 +4767,29 @@
       }
       return '<span class="rr-badge banned" title="Has not accepted the current Terms of Use and Privacy Policy">Not Accepted</span>';
     }
+    function adminAccountInitials(a) {
+      const display = String((a && a.displayName) || '').trim();
+      const words = display.split(/\s+/).filter(function(w) { return /[\p{L}\p{N}]/u.test(w); });
+      function first(w) {
+        const m = String(w || '').match(/[\p{L}\p{N}]/u);
+        return m ? m[0] : '';
+      }
+      if (words.length) {
+        const initials = first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '');
+        return initials.toLocaleUpperCase();
+      }
+      return first(a && a.email).toLocaleUpperCase() || '?';
+    }
+    (function() {
+      const tbody = document.getElementById('admin-accounts-tbody');
+      if (!tbody) return;
+      // Image errors do not bubble; capture them so the initials underneath are revealed.
+      tbody.addEventListener('error', function(e) {
+        const img = e.target;
+        if (img && img.matches && img.matches('.rr-admin-acct-photo > img')) img.remove();
+      }, true);
+    })();
+
     function renderAdminAccounts() {
       const tbody = document.getElementById('admin-accounts-tbody');
       if (!tbody) return;
@@ -4420,13 +4805,25 @@
           .map(function(x) { return String(x || '').toLowerCase(); }).join(' ');
         return blob.indexOf(q) !== -1;
       });
+      const sortEl = document.getElementById('admin-accounts-sort');
+      const sortBy = sortEl ? sortEl.value : 'login';
+      function sortName(a) { return String(a.displayName || '').trim() || String(a.email || '') || accountRowUid(a); }
+      filtered.sort(function(a, b) {
+        if (sortBy !== 'name') {
+          const ta = sortBy === 'created' ? adminTsSeconds(a.createdAt) : (adminTsSeconds(a.lastLoginAt) || adminTsSeconds(a.createdAt));
+          const tb = sortBy === 'created' ? adminTsSeconds(b.createdAt) : (adminTsSeconds(b.lastLoginAt) || adminTsSeconds(b.createdAt));
+          if (ta !== tb) return tb - ta;
+        }
+        return sortName(a).localeCompare(sortName(b), undefined, { sensitivity: 'base' }) || accountRowUid(a).localeCompare(accountRowUid(b));
+      });
       tbody.innerHTML = filtered.map(function(a) {
         const uid = String(a.uid || a.id || '');
         const email = normalizeEmail(a.email) || String(a.email || '');
-        const name = String(a.displayName || '').trim() || '—';
-        const photo = a.photoURL
-          ? ('<img class="rr-admin-acct-photo" src="' + escapeHtmlLite(a.photoURL) + '" alt="" width="28" height="28" referrerpolicy="no-referrer">')
-          : '<span class="rr-admin-acct-photo" style="display:inline-block;"></span>';
+        const display = String(a.displayName || '').trim();
+        const name = display || 'No Display Name';
+        const photo = '<span class="rr-admin-acct-photo" aria-hidden="true"><span>' + escapeHtmlLite(adminAccountInitials(a)) + '</span>' +
+          (a.photoURL ? ('<img src="' + escapeHtmlLite(a.photoURL) + '" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">') : '') +
+          '</span>';
         const isAdm = !!(email && (adminEmailSet.has(email) || isBootstrapAdmin(email)));
         const isVer = !!(uid && isVerifiedReporterUid(uid));
         const isBan = !!(uid && adminBannedUidSet.has(uid));
@@ -4438,28 +4835,40 @@
         if (needsHold) badges.push('<span class="rr-badge">Approval Required</span>');
         let actions = '';
         if (!isVer) {
-          actions += '<button type="button" class="rr-btn secondary" data-admin-acct-verify="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '" style="padding:6px 8px;font-size:11px;margin:2px;">Verify</button>';
+          actions += '<button type="button" class="rr-btn secondary" data-admin-acct-verify="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '">Verify</button>';
         }
         if (uid) {
-          actions += '<button type="button" class="rr-btn secondary" data-admin-acct-hold="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '" data-hold="' + (needsHold ? '1' : '0') + '" style="padding:6px 8px;font-size:11px;margin:2px;">' + (needsHold ? 'Stop Approval' : 'Require Approval') + '</button>';
+          actions += '<button type="button" class="rr-btn secondary" data-admin-acct-hold="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '" data-hold="' + (needsHold ? '1' : '0') + '">' + (needsHold ? 'Stop Approval' : 'Require Approval') + '</button>';
         }
         if (canBan && !isBan) {
-          actions += '<button type="button" class="rr-btn danger secondary" data-admin-acct-ban="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '" style="padding:6px 8px;font-size:11px;margin:2px;">Ban</button>';
+          actions += '<button type="button" class="rr-btn danger secondary" data-admin-acct-ban="' + escapeHtmlLite(uid) + '" data-email="' + escapeHtmlLite(email) + '">Ban</button>';
         }
-        return '<tr>' +
-          '<td>' + photo + '</td>' +
-          '<td>' + escapeHtmlLite(name) + '</td>' +
-          '<td>' + escapeHtmlLite(email || '—') + '</td>' +
-          '<td><code style="font-size:11px;">' + escapeHtmlLite(uid) + '</code></td>' +
-          '<td>' + escapeHtmlLite(formatAdminWhen(a.createdAt)) + '</td>' +
-          '<td>' + escapeHtmlLite(formatAdminWhen(a.lastLoginAt)) + '</td>' +
-          '<td>' + formatAdminLegalCell(a) + '</td>' +
-          '<td>' + formatAdminCookieCell(a) + '</td>' +
-          '<td>' + escapeHtmlLite(formatInterestRailroads(a.interestedRailroads)) + '</td>' +
-          '<td>' + (badges.join(' ') || '—') + '</td>' +
-          '<td style="white-space:nowrap;">' + actions + '</td>' +
+        const railroads = (Array.isArray(a.interestedRailroads) ? a.interestedRailroads : []).map(interestRailroadLabel).filter(Boolean);
+        const railroadHtml = railroads.length
+          ? '<div class="rr-accounts-railroads">' + railroads.map(function(label, index) { return '<span>' + escapeHtmlLite(label) + (index < railroads.length - 1 ? ',' : '') + '</span>'; }).join(' ') + '</div>'
+          : '<span class="rr-accounts-muted">—</span>';
+        return '<tr class="rr-accounts-row" role="row">' +
+          '<td class="rr-accounts-identity-cell" role="cell"><div class="rr-accounts-identity">' + photo +
+            '<div class="rr-accounts-person">' +
+              '<div class="rr-accounts-name-line"><span class="rr-accounts-name' + (display ? '' : ' is-unnamed') + '">' + escapeHtmlLite(name) + '</span>' +
+                (badges.length ? '<span class="rr-accounts-badges">' + badges.join('') + '</span>' : '') + '</div>' +
+              '<div class="rr-accounts-email">' + escapeHtmlLite(email || '—') + '</div>' +
+              '<div class="rr-accounts-uid"><span>UID</span> <code>' + escapeHtmlLite(uid) + '</code></div>' +
+            '</div></div></td>' +
+          '<td class="rr-accounts-activity" role="cell"><dl class="rr-accounts-times">' +
+            '<div><dt>Last Login</dt><dd>' + escapeHtmlLite(formatAdminWhen(a.lastLoginAt)) + '</dd></div>' +
+            '<div><dt>Created</dt><dd class="rr-accounts-muted">' + escapeHtmlLite(formatAdminWhen(a.createdAt)) + '</dd></div>' +
+          '</dl></td>' +
+          '<td class="rr-accounts-interests" role="cell"><span class="rr-accounts-mobile-label">Interested Railroads</span>' + railroadHtml + '</td>' +
+          '<td class="rr-accounts-legal" role="cell"><span class="rr-accounts-mobile-label">Terms / Privacy</span>' + formatAdminLegalCell(a) + '</td>' +
+          '<td class="rr-accounts-cookies" role="cell"><span class="rr-accounts-mobile-label">Cookies</span>' + formatAdminCookieCell(a) + '</td>' +
+          '<td class="rr-accounts-actions" role="cell"><div class="rr-accounts-action-list">' + actions + '</div></td>' +
           '</tr>';
       }).join('');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr class="rr-accounts-empty-row" role="row"><td colspan="6" role="cell" class="rr-admin-empty">' +
+          (q ? 'No accounts match this filter.' : 'No accounts to show.') + '</td></tr>';
+      }
       const status = document.getElementById('admin-accounts-status');
       if (status) status.textContent = filtered.length + ' of ' + adminAccountsCache.length + ' account(s)';
     }
@@ -5605,6 +6014,8 @@
       const accountsSearch = document.getElementById('admin-accounts-search');
       if (accountsRefresh) accountsRefresh.addEventListener('click', loadAdminAccounts);
       if (accountsSearch) accountsSearch.addEventListener('input', renderAdminAccounts);
+      const accountsSort = document.getElementById('admin-accounts-sort');
+      if (accountsSort) accountsSort.addEventListener('change', renderAdminAccounts);
       const pointsRefresh = document.getElementById('admin-points-refresh');
       const pointsSearch = document.getElementById('admin-points-search');
       const pointsUser = document.getElementById('admin-points-user');
