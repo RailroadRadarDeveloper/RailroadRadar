@@ -68,6 +68,12 @@
   function buildPairs(data) {
     var list = [], seen = {};
     var ov = (data && data.overrides) || {}, orig = (data && data.originals) || {}, disp = (data && data.displays) || {}, alts = (data && data.alts) || {};
+    // These are three different stations. The catalog used the city name "Boston" for all of them.
+    var bostonNames = {
+      'station:amtrak:BON': ['Boston North', 'Boston North Station'],
+      'station:amtrak:BOS': ['Boston South', 'Boston South Station'],
+      'station:amtrak:BBY': ['Boston Back Bay']
+    };
     function add(from, to) {
       from = String(from || '').replace(/\s+/g, ' ').trim();
       to = String(to || '').replace(/\s+/g, ' ').trim();
@@ -79,10 +85,17 @@
       var to = ov[k];
       if (typeof to !== 'string' || !to.trim()) return;
       var o = orig[k];
-      if (o) add(o, to);
-      if (disp[k]) add(disp[k], to);
+      var boston = Object.prototype.hasOwnProperty.call(bostonNames, k) ? bostonNames[k] : null;
+      var generic = function (name) { return !!boston && String(name || '').replace(/\s+/g, ' ').trim() === 'Boston'; };
+      var addName = function (name) { if (!generic(name)) add(name, to); };
+      if (o) addName(o);
+      if (disp[k]) addName(disp[k]);
       var al = alts[k];
-      if (Array.isArray(al)) al.forEach(function (a) { add(a, to); });
+      if (Array.isArray(al)) al.forEach(function (a) { addName(a); });
+      if (boston && (k === 'station:amtrak:BON' || generic(o) || generic(disp[k]) ||
+          (Array.isArray(al) && al.some(generic)))) {
+        boston.forEach(function (name) { add(name, to); });
+      }
       if (!o && !disp[k]) {
         var m = /^[a-z]+:[a-z]+:name:(.+)$/.exec(k);
         if (m) add(m[1], to);

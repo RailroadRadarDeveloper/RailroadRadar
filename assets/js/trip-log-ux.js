@@ -579,7 +579,7 @@
       var meta = 'Train ' + esc(x.num);
       return '<button type="button" class="rr-dep-btn' + (sel ? ' rr-dep-sel' : '') + '" data-i="' + i + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
         '<span class="rr-dep-times">' + fmtClock(x.dep) + ' Departure</span>' +
-        (x.lslCombined && st.railroad === 'amtrak'
+        (x.lslCombined && st.agency === 'amtrak'
           ? '<span class="rr-dep-meta">' + meta + '<span style="display:block;margin-top:2px;font-weight:600;">' + esc(x.lslCombined) + '</span></span>'
           : '<span class="rr-dep-meta">' + meta + '</span>') + '</button>';
     }).join('');

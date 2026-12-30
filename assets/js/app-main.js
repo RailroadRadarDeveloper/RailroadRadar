@@ -17075,6 +17075,30 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
 
           let html = '';
           const render = function(list) { return rrLslRenderedStops(list, lat, lng); };
+
+          // The Boston trains have one continuous route through Albany-Rensselaer.
+          if (!primary) {
+            let route, albany;
+            if (n === '448') {
+              const before = oi > 0 ? own.slice(0, oi) : comp.slice(0, ci);
+              route = before.concat(own.slice(oi));
+              albany = before.length;
+              route = route.map(function(stop) { return Object.assign({}, stop); });
+              if (String(ownRaw[oi].status || '').toLowerCase() === 'station') markDone(route, 0, albany);
+            } else {
+              const after = own.length > oi + 1 ? own.slice(oi + 1) : comp.slice(ci + 1);
+              route = own.slice(0, oi + 1).concat(after).map(function(stop) { return Object.assign({}, stop); });
+              albany = oi;
+              // The Boston section has not reached the shared westward stations yet.
+              if (!left && own.length <= oi + 1) {
+                for (let i = albany + 1; i < route.length; i++) route[i].isCompleted = false;
+              }
+            }
+            if (left) markDone(route, 0, albany + 1);
+            if (/^completed$/i.test(String(t.trainState || ''))) markDone(route, 0, route.length);
+            rrLslMiles(route);
+            return buildStopsHtml(route, lat, lng);
+          }
           const branch = function(trainNum, stops) {
             const isNewYork = trainNum === '48' || trainNum === '49';
             const title = isNewYork ? 'New York Section' : 'Boston Section';
