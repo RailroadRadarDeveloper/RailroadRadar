@@ -1003,7 +1003,8 @@
             <table class="rr-admin-table" id="admin-trips-table">
               <thead>
                 <tr>
-                  <th>When</th>
+                  <th aria-sort="descending">Logged</th>
+                  <th>Trip Date</th>
                   <th>User</th>
                   <th>Railroad(s)</th>
                   <th>Route</th>
@@ -1018,7 +1019,7 @@
             </table>
           </div>
           <p class="rr-modal-hint" id="admin-trips-status">Loading…</p>
-          <p class="rr-modal-hint">Shows the 500 most recent trip logs across all users. Admins can view only (users still own create/update/delete).</p>
+          <p class="rr-modal-hint">Shows the 500 most recently logged trips across all users, newest first. Admins can view only (users still own create/update/delete).</p>
         </div>
 
         <div class="rr-admin-pane" id="admin-pane-survey" data-admin-pane="survey">
@@ -4597,6 +4598,34 @@
     /* Admin trip logs viewer */
     let adminTripsCache = [];
     let adminTripsEmailByUid = {};
+
+    function adminTripLoggedMs(t) {
+      const ts = t && t.createdAt;
+      if (!ts) return null;
+      try {
+        let ms;
+        if (typeof ts.toMillis === 'function') ms = ts.toMillis();
+        else if (typeof ts.toDate === 'function') ms = ts.toDate().getTime();
+        else if (ts instanceof Date) ms = ts.getTime();
+        else if (typeof ts.seconds === 'number') ms = ts.seconds * 1000 + (Number(ts.nanoseconds) || 0) / 1e6;
+        else if (typeof ts === 'string') ms = Date.parse(ts);
+        else if (typeof ts === 'number') ms = ts;
+        else return null;
+        return Number.isFinite(ms) ? ms : null;
+      } catch (_) { return null; }
+    }
+
+    function adminTripLoggedAgo(ms) {
+      const minutes = Math.floor(Math.max(0, Date.now() - ms) / 60000);
+      if (minutes < 1) return 'Just now';
+      if (minutes < 60) return minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+      const days = Math.floor(hours / 24);
+      return days + (days === 1 ? ' day ago' : ' days ago');
+    }
+
+
     async function loadAdminTrips() {
       const tbody = document.getElementById('admin-trips-tbody');
       const status = document.getElementById('admin-trips-status');
@@ -4621,23 +4650,36 @@
           console.warn('[admin] trip logs accounts map failed', acctErr);
         }
         let rows = [];
-        try {
-          const snap = await db.collection('tripLogs').orderBy('startTime', 'desc').limit(500).get();
+        function readRows(snap) {
+          const result = [];
           snap.forEach(function(doc) {
-            rows.push(Object.assign({ id: doc.id }, doc.data() || {}));
+            result.push(Object.assign({ id: doc.id }, doc.data() || {}));
           });
-        } catch (orderErr) {
-          console.warn('[admin] tripLogs orderBy failed, falling back', orderErr);
-          const snap = await db.collection('tripLogs').limit(500).get();
-          snap.forEach(function(doc) {
-            rows.push(Object.assign({ id: doc.id }, doc.data() || {}));
-          });
-          rows.sort(function(a, b) {
-            const ta = Date.parse(a.startTime || a.createdAt || 0) || 0;
-            const tb = Date.parse(b.startTime || b.createdAt || 0) || 0;
-            return tb - ta;
-          });
+          return result;
         }
+        // Read the complete set while it fits, retaining legacy trips without createdAt.
+        rows = readRows(await db.collection('tripLogs').limit(501).get());
+        if (rows.length > 500) {
+          // createdAt has an automatic single-field index; fetch the latest logged trips before limiting.
+          try {
+            const recent = readRows(await db.collection('tripLogs').orderBy('createdAt', 'desc').limit(500).get());
+            const merged = new Map();
+            recent.forEach(function(t) { merged.set(t.id, t); });
+            rows.forEach(function(t) { if (!merged.has(t.id)) merged.set(t.id, t); });
+            rows = Array.from(merged.values());
+          } catch (orderErr) {
+            console.warn('[admin] tripLogs orderBy failed, falling back', orderErr);
+          }
+        }
+        rows.sort(function(a, b) {
+          const ta = adminTripLoggedMs(a);
+          const tb = adminTripLoggedMs(b);
+          if (ta === tb) return 0;
+          if (ta === null) return 1;
+          if (tb === null) return -1;
+          return tb - ta;
+        });
+        rows = rows.slice(0, 500);
         adminTripsCache = rows;
         renderAdminTrips();
         if (status) status.textContent = adminTripsCache.length + ' trip log(s)';
@@ -4806,8 +4848,13 @@
         const miles = (typeof t.miles === 'number' && isFinite(t.miles))
           ? (Math.round(t.miles * 10) / 10)
           : (t.miles != null ? t.miles : '—');
+        const loggedMs = adminTripLoggedMs(t);
+        const loggedCell = loggedMs === null ? '—' :
+          escapeHtmlLite(formatAdminWhen(t.createdAt)) +
+          '<div class="meta">' + escapeHtmlLite(adminTripLoggedAgo(loggedMs)) + '</div>';
         return '<tr>' +
-          '<td>' + escapeHtmlLite(formatAdminWhen(t.startTime || t.createdAt)) + '</td>' +
+          '<td style="white-space:nowrap;">' + loggedCell + '</td>' +
+          '<td style="white-space:nowrap;">' + escapeHtmlLite(formatAdminWhen(t.startTime || t.createdAt)) + '</td>' +
           '<td>' + userCell + '</td>' +
           '<td>' + escapeHtmlLite(rrLabel) + rrExtra + '</td>' +
           '<td>' + route + '</td>' +
