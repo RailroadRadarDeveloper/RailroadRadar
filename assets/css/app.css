@@ -8525,3 +8525,33 @@ html.rr-mytrips-page.rr-theme-dark .rr-tracked-banner-cta { color: #0ac700 !impo
 .train-popup .info-grid > .info-item:first-child:nth-last-child(2) {
   border-bottom: none;
 }
+
+    /* Combined Lake Shore Limited trains */
+    .train-popup-header .rr-lsl-combined {
+      display: block;
+      margin-top: 3px;
+      padding-right: 28px;
+      font-size: 13px;
+      line-height: 1.25;
+      font-weight: 700;
+      font-style: italic;
+      color: inherit;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+    .station-popup .rr-sp-track span.rr-lsl-station {
+      flex-basis: 100%;
+      white-space: normal;
+      color: #1f2433;
+      font-weight: 600;
+    }
+    .stops-list li.rr-lsl-branch {
+      display: block !important;
+      margin-top: 5px;
+      padding: 5px 4px !important;
+      color: #07093e;
+      font-size: 11px !important;
+      font-weight: 700;
+      white-space: normal;
+      border-bottom: 2px solid #0ac700;
+    }

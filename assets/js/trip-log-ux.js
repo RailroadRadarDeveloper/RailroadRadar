@@ -391,7 +391,7 @@
       for (var i = 0; i < pat.length; i += 4) {
         stops.push({ id: tt.stops[pat[i]], dep: start + pat[i + 1], arr: start + pat[i + 2], noPick: !!(pat[i + 3] & 1), noDrop: !!(pat[i + 3] & 2) });
       }
-      out.push({ num: String(t[2]), head: String(t[3] || ''), route: String(tt.routes[t[5]]), stops: stops, prevDay: !!prev });
+      out.push({ num: String(t[2]), head: String(t[3] || ''), route: String(tt.routes[t[5]]), routeName: String((tt.routeNames || {})[String(tt.routes[t[5]])] || ''), stops: stops, prevDay: !!prev });
     });
     return out;
   }
@@ -425,7 +425,14 @@
       else if (depDay !== 0) return;
       var shift = t.prevDay ? -1440 : 0;
       var arr = d.arr != null ? d.arr : d.dep;
-      out.push({ num: t.num, head: t.head, dep: o.dep + shift, arr: arr + shift, route: t.route });
+      var lslCombined = '';
+      if (/^lake\s*shore limited$/i.test(t.routeName || '') && (t.num === '48' || t.num === '49')) {
+        var lslAlb = -1;
+        for (var lk = 0; lk < t.stops.length; lk++) { if (t.stops[lk].id === 'ALB') { lslAlb = lk; break; } }
+        if (lslAlb >= 0 && t.num === '48' && oi <= lslAlb) lslCombined = 'Lake Shore Limited 448 to Boston South';
+        if (lslAlb >= 0 && t.num === '49' && oi >= lslAlb) lslCombined = 'Lake Shore Limited 449 from Boston South';
+      }
+      out.push({ lslCombined: lslCombined, num: t.num, head: t.head, dep: o.dep + shift, arr: arr + shift, route: t.route });
     });
     out.sort(function (a, b) { return a.dep - b.dep || String(a.num).localeCompare(String(b.num)); });
     // Drop duplicates (same train, same time)
@@ -572,7 +579,9 @@
       var meta = 'Train ' + esc(x.num);
       return '<button type="button" class="rr-dep-btn' + (sel ? ' rr-dep-sel' : '') + '" data-i="' + i + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
         '<span class="rr-dep-times">' + fmtClock(x.dep) + ' Departure</span>' +
-        '<span class="rr-dep-meta">' + meta + '</span></button>';
+        (x.lslCombined && st.railroad === 'amtrak'
+          ? '<span class="rr-dep-meta">' + meta + '<span style="display:block;margin-top:2px;font-weight:600;">' + esc(x.lslCombined) + '</span></span>'
+          : '<span class="rr-dep-meta">' + meta + '</span>') + '</button>';
     }).join('');
     if (startIdx > 0 || (showAll && list.length > 8 && date === todayNy)) {
       var b = document.createElement('button');
