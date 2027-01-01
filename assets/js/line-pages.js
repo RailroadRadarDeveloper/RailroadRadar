@@ -423,10 +423,7 @@
     }
     M.el.innerHTML = '';
     var map = L.map(M.el, { scrollWheelZoom: false, zoomSnap: 0.5, attributionControl: true });
-    (window.RRFreeLightLayer ? window.RRFreeLightLayer({ maxZoom: 18 }) :
-      L.tileLayer(API + '/api/mapbox/styles/v1/northeastamtrakrailfanalt/ckyq285h5219a14mpql9jt2r7/tiles/256/{z}/{x}/{y}', {
-        attribution: '© Mapbox © OpenStreetMap contributors', maxZoom: 18, detectRetina: false
-      })).addTo(map);
+    if (window.RRFreeLightLayer) window.RRFreeLightLayer({ maxZoom: 18 }).addTo(map);
     var bounds = [];
     (d.lines || []).forEach(function (l) {
       (l.paths || []).forEach(function (p) { L.polyline(p, { color: l.color, weight: 5, opacity: 1, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(map); bounds = bounds.concat(p); });
