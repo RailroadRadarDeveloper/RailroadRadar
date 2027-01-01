@@ -43,7 +43,6 @@ async function workerRoute(route) {
   const req = route.request();
   const url = new URL(req.url());
   const key = url.pathname + url.search;
-  if (url.pathname.startsWith('/api/mapbox/')) return route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_TILE });
   // Recording only ever reads from the live Worker, and keeps the first answer for each URL so polls stay consistent.
   if (RECORD && req.method() === 'GET' && !fixtures.responses[key]) {
     const res = await route.fetch();
@@ -80,7 +79,7 @@ export async function routeNetwork(context, siteOrigin) {
   await context.route(() => true, (route) => {
     const url = route.request().url();
     if (url.startsWith(siteOrigin + '/')) return route.fallback();
-    // Let the browser load these. A later route can block OpenFreeMap to test the raster fallback.
+    // Let the browser load these. A later route can block OpenFreeMap to test the no-fallback behavior.
     if (/^https:\/\/tiles\.openfreemap\.org\//.test(url)) return route.fallback();
     if (/^https:\/\/[a-z]\.basemaps\.cartocdn\.com\//.test(url)) return route.fallback();
     if (/^https:\/\/tile\.openstreetmap\.org\//.test(url)) return route.fallback();
