@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { routeNetwork } from './network.js';
 
-const LIGHT_STYLE = 'ckyq285h5219a14mpql9jt2r7';
+const isMapbox = (url) => /mapbox/i.test(url);
 
 test.beforeEach(async ({ context, baseURL }) => {
   await routeNetwork(context, baseURL);
@@ -54,7 +54,7 @@ test('main map uses the free light tiles', async ({ page, baseURL }, info) => {
   const credit = page.locator('.leaflet-control-attribution');
   await expect(credit).toContainText('OpenFreeMap');
   await expect(credit).toContainText('OpenStreetMap');
-  expect(seen.urls.filter((url) => url.includes('/api/mapbox/'))).toEqual([]);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
   expect(seen.problems).toEqual([]);
   const browser = (info.project.use && info.project.use.browserName) || 'chromium';
   if (browser !== 'webkit') {
@@ -66,14 +66,14 @@ test('main map uses the free light tiles', async ({ page, baseURL }, info) => {
   const darkTiles = page.waitForRequest((req) => req.url().includes('/assets/maps/free-dark.json'), { timeout: 20_000 });
   await page.evaluate(() => document.getElementById('map-theme-dark').click());
   await darkTiles;
-  expect(seen.urls.filter((url) => url.includes('/api/mapbox/styles/v1/mapbox/dark-v11/'))).toEqual([]);
-  expect(seen.urls.some((url) => url.includes(LIGHT_STYLE))).toBe(false);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
+  expect(seen.urls.some(isMapbox)).toBe(false);
   await expect(page.locator('#map-theme-dark')).toBeChecked();
   const back = page.waitForFunction(() => document.querySelector('#map .maplibregl-canvas'));
   await page.evaluate(() => document.getElementById('map-theme-light').click());
   await back;
   await painted(page, '#map');
-  expect(seen.urls.filter((url) => url.includes(LIGHT_STYLE))).toEqual([]);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
   expect(seen.problems).toEqual([]);
 });
 
@@ -83,7 +83,7 @@ test('line page light map uses OpenFreeMap', async ({ page, baseURL }) => {
   await page.waitForRequest((req) => req.url().includes('tiles.openfreemap.org'), { timeout: 30_000 });
   await painted(page, '#lp-map');
   await expect(page.locator('#lp-map .leaflet-control-attribution')).toContainText('OpenFreeMap');
-  expect(seen.urls.filter((url) => url.includes('/api/mapbox/'))).toEqual([]);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
   expect(seen.problems).toEqual([]);
 });
 
@@ -103,7 +103,7 @@ test('public profile card map uses the free light layer', async ({ page, baseURL
   });
   await page.waitForRequest((req) => req.url().includes('tiles.openfreemap.org'), { timeout: 30_000 });
   await painted(page, '#rr-card-map');
-  expect(seen.urls.filter((url) => url.includes('/api/mapbox/'))).toEqual([]);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
   expect(seen.problems).toEqual([]);
 });
 
@@ -118,20 +118,24 @@ test('one missing OpenFreeMap tile does not fall back', async ({ page, context, 
   await page.waitForRequest((req) => req.url().includes('tiles.openfreemap.org') && req.url().endsWith('.pbf'), { timeout: 30_000 });
   await painted(page, '#map');
   await page.waitForTimeout(1000);
-  expect(seen.urls.filter((url) => url.includes(LIGHT_STYLE))).toEqual([]);
+  expect(seen.urls.filter(isMapbox)).toEqual([]);
   await expect(page.locator('#map .maplibregl-canvas')).toHaveCount(1);
   await expect(page.locator('.leaflet-control-attribution')).toContainText('OpenFreeMap');
 });
 
-test('blocked OpenFreeMap falls back to the Mapbox light proxy', async ({ page, context, baseURL }) => {
+test('blocked OpenFreeMap never requests Mapbox and the loading screen still clears', async ({ page, context, baseURL }) => {
   const seen = track(page, baseURL);
   await context.unrouteAll({ behavior: 'ignoreErrors' });
   await page.route(/https:\/\/tiles\.openfreemap\.org\//, (route) => route.abort('failed'));
-  const fallback = page.waitForRequest((req) => req.url().includes(LIGHT_STYLE), { timeout: 25_000 });
+  const started = Date.now();
   await page.goto('/map/');
-  await fallback;
-  await expect(page.locator('#map .leaflet-tile')).toHaveCount(1, { timeout: 10_000 }).catch(() => {});
-  const tile = page.locator('#map img.leaflet-tile[src*="' + LIGHT_STYLE + '"]');
-  await expect(tile.first()).toBeAttached();
+  await page.waitForFunction(() => {
+    const el = document.getElementById('loading-screen') || document.querySelector('.loading-screen, #loading');
+    return !el || el.hidden || getComputedStyle(el).display === 'none' || getComputedStyle(el).opacity === '0';
+  }, null, { timeout: 40_000 });
+  expect(Date.now() - started).toBeLessThan(40_000);
+  await page.waitForTimeout(1000);
+  expect(seen.urls.filter((url) => /mapbox/i.test(url))).toEqual([]);
+  await expect(page.locator('#map img.leaflet-tile')).toHaveCount(0);
   expect(seen.urls.some((url) => url.includes('basemaps.cartocdn.com') || url.includes('tile.openstreetmap.org'))).toBe(false);
 });

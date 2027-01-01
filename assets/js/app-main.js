@@ -2415,14 +2415,14 @@
     // All trip card/detail maps use the same free light style as the main map.
     function rrTripMapTileLayer(opts) {
       if (window.RRFreeLightLayer) return window.RRFreeLightLayer(opts);
-      var o = opts || {};
-      var base = String(window.RR_TRIP_API_BASE || 'https://railroadradar-proxy.railroadradar.workers.dev').replace(/\/+$/, '');
-      return L.tileLayer(base + '/api/mapbox/styles/v1/northeastamtrakrailfanalt/ckyq285h5219a14mpql9jt2r7/tiles/256/{z}/{x}/{y}', {
-        attribution: '© Mapbox © OpenStreetMap contributors',
-        detectRetina: false,
-        maxZoom: o.maxZoom != null ? o.maxZoom : 20,
-        opacity: o.opacity != null ? o.opacity : 1
-      });
+      return rrPlainBasemapLayer();
+    }
+    // Used only if the free basemap script did not load. Draws nothing and makes no tile requests.
+    function rrPlainBasemapLayer() {
+      return new (L.Layer.extend({
+        onAdd: function() { var self = this; setTimeout(function() { self.fire('fallback'); }, 0); },
+        onRemove: function() {}
+      }))();
     }
     const tripLogDataById = Object.create(null); // tripId -> trip data (for detail view)
     let tripDetailMap = null;
@@ -4282,7 +4282,7 @@ function tripCardStationDotIcon() {
       await new Promise(function(r) { setTimeout(r, 160); });
       let dataUrl;
       try {
-        // Prefer full overlay (map + panel). Same-origin /api/mapbox tiles avoid canvas taint.
+        // Prefer full overlay (map + panel).
         dataUrl = await lib.toPng(overlay, {
           pixelRatio: Math.min(2, window.devicePixelRatio || 2),
           cacheBust: true,
@@ -9447,14 +9447,8 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const done = function() { rrMarkLoadReady('base'); };
         layer.on('load', done); // vector basemap: first idle after tiles rendered
         layer.on('fallback', function() {
-          // OpenFreeMap failed; the Mapbox raster fallback is used instead.
-          const fb = layer._fallback;
-          if (fb && typeof fb.on === 'function') {
-            fb.on('load', done);
-            // If the fallback tiles fail too, there is no basemap to wait for.
-            let tileErrors = 0;
-            fb.on('tileerror', function() { if (++tileErrors >= 3) done(); });
-          } else done();
+          // OpenFreeMap failed and there is no fallback basemap; stop waiting for it.
+          done();
         });
       }
       async function withTimeout(promise, ms, label) {
@@ -9485,7 +9479,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           });
         } catch (_) {}
       }
-      // Keep the Mapbox and OpenStreetMap credits above the footer, which covers the bottom of the map.
+      // Keep the OpenFreeMap and OpenStreetMap credits above the footer, which covers the bottom of the map.
       function rrSyncFooterHeight() {
         const f = document.querySelector('.footer');
         document.documentElement.style.setProperty('--rr-footer-h', (f && f.getClientRects().length ? f.offsetHeight : 0) + 'px');
@@ -9887,22 +9881,12 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         return Object.assign({ maxWidth: 350, minWidth: 240, closeOnClick: true, autoClose: true, closeButton: true }, pad);
       }
 
-      // Free OpenFreeMap vector basemaps. Mapbox raster is only the fallback inside each layer.
+      // Free OpenFreeMap vector basemaps, with no raster fallback.
       const freeLightLayer = rrTripMapTileLayer({ maxZoom: 20 });
-      const mapboxDarkUrl = apiUrl('/api/mapbox/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}');
       const freeDarkLayer = window.RRFreeDarkLayer
         ? window.RRFreeDarkLayer({ maxZoom: 20 })
-        : L.tileLayer(mapboxDarkUrl, {
-          attribution: '© Mapbox © OpenStreetMap contributors',
-          detectRetina: false,
-          maxZoom: 20,
-          keepBuffer: 2,
-          updateWhenIdle: true,
-          updateWhenZooming: false,
-          errorTileUrl: EMPTY_TILE
-        });
+        : rrPlainBasemapLayer();
       let currentTheme = 'light';
-      let usingMapboxFallback = false;
       let currentBaseLayer = freeLightLayer;
       currentBaseLayer.addTo(map);
       rrWatchBasemapReady(freeLightLayer);
@@ -9913,26 +9897,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           "Alt Light": freeLightLayer
         }
       ).addTo(map);
-      // Each free layer falls back to its Mapbox raster only if OpenFreeMap fails to load.
-      let mapboxTileErrorTimes = [];
-      let mapboxTileErrorLogged = false;
-      function onMapboxTileError(e) {
-        if (!mapboxTileErrorLogged) {
-          mapboxTileErrorLogged = true;
-          try {
-            console.warn('[RailroadRadar] Mapbox tile error', e && e.tile && e.tile.src);
-          } catch (_) {}
-        }
-        const now = Date.now();
-        mapboxTileErrorTimes.push(now);
-        mapboxTileErrorTimes = mapboxTileErrorTimes.filter(function(t) { return now - t < 10000; });
-        if (usingMapboxFallback || mapboxTileErrorTimes.length <= 1) return;
-        usingMapboxFallback = true;
-        try {
-          console.warn('[RailroadRadar] Mapbox dark fallback tiles are failing');
-        } catch (_) {}
-      }
-      if (freeDarkLayer.on) freeDarkLayer.on('tileerror', onMapboxTileError);
       function layerForTheme(theme) {
         return theme === 'light' ? freeLightLayer : freeDarkLayer;
       }
@@ -9961,11 +9925,6 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         const name = (e && e.name) || '';
         if (/light|openstreetmap|^osm$/i.test(name) && !/dark/i.test(name)) currentTheme = 'light';
         else currentTheme = 'dark';
-        if (name === 'Alt Light' || name === 'Dark' || name === 'Light') {
-          usingMapboxFallback = false;
-          mapboxTileErrorTimes = [];
-          mapboxTileErrorLogged = false;
-        }
         currentBaseLayer = e.layer;
         const darkRadio = document.getElementById('map-theme-dark');
         const lightRadio = document.getElementById('map-theme-light');

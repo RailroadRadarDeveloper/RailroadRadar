@@ -1,14 +1,12 @@
 /* Shared free basemap. MapLibre GL JS 6.17.0 + maplibre-gl-leaflet 0.1.4 are vendored.
  * Light and dark both use OpenFreeMap. Noninteractive cards become snapshots so a long
- * MyTrips list cannot exhaust GPU contexts. Mapbox raster is used only when OpenFreeMap fails.
+ * MyTrips list cannot exhaust GPU contexts. There is no paid or third-party raster fallback:
+ * if OpenFreeMap fails, the map keeps its plain land color and fires 'fallback'.
  */
 (function () {
   'use strict';
   var root = '/assets/vendor/maplibre/';
   var credit = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
-  var MAPBOX_LIGHT = 'https://railroadradar-proxy.railroadradar.workers.dev/api/mapbox/styles/v1/northeastamtrakrailfanalt/ckyq285h5219a14mpql9jt2r7/tiles/256/{z}/{x}/{y}';
-  var MAPBOX_DARK = 'https://railroadradar-proxy.railroadradar.workers.dev/api/mapbox/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}';
-  var MAPBOX_ATTR = '© Mapbox © OpenStreetMap contributors';
   var resources, snapshotQueue = Promise.resolve();
   function script(url) {
     return new Promise(function (resolve, reject) {
@@ -53,12 +51,12 @@
     if (/\.pbf(\?|$)/i.test(url)) return true;
     return false;
   }
-  function makeFreeLayer(styleUrl, fallbackTiles, land) {
+  function makeFreeLayer(styleUrl, land) {
     return function (options) {
     var L = window.L, opts = options || {};
     var FreeLayer = L.Layer.extend({
       options: { attribution: credit, minZoom: 0, maxZoom: 20 },
-      initialize: function () { L.setOptions(this, opts); this._generation = 0; this._styleUrl = styleUrl; this._fallbackTiles = fallbackTiles; this._land = land; },
+      initialize: function () { L.setOptions(this, opts); this._generation = 0; this._styleUrl = styleUrl; this._land = land; },
       getAttribution: function () { return credit; },
       onAdd: function (map) {
         this._snapshot = opts.snapshot === true || map.options.dragging === false;
@@ -75,7 +73,7 @@
         map.off('moveend resize', this._refresh);
         this._clearVector();
         if (this._image) { map.removeLayer(this._image); this._image = null; }
-        if (this._fallback) { map.removeLayer(this._fallback); this._fallback = null; }
+        this._gaveUp = false;
         this._mapRef = null;
       },
       _clearVector: function () {
@@ -85,7 +83,7 @@
         if (this._release) { this._release(); this._release = null; }
       },
       _schedule: function () {
-        if (this._fallback) return;
+        if (this._gaveUp) return;
         clearTimeout(this._debounce);
         var self = this;
         this._debounce = setTimeout(function () { self._render(); }, 80);
@@ -148,7 +146,7 @@
           if (vector.getContainer) vector.getContainer().style.background = self._land;
           var gl = vector.getMaplibreMap(), rendered = false;
           var fail = function (why) {
-            try { console.warn('[RailroadRadar] Free map falling back', why || ''); } catch (_) {}
+            try { console.warn('[RailroadRadar] Free map unavailable', why || ''); } catch (_) {}
             if (self._vector === vector) self._useFallback();
           };
           gl.on('error', function (ev) {
@@ -200,22 +198,20 @@
           if (this._mapRef === map && generation === this._generation) this._useFallback();
         }
       },
+      // No raster fallback: leave the plain land color and tell listeners the basemap gave up.
       _useFallback: function () {
         var map = this._mapRef;
-        if (!map || this._fallback) return;
+        if (!map || this._gaveUp) return;
+        this._gaveUp = true;
         this._clearVector();
         if (this._image) { map.removeLayer(this._image); this._image = null; }
-        var fallback = this._fallback = L.tileLayer(this._fallbackTiles, {
-          attribution: MAPBOX_ATTR,
-          maxZoom: opts.maxZoom || 20, detectRetina: false, opacity: opts.opacity == null ? 1 : opts.opacity
-        });
-        fallback.addTo(map);
+        try { map.getContainer().style.background = this._land; } catch (_) {}
         this.fire('fallback');
       }
     });
     return new FreeLayer();
     };
   }
-  window.RRFreeLightLayer = makeFreeLayer('/assets/maps/free-light.json', MAPBOX_LIGHT, 'hsl(40, 48%, 92%)');
-  window.RRFreeDarkLayer = makeFreeLayer('/assets/maps/free-dark.json', MAPBOX_DARK, 'hsl(222, 36%, 11%)');
+  window.RRFreeLightLayer = makeFreeLayer('/assets/maps/free-light.json', 'hsl(40, 48%, 92%)');
+  window.RRFreeDarkLayer = makeFreeLayer('/assets/maps/free-dark.json', 'hsl(222, 36%, 11%)');
 })();

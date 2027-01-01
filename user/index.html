@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="/assets/js/free-light-map.js?v=378ffd0f51"></script>
+  <script src="/assets/js/free-light-map.js?v=24407985d4"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
   <style>
@@ -140,7 +140,7 @@
   <script src="/assets/js/trip-stations.js"></script>
   <script src="/assets/js/trip-miles.js?v=16ff83d4dd"></script>
   <script>
-  /* Public profile trip maps — station catalogs + Mapbox tiles parity with My Trips */
+  /* Public profile trip maps — station catalogs + free basemap parity with My Trips */
   (function () {
     /* Halloween (Oct 31 by the visitor's own clock): the MBTA Newburyport/Rockport Line draws orange. Date only, so it reverts on Nov 1. */
     function rrHalloweenLineColor(agency, routeId, color) {
@@ -396,14 +396,8 @@ const MBTA_TRIP_CHILD_TO_PLACE = {"BNT-0000":"place-north","NEC-2287":"place-sst
     }
     function rrTripMapTileLayer(opts) {
       if (window.RRFreeLightLayer) return window.RRFreeLightLayer(opts);
-      const o = opts || {};
-      const base = String(window.RR_TRIP_API_BASE || 'https://railroadradar-proxy.railroadradar.workers.dev').replace(/\/+$/, '');
-      return L.tileLayer(base + '/api/mapbox/styles/v1/northeastamtrakrailfanalt/ckyq285h5219a14mpql9jt2r7/tiles/256/{z}/{x}/{y}', {
-        attribution: '© Mapbox © OpenStreetMap contributors',
-        detectRetina: false,
-        maxZoom: o.maxZoom != null ? o.maxZoom : 20,
-        opacity: o.opacity != null ? o.opacity : 1
-      });
+      // The free basemap script did not load: draw nothing and make no tile requests.
+      return new (L.Layer.extend({ onAdd: function() {}, onRemove: function() {} }))();
     }
 
     function getTripLogStations(railroad) {

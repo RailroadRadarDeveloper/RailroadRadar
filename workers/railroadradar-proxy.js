@@ -4,7 +4,6 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 var MTA_BASE = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds";
 var MBTA_BASE = "https://api-v3.mbta.com";
-var MAPBOX_BASE = "https://api.mapbox.com";
 var AMTRAK_URL = "https://api.amtraker.com/v3/trains";
 var AMTRAK_ALERTS_URL = "https://asm-backend.transitdocs.com/gtfs/amtrak";
 var NJT_BASE = "https://raildata.njtransit.com/api/TrainData";
@@ -3643,7 +3642,6 @@ var worker_default = {
             "/api/mta/mnr",
             "/api/mta/lirr",
             "/api/mta/alerts",
-            "/api/mapbox/*",
             "/api/amtrak/trains",
             "/api/amtrak/alerts",
             "/api/ask",
@@ -3690,52 +3688,6 @@ var worker_default = {
         const upstream = new URL(MBTA_BASE + rest);
         url.searchParams.forEach((v, k) => upstream.searchParams.set(k, v));
         return await proxyBinary(upstream.toString(), { "x-api-key": key }, cors, 15);
-      }
-      if (path === "/api/mapbox" || path.startsWith("/api/mapbox/")) {
-        const token = env.MAPBOX_TOKEN;
-        if (!token) {
-          return new Response("MAPBOX_TOKEN secret not set", { status: 500, headers: cors });
-        }
-        const rest = path === "/api/mapbox" ? "/" : path.slice("/api/mapbox".length);
-        const upstream = new URL(MAPBOX_BASE + rest);
-        url.searchParams.forEach((v, k) => {
-          if (k !== "access_token")
-            upstream.searchParams.set(k, v);
-        });
-        upstream.searchParams.set("access_token", token);
-        // Raster tiles are tied to a versioned style/tile URL and can be reused by browsers
-        // and Cloudflare for a day. This prevents repeat visits from invoking the Worker.
-        const isRasterTile = /\/styles\/v1\/[^/]+\/[^/]+\/tiles\/256\//.test(rest);
-        const tileTtl = 86400;
-        const res = await fetch(upstream.toString(), {
-          cf: { cacheTtl: isRasterTile ? tileTtl : 3600, cacheEverything: true }
-        });
-        if (!res.ok) {
-          const errText = await res.text();
-          const statusLine = `Mapbox upstream ${res.status}${res.statusText ? " " + res.statusText : ""}`;
-          return new Response(
-            statusLine + ": " + errText.slice(0, 500),
-            {
-              status: res.status,
-              headers: {
-                ...cors,
-                "Content-Type": "text/plain; charset=utf-8",
-                "Cache-Control": "no-store"
-              }
-            }
-          );
-        }
-        const body = await res.arrayBuffer();
-        return new Response(body, {
-          status: 200,
-          headers: {
-            ...cors,
-            "Content-Type": res.headers.get("Content-Type") || "image/png",
-            "Cache-Control": isRasterTile
-              ? "public, max-age=86400, s-maxage=86400, immutable"
-              : "public, max-age=3600, s-maxage=3600"
-          }
-        });
       }
       if (path === "/api/njt/vehicles" || path === "/njt/vehicles") {
         const cached = await njtReadCache(NJT_VEHICLES_CACHE_URL);
@@ -3787,7 +3739,7 @@ var worker_default = {
         }
       }
       return new Response(
-        "Not found. Try /health, /api/mbta/*, /api/mta/mnr, /api/mta/lirr, /api/mta/alerts, /api/mapbox/*, /api/amtrak/trains, /api/amtrak/alerts, /api/njt/*, /api/schedules",
+        "Not found. Try /health, /api/mbta/*, /api/mta/mnr, /api/mta/lirr, /api/mta/alerts, /api/amtrak/trains, /api/amtrak/alerts, /api/njt/*, /api/schedules",
         { status: 404, headers: cors }
       );
     } catch (err) {
