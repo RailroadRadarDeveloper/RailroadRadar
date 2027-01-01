@@ -4438,7 +4438,7 @@
       border-left-color: rgba(255, 255, 255, 0.55);
       color: #fff;
     }
-    /* Map stays Mapbox dark — do not paint rail color onto map chrome */
+    /* Map stays dark — do not paint rail color onto map chrome */
 
     /* Trip route to-word */
     .trip-route-to {
