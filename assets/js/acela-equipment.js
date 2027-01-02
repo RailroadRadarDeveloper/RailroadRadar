@@ -75,7 +75,17 @@
         if (!fs) { loaded = true; resolve(reports); return; }
         var day = easternDate(new Date());
         var run = function () { return fs.collection(COLLECTION).where('until', '>=', day).limit(500).get(); };
-        var read = (window.rrFsCache && window.rrFsCache.query) ? window.rrFsCache.query('acelaEquipment:' + day, window.rrFsCache.PUBLIC_TTL, run) : run();
+        var read = (window.rrFsCache && window.rrFsCache.getPublicReports)
+          ? window.rrFsCache.getPublicReports().then(function (b) {
+              if (b && Array.isArray(b.acelaEquipment)) {
+                var filtered = b.acelaEquipment.filter(function (row) {
+                  return row && row.data && String(row.data.until || '') >= day;
+                });
+                return window.rrFsCache.snapFromRows(filtered);
+              }
+              return window.rrFsCache.query('acelaEquipment:' + day, window.rrFsCache.PUBLIC_TTL, run);
+            })
+          : ((window.rrFsCache && window.rrFsCache.query) ? window.rrFsCache.query('acelaEquipment:' + day, window.rrFsCache.PUBLIC_TTL, run) : run());
         read.then(function (snap) {
           reports = snap.docs.map(function (d) { var x = d.data() || {}; x.id = d.id; return x; });
           loaded = true; resolve(reports);

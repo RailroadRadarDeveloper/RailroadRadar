@@ -823,7 +823,7 @@
     }
     // A "not banned" answer is reused for 10 minutes within the same tab session, so reloads and
     // page switches do not re-read bannedUsers/bannedEmails. Report and trip-log submits pass fresh=true.
-    const RR_BAN_CHECK_TTL_MS = 10 * 60 * 1000;
+    const RR_BAN_CHECK_TTL_MS = 30 * 60 * 1000;
     async function checkUserBanned(user, fresh) {
       // After rules: non-admins may only read bannedUsers/{ownUid}. Do not query by email.
       if (!db || !user) return null;
@@ -831,7 +831,7 @@
       const banKey = 'rrBanOk:' + uid;
       if (!fresh) {
         try {
-          const at = Number(sessionStorage.getItem(banKey) || 0);
+          const at = Number(localStorage.getItem(banKey) || sessionStorage.getItem(banKey) || 0);
           if (at && Date.now() - at < RR_BAN_CHECK_TTL_MS) return null;
         } catch (_) {}
       }
@@ -853,7 +853,7 @@
         failed = true;
         console.warn('[bannedEmails] check failed', err);
       }
-      if (!failed) { try { sessionStorage.setItem(banKey, String(Date.now())); } catch (_) {} }
+      if (!failed) { try { localStorage.setItem(banKey, String(Date.now())); sessionStorage.setItem(banKey, String(Date.now())); } catch (_) {} }
       return null;
     }
     function escapeHtmlLite(s) {
@@ -907,7 +907,10 @@
         if (force !== true && verifiedReportersLoadedAt && Date.now() - verifiedReportersLoadedAt < RR_PUBLIC_CACHE_TTL_MS - 5000) return;
         let rows = force === true ? null : rrPublicCacheGet('rrCacheVerifiedReporters');
         if (!rows) {
-          const snap = await rrFsQuery('verifiedReporters', RR_FS_PUBLIC_TTL, function() { return db.collection('verifiedReporters').get(); }, force === true);
+          const pubVR = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(force === true) : null;
+        const snap = (pubVR && Array.isArray(pubVR.verifiedReporters))
+          ? window.rrFsCache.snapFromRows(pubVR.verifiedReporters)
+          : await rrFsQuery('verifiedReporters', RR_FS_PUBLIC_TTL, function() { return db.collection('verifiedReporters').get(); }, force === true);
           rows = [];
           snap.forEach(function(doc) {
             const data = doc.data() || {};
@@ -7653,54 +7656,26 @@ function closeTripDetailView(opts) {
         return;
       }
       rrSpecialShareMapStarted = true;
-      try {
-        rrSpecialShareUnsub = db.collection('specialMoveShares')
-          .where('active', '==', true)
-          .where('expireAt', '>', firebase.firestore.Timestamp.fromMillis(Date.now() - 5 * 60 * 1000))
-          .onSnapshot(function(snap) {
-            S._errors = 0;
-            try { rrSpecialApplyDocs(snap.docs || []); } catch (e) {
-              console.warn('[special-share] apply failed', e);
-            }
-          }, function(err) {
-            console.warn('[special-share] listen failed', err);
-            rrSpecialShareMapStarted = false;
-            rrSpecialShareUnsub = null;
-            // Back off and retry a few times (offline / transient); never spin.
-            S._errors = (S._errors || 0) + 1;
-            if (S._errors <= 5) {
-              setTimeout(function() { try { rrSpecialStartMapListener(); } catch (_) {} }, Math.min(60000, 5000 * S._errors));
-            }
-          });
-      } catch (e) {
-        console.warn('[special-share] listener start failed', e);
-        rrSpecialShareMapStarted = false;
-      }
-      // A hidden tab keeps a listener billed for every location ping. Detach while hidden and
-      // re-attach (which re-reads the current shares) as soon as the tab is visible again.
-      if (!S._visBound) {
-        S._visBound = true;
-        document.addEventListener('visibilitychange', function() {
-          if (document.visibilityState === 'hidden') {
-            clearTimeout(S._hideTimer);
-            S._hideTimer = setTimeout(function() {
-              S._hideTimer = null;
-              if (document.visibilityState !== 'hidden' || !rrSpecialShareUnsub) return;
-              try { rrSpecialShareUnsub(); } catch (_) {}
-              rrSpecialShareUnsub = null;
-              rrSpecialShareMapStarted = false;
-              S._paused = true;
-            }, 0);
-          } else {
-            clearTimeout(S._hideTimer);
-            S._hideTimer = null;
-            if (S._paused) {
-              S._paused = false;
-              try { rrSpecialStartMapListener(); } catch (_) {}
-            }
+      async function pollSpecialShares() {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        try {
+          const snap = await db.collection('specialMoveShares')
+            .where('active', '==', true)
+            .where('expireAt', '>', firebase.firestore.Timestamp.fromMillis(Date.now() - 5 * 60 * 1000))
+            .limit(20)
+            .get();
+          S._errors = 0;
+          try { rrSpecialApplyDocs(snap.docs || []); } catch (e) {
+            console.warn('[special-share] apply failed', e);
           }
-        });
+        } catch (err) {
+          console.warn('[special-share] poll failed', err);
+          S._errors = (S._errors || 0) + 1;
+        }
       }
+      pollSpecialShares();
+      const pollId = setInterval(pollSpecialShares, 3 * 60 * 1000);
+      rrSpecialShareUnsub = function() { clearInterval(pollId); };
       // Refresh Last ping labels / drop expired or stale pins between snapshots (one timer only)
       if (!S._timer) {
         try {
@@ -10001,7 +9976,10 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         try {
           let docs = (arguments[0] === true) ? null : rrPublicCacheGet('rrCacheSpecialUnits');
           if (!docs) {
-            const fsSnap = await rrFsQuery('specialUnits', (window.rrFsCache && window.rrFsCache.ROSTER_TTL) || (10 * 60 * 1000), function() { return db.collection('specialUnits').get(); }, arguments[0] === true);
+            const pubSU = (window.rrFsCache && window.rrFsCache.getPublicRoster) ? await window.rrFsCache.getPublicRoster(arguments[0] === true) : null;
+            const fsSnap = (pubSU && Array.isArray(pubSU.specialUnits))
+              ? window.rrFsCache.snapFromRows(pubSU.specialUnits)
+              : await rrFsQuery('specialUnits', (window.rrFsCache && window.rrFsCache.ROSTER_TTL) || (10 * 60 * 1000), function() { return db.collection('specialUnits').get(); }, arguments[0] === true);
             docs = [];
             fsSnap.forEach(function(doc) {
               const d = doc.data() || {};
@@ -11310,19 +11288,70 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           if (!pending) { clearInterval(rrHeartWatchTimer); rrHeartWatchTimer = null; }
         }, 400);
       }
+      let rrMyHeartsUid = '';
+      let rrMyHeartsSet = null;
+      let rrMyHeartsPromise = null;
+      async function rrGetMyHeartSet(user) {
+        if (!user || !user.uid || !db) return null;
+        if (rrMyHeartsUid === user.uid && rrMyHeartsSet) return rrMyHeartsSet;
+        const sKey = 'rrMyHearts:' + user.uid;
+        try {
+          const raw = sessionStorage.getItem(sKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.ids) && Date.now() - Number(parsed.at || 0) < 30 * 60 * 1000) {
+              rrMyHeartsUid = user.uid;
+              rrMyHeartsSet = new Set(parsed.ids);
+              return rrMyHeartsSet;
+            }
+          }
+        } catch (_) {}
+        if (rrMyHeartsPromise && rrMyHeartsUid === user.uid) return rrMyHeartsPromise;
+        rrMyHeartsUid = user.uid;
+        rrMyHeartsPromise = db.collection('reportHearts').where('uid', '==', user.uid).limit(200).get().then(function(snap) {
+          const ids = [];
+          snap.forEach(function(d) {
+            const rid = String((d.data() || {}).reportId || '').trim();
+            if (rid) ids.push(rid);
+          });
+          rrMyHeartsSet = new Set(ids);
+          try { sessionStorage.setItem(sKey, JSON.stringify({ at: Date.now(), ids: ids })); } catch (_) {}
+          rrMyHeartsPromise = null;
+          return rrMyHeartsSet;
+        }).catch(function() {
+          rrMyHeartsPromise = null;
+          return rrMyHeartsSet || new Set();
+        });
+        return rrMyHeartsPromise;
+      }
+      function rrRememberMyHeart(uid, reportId, added) {
+        if (!uid || !reportId) return;
+        if (rrMyHeartsUid !== uid || !rrMyHeartsSet) { rrMyHeartsUid = uid; rrMyHeartsSet = new Set(); }
+        if (added) rrMyHeartsSet.add(reportId);
+        else rrMyHeartsSet.delete(reportId);
+        try { sessionStorage.setItem('rrMyHearts:' + uid, JSON.stringify({ at: Date.now(), ids: Array.from(rrMyHeartsSet) })); } catch (_) {}
+      }
       async function rrLoadReportHeartState(reportId, force) {
-        if (!db || !reportId) return;
+        if (!reportId) return;
         const old = rrReportHeartCache[reportId] || {};
-        if (old.loading || (!force && old.loaded && Date.now() - (old.at || 0) < 30000)) return;
+        if (old.loading || (!force && old.loaded && Date.now() - (old.at || 0) < 120000)) return;
         rrReportHeartCache[reportId] = Object.assign({}, old, { loading: true });
         try {
-          const snap = await db.collection('reportHearts').where('reportId', '==', reportId).get();
           const user = currentUser || (auth && auth.currentUser) || null;
+          const pub = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(false) : null;
+          if (pub && pub.reportHearts && pub.reportHearts.counts) {
+            const count = Number(pub.reportHearts.counts[reportId] || 0);
+            const mineSet = user ? await rrGetMyHeartSet(user) : null;
+            rrReportHeartCache[reportId] = { count: count, mine: !!(mineSet && mineSet.has(reportId)), loaded: true, loading: false, at: Date.now() };
+            rrUpdateHeartButtons(reportId);
+            return;
+          }
+          if (!db) { rrReportHeartCache[reportId] = Object.assign({}, old, { loading: false }); return; }
+          const snap = await db.collection('reportHearts').where('reportId', '==', reportId).get();
           rrReportHeartCache[reportId] = { count: snap.size, mine: !!(user && snap.docs.some(function(d) { return (d.data() || {}).uid === user.uid; })), loaded: true, loading: false, at: Date.now() };
           rrUpdateHeartButtons(reportId);
         } catch (e) {
-          // Remember the failure for a minute; otherwise every popup re-render asked again.
-          rrReportHeartCache[reportId] = Object.assign({}, old, { loading: false, loaded: true, at: Date.now() - 30000 + 60000 });
+          rrReportHeartCache[reportId] = Object.assign({}, old, { loading: false, loaded: true, at: Date.now() - 60000 });
           console.warn('[report-hearts] load failed', e);
         }
       }
@@ -11355,8 +11384,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
             });
           }
           await batch.commit();
+          const wasAdded = !existing.exists;
+          const myLbl = wasAdded ? rrHeartMyLabel(user) : rrHeartMyLabel(user);
+          rrRememberMyHeart(user.uid, reportId, wasAdded);
+          if (window.rrFsCache && window.rrFsCache.patchPublicHeart) {
+            window.rrFsCache.patchPublicHeart(reportId, wasAdded ? 1 : -1, myLbl, wasAdded);
+          }
           delete rrHeartListCache[reportId];
-          await rrLoadReportHeartState(reportId, true);
+          const prevC = rrReportHeartCache[reportId] || { count: 0 };
+          rrReportHeartCache[reportId] = { count: Math.max(0, Number(prevC.count || 0) + (wasAdded ? 1 : -1)), mine: wasAdded, loaded: true, loading: false, at: Date.now() };
+          rrUpdateHeartButtons(reportId);
         } catch (e) {
           console.error('[report-hearts] update failed', e);
           showNotification((e && e.code === 'permission-denied') ? 'You cannot appreciate your own report, or your account is not eligible.' : 'Could not update appreciation. Please try again.', 'error');
@@ -11479,7 +11516,14 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         rrHeartListRender(row, [], 'Loading\u2026');
         try {
           let entry = rrHeartListCache[reportId];
-          if (!entry || Date.now() - entry.at > 60000) {
+          if (!entry || Date.now() - entry.at > 120000) {
+            const pubH = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(false) : null;
+            if (pubH && pubH.reportHearts && pubH.reportHearts.labels) {
+              const names = Array.isArray(pubH.reportHearts.labels[reportId]) ? pubH.reportHearts.labels[reportId].slice() : [];
+              entry = rrHeartListCache[reportId] = { names: names, at: Date.now() };
+            }
+          }
+          if (!entry || Date.now() - entry.at > 120000) {
             const snap = await db.collection('reportHearts').where('reportId', '==', reportId).get();
             const names = [];
             const unlabeled = [];
@@ -11864,24 +11908,44 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           return;
         }
         try {
-          const col = db.collection('trainReports');
           const today = nyServiceDateToday();
-          const snaps = await Promise.all([
-            rrFsQuery('trainReports:day:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '==', today).get(); }, !!force),
-            rrFsQuery('trainReports:mbta', RR_FS_REPORTS_TTL, function() { return col.where('agency', '==', 'mbta').get(); }, !!force),
-            rrFsQuery('trainReports:future:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>', today).get(); }, !!force)
-          ]);
-          trainReportsBaseRows = trainReportRows(snaps);
-          rebuildAllTrainReports();
-          try {
-            const priorFrom = nyServiceDatePlusDays(-RR_PRIOR_REPORT_DAYS);
-            const priorSnap = await rrFsQuery('trainReports:prior:' + today, RR_FS_REPORTS_TTL, function() {
-              return col.where('serviceDate', '>=', priorFrom).where('serviceDate', '<', today).get();
-            }, !!force);
-            trainReportsPriorRows = trainReportRows([priorSnap]).filter(function(rep) { return rep && normalizeAgency(rep.agency) !== 'mbta'; });
-          } catch (priorErr) {
-            trainReportsPriorRows = [];
-            console.warn('[trainReports] Earlier-day reports unavailable', priorErr && priorErr.message);
+          const priorFrom = nyServiceDatePlusDays(-RR_PRIOR_REPORT_DAYS);
+          const pubTR = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(!!force) : null;
+          if (pubTR && Array.isArray(pubTR.trainReports)) {
+            const allRows = trainReportRows([window.rrFsCache.snapFromRows(pubTR.trainReports)]);
+            trainReportsBaseRows = allRows.filter(function(rep) {
+              if (!rep) return false;
+              const sd = String(rep.serviceDate || '');
+              return sd === today || sd > today || normalizeAgency(rep.agency) === 'mbta';
+            });
+            trainReportsPriorRows = allRows.filter(function(rep) {
+              if (!rep || normalizeAgency(rep.agency) === 'mbta') return false;
+              const sd = String(rep.serviceDate || '');
+              return sd >= priorFrom && sd < today;
+            });
+            trainReportsFullRows = allRows;
+            trainReportsFullFetchedAt = Date.now();
+            trainReportsHistoryRows = allRows;
+            trainReportsHistoryFetchedAt = Date.now();
+            rebuildAllTrainReports();
+          } else {
+            const col = db.collection('trainReports');
+            const snaps = await Promise.all([
+              rrFsQuery('trainReports:day:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '==', today).get(); }, !!force),
+              rrFsQuery('trainReports:mbta', RR_FS_REPORTS_TTL, function() { return col.where('agency', '==', 'mbta').get(); }, !!force),
+              rrFsQuery('trainReports:future:' + today, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>', today).get(); }, !!force)
+            ]);
+            trainReportsBaseRows = trainReportRows(snaps);
+            rebuildAllTrainReports();
+            try {
+              const priorSnap = await rrFsQuery('trainReports:prior:' + today, RR_FS_REPORTS_TTL, function() {
+                return col.where('serviceDate', '>=', priorFrom).where('serviceDate', '<', today).get();
+              }, !!force);
+              trainReportsPriorRows = trainReportRows([priorSnap]).filter(function(rep) { return rep && normalizeAgency(rep.agency) !== 'mbta'; });
+            } catch (priorErr) {
+              trainReportsPriorRows = [];
+              console.warn('[trainReports] Earlier-day reports unavailable', priorErr && priorErr.message);
+            }
           }
           // Map / live pairing index: today (and undated MBTA live docs); future kept only in allTrainReports
           trainReports = trainReportsBaseRows.filter(function(rep) { return reportIsMapActive(rep); });
@@ -11917,13 +11981,18 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!db) return;
         if (!force && Date.now() - trainReportsHistoryFetchedAt < 60000) return;
         try {
-          const col = db.collection('trainReports');
-          const win = rrWeekWindow(-1);
-          const snaps = await Promise.all([
-            rrFsQuery('trainReports:updated:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('updatedAt', '>=', new Date(win.startMs)).get(); }, !!force),
-            rrFsQuery('trainReports:service:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>=', win.weekId).get(); }, !!force)
-          ]);
-          trainReportsHistoryRows = trainReportRows(snaps);
+          const pubH = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(!!force) : null;
+          if (pubH && Array.isArray(pubH.trainReports)) {
+            trainReportsHistoryRows = trainReportRows([window.rrFsCache.snapFromRows(pubH.trainReports)]);
+          } else {
+            const col = db.collection('trainReports');
+            const win = rrWeekWindow(-1);
+            const snaps = await Promise.all([
+              rrFsQuery('trainReports:updated:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('updatedAt', '>=', new Date(win.startMs)).get(); }, !!force),
+              rrFsQuery('trainReports:service:' + win.weekId, RR_FS_REPORTS_TTL, function() { return col.where('serviceDate', '>=', win.weekId).get(); }, !!force)
+            ]);
+            trainReportsHistoryRows = trainReportRows(snaps);
+          }
           trainReportsHistoryFetchedAt = Date.now();
           rebuildAllTrainReports();
           window.__rrTrainReportsLoadedAt = Date.now();
@@ -11935,8 +12004,13 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
         if (!db) return;
         if (!force && Date.now() - trainReportsFullFetchedAt < 60000) return;
         try {
-          if (force) rrFsDrop('trainReports:all');
-          trainReportsFullRows = trainReportRows([await rrFsQuery('trainReports:all', RR_FS_REPORTS_TTL, function() { return db.collection('trainReports').get(); }, !!force)]);
+          const pubF = (window.rrFsCache && window.rrFsCache.getPublicReports) ? await window.rrFsCache.getPublicReports(!!force) : null;
+          if (pubF && Array.isArray(pubF.trainReports)) {
+            trainReportsFullRows = trainReportRows([window.rrFsCache.snapFromRows(pubF.trainReports)]);
+          } else {
+            if (force) rrFsDrop('trainReports:all');
+            trainReportsFullRows = trainReportRows([await rrFsQuery('trainReports:all', RR_FS_REPORTS_TTL, function() { return db.collection('trainReports').get(); }, !!force)]);
+          }
           trainReportsFullFetchedAt = Date.now();
           rebuildAllTrainReports();
         } catch (e) {
@@ -11953,9 +12027,19 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
       }
       async function userNeedsReportApproval(uid) {
         if (!db || !uid) return false;
+        const hk = 'rrReportHold:' + uid;
+        try {
+          const raw = sessionStorage.getItem(hk);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Date.now() - Number(p.at || 0) < 5 * 60 * 1000) return !!p.v;
+          }
+        } catch (_) {}
         try {
           const snap = await db.collection('reportHold').doc(uid).get();
-          return !!(snap.exists && (snap.data() || {}).required !== false);
+          const v = !!(snap.exists && (snap.data() || {}).required !== false);
+          try { sessionStorage.setItem(hk, JSON.stringify({ at: Date.now(), v: v })); } catch (_) {}
+          return v;
         } catch (_) { return false; }
       }
       const RR_SECTION_FIELDS = ['sectionMode', 'sectionTrainNumber', 'sectionDestination', 'sectionSplitPoint', 'sectionStopAtSplit'];
@@ -12394,6 +12478,16 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           const ix = allTrainReports.findIndex(function(r) { return r && r.id === docId; });
           if (ix >= 0) allTrainReports[ix] = Object.assign({}, allTrainReports[ix], localRow);
           else allTrainReports.push(localRow);
+          const bix = trainReportsBaseRows.findIndex(function(r) { return r && r.id === docId; });
+          if (bix >= 0) trainReportsBaseRows[bix] = Object.assign({}, trainReportsBaseRows[bix], localRow);
+          else trainReportsBaseRows.push(localRow);
+          trainReports = trainReportsBaseRows.filter(function(rep) { return reportIsMapActive(rep); });
+          rebuildTrainReportIndexes();
+          if (window.rrFsCache && window.rrFsCache.patchPublicReport) {
+            window.rrFsCache.patchPublicReport(docId, localRow);
+          }
+          try { if (typeof onTrainReportsUpdated === 'function') onTrainReportsUpdated(trainReports); } catch (_) {}
+          try { if (typeof rrReapplyReportIcons === 'function') rrReapplyReportIcons(); } catch (_) {}
           window.__rrTrainReportsLoadedAt = Date.now();
           const lbOpen = document.getElementById('weekly-leaderboard-modal');
           if (lbOpen && lbOpen.classList.contains('open') && typeof renderWeeklyLeaderboard === 'function') {
@@ -13210,7 +13304,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
           else if (acelaEquipment && !saved) showNotification('Acela equipment report saved');
           else showNotification('Report saved for ' + savedLabel);
           closeReportTrainModal();
-          await loadTrainReports(true);
+          await loadTrainReports(false);
           try { if (typeof fetchTrains === 'function') fetchTrains(); } catch(_){}
           try { if (typeof fetchAmtrakTrains === 'function') fetchAmtrakTrains(); } catch(_){}
           try { if (typeof fetchMnrTrains === 'function') fetchMnrTrains(); } catch(_){}
@@ -16129,7 +16223,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     }
     async function rrLoadStopActuals(agency, trainNumber, serviceDate, maxAgeMs) {
       const id = rrStopActualDocId(agency, trainNumber, serviceDate);
-      const ttl = Number(maxAgeMs) > 0 ? Number(maxAgeMs) : 60000;
+      const ttl = Number(maxAgeMs) > 0 ? Number(maxAgeMs) : (5 * 60 * 1000);
       if (rrStopActualMem[id] && (Date.now() - (rrStopActualMem[id]._at || 0)) < ttl) return rrStopActualMem[id];
       if (!rrStopActualMem[id] && rrStopActualMiss[id] && (Date.now() - rrStopActualMiss[id]) < ttl) return null;
       if (typeof db === 'undefined' || !db) return null;
@@ -16248,7 +16342,7 @@ if (primaryLog) primaryLog.addEventListener('click', openRegularTripForm);
     // so each browser now takes a background turn about one time in RR_STOP_ACTUALS_SHARE_ONE_IN, decided once
     // per page load. Opening a train popup still reads and saves that train's stops as before.
     const RR_STOP_ACTUALS_SHARE_ONE_IN = 4;
-    const rrStopActualsBackgroundOn = Math.random() < 1 / RR_STOP_ACTUALS_SHARE_ONE_IN;
+    const rrStopActualsBackgroundOn = false;
     function rrStopActualsBackgroundTurn() {
       return rrStopActualsBackgroundOn;
     }

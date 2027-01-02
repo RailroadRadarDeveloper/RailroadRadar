@@ -11,8 +11,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
-  <script src="/assets/js/rr-fs-cache.js?v=422375c9cd"></script>
-  <script src="/assets/js/mbta-locomotives.js?v=5da25e486f"></script>
+  <script src="/assets/js/rr-fs-cache.js?v=23aa318c23"></script>
+  <script src="/assets/js/mbta-locomotives.js?v=3400c1b772"></script>
   <script src="/assets/js/rr-popup-names.js?v=f9d776d235" defer></script>
   <link rel="stylesheet" href="/assets/fonts/roboto.css">
   <style>
@@ -3068,14 +3068,14 @@
       if (status) status.textContent = 'Loading reports…';
       if (!db) { if (status) status.textContent = 'Firestore unavailable.'; return; }
       try {
-        const snap = await db.collection('trainReports').get();
+        const snap = await db.collection('trainReports').orderBy('updatedAt', 'desc').limit(250).get();
         const rows = [];
         snap.forEach(function(doc) {
           rows.push(Object.assign({ id: doc.id }, doc.data() || {}));
         });
         // Merge admin-only reporter PII from reportAudit (same doc ids)
         try {
-          const auditSnap = await db.collection('reportAudit').get();
+          const auditSnap = await db.collection('reportAudit').orderBy('updatedAt', 'desc').limit(250).get();
           const auditById = {};
           auditSnap.forEach(function(doc) {
             auditById[doc.id] = doc.data() || {};
@@ -4409,7 +4409,10 @@
       if(status)status.textContent='Loading equipment roster…';
       if(!db){if(status)status.textContent='Firestore unavailable.';return;}
       try{
-        const snap=await db.collection('equipmentRoster').get();
+        const pubAdm = (window.rrFsCache && window.rrFsCache.getPublicRoster) ? await window.rrFsCache.getPublicRoster(false) : null;
+        const snap = (pubAdm && Array.isArray(pubAdm.equipmentRoster))
+          ? window.rrFsCache.snapFromRows(pubAdm.equipmentRoster)
+          : await db.collection('equipmentRoster').get();
         adminEquipmentRows=[];adminEquipmentInactiveKeys=new Set();adminEquipmentByKey=new Map();
         const keyFor=d=>String(d.railroad||'').trim().toLowerCase()+'|'+String(d.type||'other').toLowerCase()+'|'+String(d.id||'').trim().toLowerCase();
         const firestoreRows=new Map();

@@ -27,9 +27,14 @@
     var fallback = function () { return FALLBACK_FACILITIES.slice(); };
     if (!db) return Promise.resolve(fallback());
     var run = function () { return db.collection('facilities').get(); };
-    var read = (window.rrFsCache && window.rrFsCache.query)
-      ? window.rrFsCache.query('facilities', window.rrFsCache.ROSTER_TTL, run)
-      : run();
+    var read = (window.rrFsCache && window.rrFsCache.getPublicRoster)
+      ? window.rrFsCache.getPublicRoster().then(function (b) {
+          if (b && Array.isArray(b.facilities)) return window.rrFsCache.snapFromRows(b.facilities);
+          return window.rrFsCache.query('facilities', window.rrFsCache.ROSTER_TTL, run);
+        })
+      : ((window.rrFsCache && window.rrFsCache.query)
+        ? window.rrFsCache.query('facilities', window.rrFsCache.ROSTER_TTL, run)
+        : run());
     return read.then(function (snap) {
       var rows = [];
       snap.forEach(function (doc) {
@@ -209,9 +214,14 @@
     if (!isAdminViewer() && typeof window.rrCanReportFacilityRemoval === 'function') {
       try { roleReady = Promise.resolve(window.rrCanReportFacilityRemoval()).catch(function () { return false; }); } catch (_) {}
     }
-    var yardRead = (window.rrFsCache && rrFsCache.query)
-      ? rrFsCache.query('yardReports', rrFsCache.PUBLIC_TTL, function () { return db.collection('yardReports').get(); })
-      : db.collection('yardReports').get();
+    var yardRead = (window.rrFsCache && rrFsCache.getPublicReports)
+      ? rrFsCache.getPublicReports().then(function (b) {
+          if (b && Array.isArray(b.yardReports)) return rrFsCache.snapFromRows(b.yardReports);
+          return rrFsCache.query('yardReports', rrFsCache.PUBLIC_TTL, function () { return db.collection('yardReports').get(); });
+        })
+      : ((window.rrFsCache && rrFsCache.query)
+        ? rrFsCache.query('yardReports', rrFsCache.PUBLIC_TTL, function () { return db.collection('yardReports').get(); })
+        : db.collection('yardReports').get());
     // Only current, undated train-set reports count. Historical trip reports must
     // not remove equipment from a facility's active listing.
     var trainRead = db.collection('trainReports').where('agency', '==', facility.agency).get();

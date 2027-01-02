@@ -170,6 +170,129 @@
     writeEntry(key, hit, false);
   }
 
+
+  var PUBLIC_API_DEFAULT = 'https://railroadradar-proxy.railroadradar.workers.dev';
+  var PUBLIC_ROSTER_TTL = 30 * 60 * 1000;
+  var PUBLIC_REPORTS_TTL = 2 * 60 * 1000;
+  var PUB_MEM = Object.create(null);
+  var PUB_FLIGHT = Object.create(null);
+  var PUB_PREFIX = 'rrPub:';
+
+  function publicApiBase() {
+    if (typeof root.__rrPublicApiBase === 'string') return root.__rrPublicApiBase.replace(/\/+$/, '');
+    if (root.rrDev) return '';
+    return PUBLIC_API_DEFAULT;
+  }
+
+  function readPub(name, ttl) {
+    var m = PUB_MEM[name];
+    if (m && m.data && (!ttl || Date.now() - Number(m.at || 0) < ttl)) return m.data;
+    var entry = root.localStorage ? storeGet(root.localStorage, PUB_PREFIX + name) : null;
+    if (entry && entry.data && (!ttl || Date.now() - Number(entry.at || 0) < ttl)) {
+      PUB_MEM[name] = entry;
+      return entry.data;
+    }
+    return null;
+  }
+
+  function writePub(name, data) {
+    var entry = { at: Date.now(), data: data };
+    PUB_MEM[name] = entry;
+    if (root.localStorage) storeSet(root.localStorage, PUB_PREFIX + name, entry);
+  }
+
+  function fetchPublicBundle(name, path, ttl, force) {
+    var base = publicApiBase();
+    if (!base) return Promise.resolve(null);
+    if (!force) {
+      var hit = readPub(name, ttl);
+      if (hit) return Promise.resolve(hit);
+    }
+    if (PUB_FLIGHT[name]) return PUB_FLIGHT[name];
+    PUB_FLIGHT[name] = fetch(base + path, { credentials: 'omit' }).then(function (res) {
+      if (!res.ok) throw new Error(path + ' ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      writePub(name, data);
+      delete PUB_FLIGHT[name];
+      return data;
+    }, function (err) {
+      delete PUB_FLIGHT[name];
+      var stale = readPub(name, 24 * 60 * 60 * 1000);
+      if (stale) return stale;
+      return null;
+    });
+    return PUB_FLIGHT[name];
+  }
+
+  function getPublicRoster(force) {
+    return fetchPublicBundle('roster', '/api/public/roster', PUBLIC_ROSTER_TTL, !!force);
+  }
+
+  function getPublicReports(force) {
+    return fetchPublicBundle('reports', '/api/public/reports', PUBLIC_REPORTS_TTL, !!force);
+  }
+
+  function patchPublicReport(id, data) {
+    if (!id) return;
+    var cur = readPub('reports', 24 * 60 * 60 * 1000);
+    if (!cur || !Array.isArray(cur.trainReports)) return;
+    var row = { id: String(id), exists: true, data: pack(data || {}) };
+    var idx = -1;
+    for (var i = 0; i < cur.trainReports.length; i++) {
+      if (cur.trainReports[i] && cur.trainReports[i].id === row.id) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      cur.trainReports[idx] = {
+        id: row.id,
+        exists: true,
+        data: Object.assign({}, cur.trainReports[idx].data || {}, row.data)
+      };
+    } else {
+      cur.trainReports.unshift(row);
+    }
+    if (cur.stats) cur.stats.trainReports = cur.trainReports.length;
+    writePub('reports', cur);
+  }
+
+  function patchPublicHeart(reportId, delta, label, added) {
+    if (!reportId) return;
+    var cur = readPub('reports', 24 * 60 * 60 * 1000);
+    if (!cur) return;
+    if (!cur.reportHearts) cur.reportHearts = { counts: {}, labels: {} };
+    var counts = cur.reportHearts.counts || (cur.reportHearts.counts = {});
+    var labels = cur.reportHearts.labels || (cur.reportHearts.labels = {});
+    var nextCount = Math.max(0, Number(counts[reportId] || 0) + (Number(delta) || 0));
+    counts[reportId] = nextCount;
+    var arr = Array.isArray(labels[reportId]) ? labels[reportId].slice() : [];
+    var clean = String(label || '').trim();
+    if (added) {
+      if (clean && clean.indexOf('@') < 0) arr.push(clean.slice(0, 60));
+      else arr.push('Someone');
+      arr.sort(function (a, b) { return a.localeCompare(b); });
+    } else if (arr.length) {
+      var ix = clean ? arr.indexOf(clean.slice(0, 60)) : -1;
+      if (ix >= 0) arr.splice(ix, 1);
+      else arr.pop();
+    }
+    labels[reportId] = arr;
+    writePub('reports', cur);
+  }
+
+  function patchPublicAcela(id, data) {
+    if (!id) return;
+    var cur = readPub('reports', 24 * 60 * 60 * 1000);
+    if (!cur || !Array.isArray(cur.acelaEquipment)) return;
+    var row = { id: String(id), exists: true, data: pack(data || {}) };
+    var idx = -1;
+    for (var i = 0; i < cur.acelaEquipment.length; i++) {
+      if (cur.acelaEquipment[i] && cur.acelaEquipment[i].id === row.id) { idx = i; break; }
+    }
+    if (idx >= 0) cur.acelaEquipment[idx] = row;
+    else cur.acelaEquipment.unshift(row);
+    writePub('reports', cur);
+  }
+
   root.rrFsCache = {
     PUBLIC_TTL: PUBLIC_TTL,
     ROSTER_TTL: ROSTER_TTL,
@@ -177,6 +300,13 @@
     doc: doc,
     drop: drop,
     dropPrefix: dropPrefix,
-    upsert: upsert
+    upsert: upsert,
+    snapFromRows: snapFromRows,
+    docApi: docApi,
+    getPublicRoster: getPublicRoster,
+    getPublicReports: getPublicReports,
+    patchPublicReport: patchPublicReport,
+    patchPublicHeart: patchPublicHeart,
+    patchPublicAcela: patchPublicAcela
   };
 })(window);

@@ -328,7 +328,7 @@ async function refreshGoneList(){
  if(!shopped||!shopped.checked||!name){host.hidden=true;return;}
  if(!(await window.rrCanReportFacilityRemoval())){host.hidden=true;return;}
  try{
-  var snap=window.rrFsCache?await window.rrFsCache.query('yardReports',window.rrFsCache.PUBLIC_TTL,function(){return f.collection('yardReports').get();}):await f.collection('yardReports').get();
+  var pubBundle=(window.rrFsCache&&window.rrFsCache.getPublicReports)?await window.rrFsCache.getPublicReports():null;var snap=(pubBundle&&Array.isArray(pubBundle.yardReports))?window.rrFsCache.snapFromRows(pubBundle.yardReports):(window.rrFsCache?await window.rrFsCache.query('yardReports',window.rrFsCache.PUBLIC_TTL,function(){return f.collection('yardReports').get();}):await f.collection('yardReports').get());
   var units=[];
   snap.docs.forEach(function(doc){var d=doc.data()||{};if(!isListedReport(d)||(d.reportType!=='facility'&&d.reportType!=='shopped')||!sameFacility(d,name,null))return;activeUnits(d).forEach(function(u){if(units.indexOf(u)<0)units.push(u);});});
   units.sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true});});

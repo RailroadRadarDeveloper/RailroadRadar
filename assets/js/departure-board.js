@@ -286,13 +286,25 @@
   }
   function reportDoc(id, vehicleId, vehicleLabel) {
     if (!window.rrFsCache || !id) return Promise.resolve('');
-    return window.rrFsCache.doc('trainReports:doc:' + id, REPORTS_TTL_MS, function () {
+    var fromPub = window.rrFsCache.getPublicReports
+      ? window.rrFsCache.getPublicReports().then(function (b) {
+          if (!b || !Array.isArray(b.trainReports)) return null;
+          for (var i = 0; i < b.trainReports.length; i++) {
+            if (b.trainReports[i] && b.trainReports[i].id === id) return window.rrFsCache.docApi(b.trainReports[i]);
+          }
+          return { id: id, exists: false, data: function () { return {}; } };
+        })
+      : Promise.resolve(null);
+    return fromPub.then(function (hit) {
+      if (hit) return hit;
+      return window.rrFsCache.doc('trainReports:doc:' + id, REPORTS_TTL_MS, function () {
       return fetch(FS_DOC + encodeURIComponent(id) + '?key=AIzaSyBCXgIwkKHBrNfs4-0T0L9LQNb6GP-37Qs').then(function (res) {
         if (res.status === 404) return { id: id, exists: false, data: function () { return {}; } };
         if (!res.ok) throw new Error('report ' + res.status);
         return res.json().then(function (body) {
           return { id: id, exists: true, data: function () { return decodeFields(body.fields); } };
         });
+      });
       });
     }).then(function (snap) {
       if (!snap || snap.exists === false) return '';

@@ -3576,6 +3576,351 @@ async function readRoster(env, cors) {
   return jsonResponse({ generatedAt: Math.floor(Date.now() / 1000), days: [], vehicles: {} }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
 }
 
+
+// ── Public Firestore read-through caches (/api/public/roster, /api/public/reports) ──
+// Serves shared public collections from memory + Cache API + KV-on-change so
+// visitors never fan out direct Firestore reads. Zero new cron triggers.
+const PUBLIC_ROSTER_KV = "pub:roster:v1";
+const PUBLIC_REPORTS_KV = "pub:reports:v1";
+const PUBLIC_ROSTER_EDGE_URL = "https://railroadradar.internal/public-roster/v1";
+const PUBLIC_REPORTS_EDGE_URL = "https://railroadradar.internal/public-reports/v1";
+const STRIP_PRIVATE_KEYS = new Set([
+  "reportedByEmail", "firstReportedByEmail", "email", "updatedByEmail", "createdByEmail", "userEmail"
+]);
+let memPublicRoster = null;
+let memPublicReports = null;
+
+function fsValTyped(node) {
+  if (!node || typeof node !== "object") return null;
+  if ("nullValue" in node) return null;
+  if (node.stringValue != null) return node.stringValue;
+  if (node.integerValue != null) return Number(node.integerValue);
+  if (node.doubleValue != null) return Number(node.doubleValue);
+  if (node.booleanValue != null) return Boolean(node.booleanValue);
+  if (node.timestampValue != null) {
+    const ms = Date.parse(node.timestampValue);
+    return Number.isFinite(ms) ? { __rrTs: ms } : node.timestampValue;
+  }
+  if (node.arrayValue) {
+    const vals = Array.isArray(node.arrayValue.values) ? node.arrayValue.values : [];
+    return vals.map(fsValTyped);
+  }
+  if (node.mapValue) {
+    const fields = node.mapValue.fields || {};
+    const o = {};
+    for (const k of Object.keys(fields)) {
+      if (STRIP_PRIVATE_KEYS.has(k)) continue;
+      o[k] = fsValTyped(fields[k]);
+    }
+    return o;
+  }
+  return null;
+}
+
+function fsDocTyped(doc) {
+  const fields = (doc && doc.fields) || {};
+  const data = {};
+  for (const k of Object.keys(fields)) {
+    if (STRIP_PRIVATE_KEYS.has(k)) continue;
+    data[k] = fsValTyped(fields[k]);
+  }
+  return {
+    id: String((doc && doc.name) || "").split("/").pop() || "",
+    exists: true,
+    data
+  };
+}
+
+async function fetchFsCollectionAll(collectionId) {
+  const rows = [];
+  let pageToken = "";
+  for (let page = 0; page < 10; page++) {
+    let u = FIRESTORE_DOCS + "/" + encodeURIComponent(collectionId) + "?pageSize=300&key=" + FIRESTORE_KEY;
+    if (pageToken) u += "&pageToken=" + encodeURIComponent(pageToken);
+    const res = await fetch(u);
+    if (!res.ok) throw new Error(collectionId + " " + res.status);
+    const json = await res.json();
+    const docs = Array.isArray(json.documents) ? json.documents : [];
+    for (let i = 0; i < docs.length; i++) rows.push(fsDocTyped(docs[i]));
+    if (!json.nextPageToken) break;
+    pageToken = json.nextPageToken;
+  }
+  return rows;
+}
+
+async function fetchFsSingleDoc(docPath) {
+  const res = await fetch(FIRESTORE_DOCS + "/" + docPath + "?key=" + FIRESTORE_KEY);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(docPath + " " + res.status);
+  const doc = await res.json();
+  return Object.assign(fsDocTyped(doc), { updateTime: String(doc.updateTime || "") });
+}
+
+async function fetchFsCount(collectionId) {
+  const res = await fetch(FIRESTORE_DOCS + ":runAggregationQuery?key=" + FIRESTORE_KEY, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredAggregationQuery: {
+        structuredQuery: { from: [{ collectionId }] },
+        aggregations: [{ alias: "n", count: {} }]
+      }
+    })
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const agg = Array.isArray(json) && json[0] && json[0].result && json[0].result.aggregateFields;
+  return agg && agg.n && agg.n.integerValue != null ? String(agg.n.integerValue) : null;
+}
+
+async function fetchFsTopDoc(collectionId, field) {
+  const res = await fetch(FIRESTORE_DOCS + ":runQuery?key=" + FIRESTORE_KEY, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        orderBy: [{ field: { fieldPath: field }, direction: "DESCENDING" }],
+        select: { fields: [{ fieldPath: field }] },
+        limit: 1
+      }
+    })
+  });
+  if (!res.ok) return "";
+  const json = await res.json();
+  const top = Array.isArray(json) && json[0] && json[0].document;
+  return top ? String(top.name || "").split("/").pop() + "@" + String(top.updateTime || "") : "-";
+}
+
+function aggregatePublicHearts(heartRows, trainReportRows) {
+  // Build uid -> public report label map from trainReports so unlabeled legacy hearts
+  // show the rider's public label without exposing UIDs or emails to the client.
+  const labelByUid = Object.create(null);
+  for (let i = 0; i < (trainReportRows || []).length; i++) {
+    const d = (trainReportRows[i] && trainReportRows[i].data) || {};
+    const uid = String(d.reportedByUid || "").trim();
+    const lbl = String(d.reportedByLabel || "").trim();
+    if (uid && lbl && lbl.indexOf("@") < 0 && !labelByUid[uid]) {
+      labelByUid[uid] = lbl.slice(0, 60);
+    }
+  }
+  const counts = Object.create(null);
+  const labels = Object.create(null);
+  for (let i = 0; i < (heartRows || []).length; i++) {
+    const d = (heartRows[i] && heartRows[i].data) || {};
+    const rid = String(d.reportId || "").trim();
+    if (!rid) continue;
+    counts[rid] = (counts[rid] || 0) + 1;
+    let lbl = String(d.label || "").trim();
+    if (!lbl || lbl.indexOf("@") >= 0) {
+      const uid = String(d.uid || "").trim();
+      lbl = (uid && labelByUid[uid]) || "Someone";
+    }
+    if (!labels[rid]) labels[rid] = [];
+    labels[rid].push(lbl.slice(0, 60));
+  }
+  for (const rid of Object.keys(labels)) {
+    labels[rid].sort((a, b) => a.localeCompare(b));
+  }
+  return { counts, labels };
+}
+
+async function handlePublicRoster(request, env, ctx, cors) {
+  const now = Date.now();
+  const baseHeaders = {
+    ...cors,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=900, s-maxage=900"
+  };
+  if (memPublicRoster && now - memPublicRoster.at < 10 * 60 * 1000) {
+    return new Response(memPublicRoster.body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "MEM" } });
+  }
+  const edgeKey = new Request(PUBLIC_ROSTER_EDGE_URL, { method: "GET" });
+  try {
+    const hit = await caches.default.match(edgeKey);
+    if (hit) {
+      const body = await hit.text();
+      memPublicRoster = { at: now, body };
+      return new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "EDGE" } });
+    }
+  } catch (_) {}
+
+  let kvEntry = null;
+  if (env.PUSH_SUBS) {
+    try {
+      const raw = await env.PUSH_SUBS.get(PUBLIC_ROSTER_KV);
+      if (raw) kvEntry = JSON.parse(raw);
+    } catch (_) {}
+  }
+
+  // If KV is still very fresh (<15m), serve without even a signature check.
+  if (kvEntry && kvEntry.body && now - Number(kvEntry.checkedAt || 0) < 15 * 60 * 1000) {
+    memPublicRoster = { at: now, body: kvEntry.body };
+    const resp = new Response(kvEntry.body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "KV-FRESH" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    return resp;
+  }
+
+  // Lightweight 4-read signature check before scanning ~623 docs.
+  const [eqCount, eqTop, facCount, nameOvDoc] = await Promise.all([
+    fetchFsCount("equipmentRoster").catch(() => null),
+    fetchFsTopDoc("equipmentRoster", "updatedAt").catch(() => ""),
+    fetchFsCount("facilities").catch(() => null),
+    fetchFsSingleDoc("railroadDefaults/nameOverrides").catch(() => null)
+  ]);
+  const sig = [eqCount || "", eqTop || "", facCount || "", (nameOvDoc && nameOvDoc.updateTime) || ""].join("|");
+  const fullAge = kvEntry ? now - Number(kvEntry.fullAt || 0) : Infinity;
+
+  if (kvEntry && kvEntry.body && eqCount != null && kvEntry.sig === sig && fullAge < 12 * 60 * 60 * 1000) {
+    memPublicRoster = { at: now, body: kvEntry.body };
+    const resp = new Response(kvEntry.body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "KV-SIG" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    return resp;
+  }
+
+  try {
+    const [equipmentRoster, locomotiveRoster, specialUnits, rosterOverrides, facilities] = await Promise.all([
+      fetchFsCollectionAll("equipmentRoster"),
+      fetchFsCollectionAll("locomotiveRoster"),
+      fetchFsCollectionAll("specialUnits"),
+      fetchFsCollectionAll("rosterOverrides"),
+      fetchFsCollectionAll("facilities")
+    ]);
+    const payload = {
+      generatedAt: now,
+      equipmentRoster,
+      locomotiveRoster,
+      specialUnits,
+      rosterOverrides,
+      facilities,
+      nameOverrides: nameOvDoc ? { id: nameOvDoc.id, exists: true, data: nameOvDoc.data } : null
+    };
+    const body = JSON.stringify(payload);
+    memPublicRoster = { at: now, body };
+    const resp = new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "MISS" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    if (env.PUSH_SUBS) {
+      ctx.waitUntil(
+        env.PUSH_SUBS.put(PUBLIC_ROSTER_KV, JSON.stringify({ sig, fullAt: now, checkedAt: now, body })).catch(() => {})
+      );
+    }
+    return resp;
+  } catch (err) {
+    if (kvEntry && kvEntry.body) {
+      return new Response(kvEntry.body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "STALE" } });
+    }
+    return jsonResponse({ error: "Public roster unavailable" }, 502, cors);
+  }
+}
+
+async function handlePublicReports(request, env, ctx, cors) {
+  const now = Date.now();
+  const baseHeaders = {
+    ...cors,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=120, s-maxage=120"
+  };
+  if (memPublicReports && now - memPublicReports.at < 90 * 1000) {
+    return new Response(memPublicReports.body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "MEM" } });
+  }
+  const edgeKey = new Request(PUBLIC_REPORTS_EDGE_URL, { method: "GET" });
+  try {
+    const hit = await caches.default.match(edgeKey);
+    if (hit) {
+      const body = await hit.text();
+      memPublicReports = { at: now, body };
+      return new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "EDGE" } });
+    }
+  } catch (_) {}
+
+  let kvEntry = null;
+  if (env.PUSH_SUBS) {
+    try {
+      const raw = await env.PUSH_SUBS.get(PUBLIC_REPORTS_KV);
+      if (raw) kvEntry = JSON.parse(raw);
+    } catch (_) {}
+  }
+
+  if (kvEntry && kvEntry.data && now - Number(kvEntry.checkedAt || 0) < 90 * 1000) {
+    const body = JSON.stringify(kvEntry.data);
+    memPublicReports = { at: now, body };
+    const resp = new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "KV-FRESH" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    return resp;
+  }
+
+  // Lightweight 5-read per-collection signature check so only changed collections are re-read.
+  const [trSig, rhCount, acCount, yrCount] = await Promise.all([
+    fetchReportsSignature().catch(() => null),
+    fetchFsCount("reportHearts").catch(() => null),
+    fetchFsCount("acelaEquipment").catch(() => null),
+    fetchFsCount("yardReports").catch(() => null)
+  ]);
+  const prevSig = (kvEntry && kvEntry.sig) || {};
+  const nextSig = {
+    tr: trSig || prevSig.tr || "",
+    rh: rhCount != null ? rhCount : (prevSig.rh || ""),
+    ac: acCount != null ? acCount : (prevSig.ac || ""),
+    yr: yrCount != null ? yrCount : (prevSig.yr || "")
+  };
+  const fullAge = kvEntry ? now - Number(kvEntry.fullAt || 0) : Infinity;
+  const needFull = !kvEntry || !kvEntry.data || fullAge >= 6 * 60 * 60 * 1000;
+  const needTr = needFull || (trSig != null && nextSig.tr !== prevSig.tr);
+  const needRh = needFull || (rhCount != null && nextSig.rh !== prevSig.rh);
+  const needAc = needFull || (acCount != null && nextSig.ac !== prevSig.ac);
+  const needYr = needFull || (yrCount != null && nextSig.yr !== prevSig.yr);
+
+  if (!needTr && !needRh && !needAc && !needYr) {
+    const body = JSON.stringify(kvEntry.data);
+    memPublicReports = { at: now, body };
+    const resp = new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "KV-SIG" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    return resp;
+  }
+
+  try {
+    const prev = (kvEntry && kvEntry.data) || {};
+    const [trRows, rhRows, acRows, yrRows, vrRows] = await Promise.all([
+      needTr ? fetchFsCollectionAll("trainReports") : Promise.resolve(prev.trainReports || []),
+      needRh ? fetchFsCollectionAll("reportHearts") : Promise.resolve(null),
+      needAc ? fetchFsCollectionAll("acelaEquipment") : Promise.resolve(prev.acelaEquipment || []),
+      needYr ? fetchFsCollectionAll("yardReports") : Promise.resolve(prev.yardReports || []),
+      needFull ? fetchFsCollectionAll("verifiedReporters") : Promise.resolve(prev.verifiedReporters || [])
+    ]);
+    const reportHearts = rhRows
+      ? aggregatePublicHearts(rhRows, trRows)
+      : (prev.reportHearts || { counts: {}, labels: {} });
+    const data = {
+      generatedAt: now,
+      trainReports: trRows,
+      reportHearts,
+      acelaEquipment: acRows,
+      yardReports: yrRows,
+      verifiedReporters: vrRows,
+      stats: { trainReports: trRows.length }
+    };
+    const body = JSON.stringify(data);
+    memPublicReports = { at: now, body };
+    const resp = new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": needFull ? "MISS-FULL" : "MISS-DELTA" } });
+    ctx.waitUntil(caches.default.put(edgeKey, resp.clone()).catch(() => {}));
+    if (env.PUSH_SUBS) {
+      ctx.waitUntil(
+        env.PUSH_SUBS.put(
+          PUBLIC_REPORTS_KV,
+          JSON.stringify({ sig: nextSig, fullAt: needFull ? now : Number(kvEntry.fullAt || now), checkedAt: now, data })
+        ).catch(() => {})
+      );
+    }
+    return resp;
+  } catch (err) {
+    if (kvEntry && kvEntry.data) {
+      const body = JSON.stringify(kvEntry.data);
+      return new Response(body, { status: 200, headers: { ...baseHeaders, "X-RR-Public-Cache": "STALE" } });
+    }
+    return jsonResponse({ error: "Public reports unavailable" }, 502, cors);
+  }
+}
+
 var worker_default = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -3622,6 +3967,8 @@ var worker_default = {
       return new Response("Method not allowed", { status: 405, headers: cors });
     }
     if (path === "/api/osm/railways") return osmRailways(url, cors);
+    if (path === "/api/public/roster") return handlePublicRoster(request, env, ctx, cors);
+    if (path === "/api/public/reports") return handlePublicReports(request, env, ctx, cors);
     if (path === "/api/roster") {
       try {
         return await readRoster(env, cors);
@@ -3637,6 +3984,8 @@ var worker_default = {
           routes: [
             "/health",
             "/api/roster",
+            "/api/public/roster",
+            "/api/public/reports",
             "/api/osm/railways?bbox=south,west,north,east",
             "/api/mbta/*",
             "/api/mta/mnr",

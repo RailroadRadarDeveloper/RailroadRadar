@@ -283,17 +283,23 @@
       if (cache && cache.query) return cache.query(key, ttl, run).then(rowsFromSnap, function () { return []; });
       return run().then(rowsFromSnap, function () { return []; });
     }
-    var jobs = [];
-    if (agency === 'mbta') {
-      jobs.push(read('trainReports:mbta', function () { return col.where('agency', '==', 'mbta').get(); }));
-    } else {
-      idVariants(id).forEach(function (n) {
-        jobs.push(read('trainReports:loco:' + n, function () { return col.where('locomotiveId', '==', n).limit(40).get(); }));
-        jobs.push(read('trainReports:loco2:' + n, function () { return col.where('locomotiveId2', '==', n).limit(40).get(); }));
-      });
-      jobs.push(read('trainReports:recent200', function () { return col.orderBy('updatedAt', 'desc').limit(200).get(); }));
-    }
-    return Promise.all(jobs).then(function (groups) {
+    var pubP = (cache && cache.getPublicReports) ? cache.getPublicReports() : Promise.resolve(null);
+    return pubP.then(function (bundle) {
+      if (bundle && Array.isArray(bundle.trainReports)) {
+        return [rowsFromSnap(cache.snapFromRows(bundle.trainReports))];
+      }
+      var jobs = [];
+      if (agency === 'mbta') {
+        jobs.push(read('trainReports:mbta', function () { return col.where('agency', '==', 'mbta').get(); }));
+      } else {
+        idVariants(id).forEach(function (n) {
+          jobs.push(read('trainReports:loco:' + n, function () { return col.where('locomotiveId', '==', n).limit(40).get(); }));
+          jobs.push(read('trainReports:loco2:' + n, function () { return col.where('locomotiveId2', '==', n).limit(40).get(); }));
+        });
+        jobs.push(read('trainReports:recent200', function () { return col.orderBy('updatedAt', 'desc').limit(200).get(); }));
+      }
+      return Promise.all(jobs);
+    }).then(function (groups) {
       var byId = {};
       groups.forEach(function (rows) {
         rows.forEach(function (rep) {

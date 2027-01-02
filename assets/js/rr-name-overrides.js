@@ -46,6 +46,23 @@
     return { overrides: strMap(f.overrides), originals: strMap(f.originals), displays: strMap(f.displays), alts: alts };
   }
   function fetchDoc() {
+    if (window.rrFsCache && window.rrFsCache.getPublicRoster) {
+      return window.rrFsCache.getPublicRoster().then(function (bundle) {
+        if (bundle && bundle.nameOverrides && bundle.nameOverrides.data) {
+          var d = bundle.nameOverrides.data;
+          return {
+            overrides: d.overrides || {},
+            originals: d.originals || {},
+            displays: d.displays || {},
+            alts: d.alts || {}
+          };
+        }
+        return fetchDirectDoc();
+      }).catch(function () { return fetchDirectDoc(); });
+    }
+    return fetchDirectDoc();
+  }
+  function fetchDirectDoc() {
     return fetch(restBase() + DOC, { credentials: 'omit' }).then(function (r) {
       if (r.status === 404) return { overrides: {}, originals: {}, displays: {} };
       if (!r.ok) throw new Error('HTTP ' + r.status);
