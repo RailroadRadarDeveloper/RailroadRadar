@@ -272,12 +272,30 @@
           _override: true
         });
       }
-      return Promise.all([
-        readCollection('locomotiveRoster'),
-        readCollection('specialUnits'),
-        readCollection('equipmentRoster'),
-        readCollection('rosterOverrides')
-      ]).then(function (snaps) {
+      var rosterPromise = (root.rrFsCache && root.rrFsCache.getPublicRoster)
+        ? root.rrFsCache.getPublicRoster().then(function (bundle) {
+            if (bundle && Array.isArray(bundle.equipmentRoster)) {
+              return [
+                root.rrFsCache.snapFromRows(bundle.locomotiveRoster || []),
+                root.rrFsCache.snapFromRows(bundle.specialUnits || []),
+                root.rrFsCache.snapFromRows(bundle.equipmentRoster || []),
+                root.rrFsCache.snapFromRows(bundle.rosterOverrides || [])
+              ];
+            }
+            return Promise.all([
+              readCollection('locomotiveRoster'),
+              readCollection('specialUnits'),
+              readCollection('equipmentRoster'),
+              readCollection('rosterOverrides')
+            ]);
+          })
+        : Promise.all([
+            readCollection('locomotiveRoster'),
+            readCollection('specialUnits'),
+            readCollection('equipmentRoster'),
+            readCollection('rosterOverrides')
+          ]);
+      return rosterPromise.then(function (snaps) {
         var merged = Object.create(null);
         list.forEach(function (row) { merged[String(row.number).toUpperCase()] = row; });
         // Legacy master roster: fill only data not yet present in the built-in list.
