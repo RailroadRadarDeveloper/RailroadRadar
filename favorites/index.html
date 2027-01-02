@@ -232,13 +232,13 @@ function load(){
     }
     db.collection('tracksideFavorites').doc(id).get().then(function(doc){
       if(seq!==loadSeq) return;
-      if(doc.exists){showDoc(doc); unsubscribe=db.collection('tracksideFavorites').doc(doc.id).onSnapshot(showDoc); return;}
+      if(doc.exists){showDoc(doc); return;}
       return db.collection('tracksideFavorites').get().then(function(snap){
         if(seq!==loadSeq) return;
         var found=null;
         snap.forEach(function(item){var data=item.data()||{}; if(!found && (data.slug===id || slugify(data.name)===id)) found=item;});
         showDoc(found);
-        if(found) unsubscribe=db.collection('tracksideFavorites').doc(found.id).onSnapshot(showDoc);
+        
       });
     }).catch(function(err){document.getElementById('app').innerHTML='<p class="empty">Could not open this favorite ('+(err&&err.code||'unknown')+').</p>';});
     return;
@@ -247,13 +247,13 @@ function load(){
   document.querySelector('.wrap').classList.remove('location');
   var add=document.getElementById('add');
   if(add) add.hidden=!isAdmin;
-  unsubscribe=db.collection('tracksideFavorites').onSnapshot(function(snap){
+  db.collection('tracksideFavorites').get().then(function(snap){
     var rows=[]; snap.forEach(function(doc){rows.push({id:doc.id,data:doc.data()||{}});});
     rows.sort(function(a,b){return (b.data.createdAt||0)-(a.data.createdAt||0);});
     var html=''; rows.forEach(function(row){html+=card(row.id,row.data);});
     var list=document.getElementById('list');
     if(list){list.innerHTML=html; document.getElementById('empty').hidden=!!html;}
-  },function(err){
+  }).catch(function(err){
     var code=err&&err.code?err.code:'unknown';
     var empty=document.getElementById('empty');
     if(!empty) return;
@@ -279,11 +279,7 @@ document.getElementById('admin-form').addEventListener('submit',function(ev){
 document.getElementById('in').onclick=function(){auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());};
 document.getElementById('out').onclick=function(){auth.signOut();};
 document.getElementById('pfp').onclick=function(){var m=document.getElementById('acct-menu'); m.classList.toggle('open'); this.setAttribute('aria-expanded', m.classList.contains('open'));};
-document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'hidden') {
-    if (unsubscribe) { try { unsubscribe(); } catch (e) {} unsubscribe = null; }
-  } else if (!unsubscribe) load();
-});
+// One-shot reads only; no reload on tab switches.
 auth.onAuthStateChanged(function(user){
   document.getElementById('in').style.display=user?'none':'';
   document.getElementById('user').style.display=user?'flex':'none';
