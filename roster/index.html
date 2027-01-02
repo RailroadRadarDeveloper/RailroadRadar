@@ -759,7 +759,17 @@ html.rr-theme-dark .unit-live .unit-live-stops .stop-name{color:var(--ink)}
         });
       }
       var runPairings = function () { return firebase.firestore().collection('trainReports').where('agency', '==', 'mbta').get(); };
-      var pairingsRead = (window.rrFsCache && window.rrFsCache.query) ? window.rrFsCache.query('trainReports:mbta', window.rrFsCache.PUBLIC_TTL, runPairings) : runPairings();
+      var pairingsRead = (window.rrFsCache && window.rrFsCache.getPublicReports)
+        ? window.rrFsCache.getPublicReports().then(function (b) {
+            if (b && Array.isArray(b.trainReports)) {
+              var mbtaRows = b.trainReports.filter(function (row) {
+                return row && row.data && String(row.data.agency || '').toLowerCase() === 'mbta';
+              });
+              return window.rrFsCache.snapFromRows(mbtaRows);
+            }
+            return window.rrFsCache.query('trainReports:mbta', window.rrFsCache.PUBLIC_TTL, runPairings);
+          })
+        : ((window.rrFsCache && window.rrFsCache.query) ? window.rrFsCache.query('trainReports:mbta', window.rrFsCache.PUBLIC_TTL, runPairings) : runPairings());
       pairingsRead.then(function (snap) {
         if (pairingsLocked) return;
         var rows = [];
